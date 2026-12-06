@@ -112,7 +112,7 @@ export async function checkEvals({ ids, dir } = {}) {
   const rows = [];
   for (const task of pick(ids, dir)) {
     const problems = [];
-    const work = fs.mkdtempSync(path.join(os.tmpdir(), `conductor-evalcheck-${task.id}-`));
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), `sanchalak-evalcheck-${task.id}-`));
     try {
       const plan = fs.readFileSync(path.join(task.dir, 'plan.md'), 'utf8').replace(/\r\n?/g, '\n');
       for (const r of checkPlan(plan, { verifyCmd: 'npm test' })) for (const p of r.problems) problems.push(`plan ${r.id}: ${p}`);
@@ -172,7 +172,7 @@ export async function runEvals({ ids, dir, chain, provider, samples, repeat = 1,
   // independent repeats: each run starts from a fresh copy (with a lesson store, later runs see earlier runs' lessons)
   for (const task of tasks) for (let i = 1; i <= repeat; i++) {
     const rep = repeat > 1 ? { run: i, of: repeat } : {};
-    const work = fs.mkdtempSync(path.join(os.tmpdir(), `conductor-eval-${task.id}-`));
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), `sanchalak-eval-${task.id}-`));
     onEvent({ type: 'start', task: task.id, ...rep });
     const t0 = Date.now();
     const row = { id: task.id, run: i, role: task.role, difficulty: task.difficulty, pass: false };

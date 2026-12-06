@@ -31,7 +31,7 @@ export async function doctorData(cfg, { live = false } = {}) {
     const cd = getCooldowns()[name];
     if (cd) Object.assign(r, { cooling: true, status: `cooling down until ${untilText(cd.until)} (${cd.reason})`, next: `it waits; to try it now: sanchalak cooldown --clear ${name}` });
     if (live) {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conductor-doctor-'));
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sanchalak-doctor-'));
       const t = await testProvider(name, p, cfg.root, dir);
       fs.rmSync(dir, { recursive: true, force: true });
       Object.assign(r, { ok: t.ok, status: t.reason, sample: t.ok ? undefined : t.sample.replace(/\s+/g, ' ').slice(0, 120),
@@ -43,7 +43,7 @@ export async function doctorData(cfg, { live = false } = {}) {
       }
       // V8: an agent that answers may still be refused the commands workers need (headless mode can't ask)
       if (t.ok && p.type === 'cli') {
-        const pd = fs.mkdtempSync(path.join(os.tmpdir(), 'conductor-doctor-'));
+        const pd = fs.mkdtempSync(path.join(os.tmpdir(), 'sanchalak-doctor-'));
         const pt = await testPermissions(name, p, pd, { allowCommands: cfg.settings.allowCommands || [] });
         fs.rmSync(pd, { recursive: true, force: true });
         r.permissionCheck = { ok: pt.ok, reason: pt.reason, denied: pt.denied };
