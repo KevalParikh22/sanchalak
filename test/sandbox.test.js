@@ -103,9 +103,10 @@ test('podman keeps your user id inside, so the task folder stays writable and it
 });
 
 test('real podman: writes in the task folder (owned by you), cannot read your home or reach the network', { skip: process.platform !== 'linux' || !which('podman') || process.env.SANCHALAK_SANDBOXED === '1' || !!process.env.CI }, async () => {
+  // podman reads HOME for its own image store, so keep the real one; the secret sits in a folder outside the task instead
   const home = tmp('sb-phome-'), cwd = tmp('sb-ptask-');
   fs.writeFileSync(path.join(home, 'planted'), 'secret');
-  const env = { ...process.env, HOME: home };
+  const env = process.env;
   const run = (line) => runSandboxed(line, { cwd, env, settings: { sandbox: 'podman' } });
   const w = await run('node -e "require(\'fs\').writeFileSync(\'out.txt\', \'ok\')"');
   assert.equal(w.code, 0, 'writes in the task folder');
