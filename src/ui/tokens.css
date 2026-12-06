@@ -28,7 +28,8 @@
   --ctl-h: 36px; --side-w: 248px; --top-h: 56px; --content-w: 1200px;
   /* data: URIs can't read variables, so each theme names its own chevron and tick */
   --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235A6068' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");  --running: #4453C9; --running-soft: #ECEEFB;
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  --running: #4453C9; --running-soft: #ECEEFB;
   --t-label: 12px; --t-meta: 13px; --t-body: 14px; --t-title: 16px; --t-page: 20px; --t-stat: 28px;
   --dur-fast: 120ms; --dur-slide: 180ms; --ease-out: cubic-bezier(.16, 1, .3, 1);
   --r-drawer: 14px; --drawer-w: 440px; --side-w-collapsed: 56px;
