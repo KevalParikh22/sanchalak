@@ -141,10 +141,17 @@ function guardState(root) {
 let rechecking = false; // POST /api/recheck runs one at a time
 export function createUiServer({ cwd = process.cwd(), token = crypto.randomBytes(16).toString('hex'), spawnFn = spawn } = {}) {
   const root = findProjectRoot(cwd);
-  const html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-  // the page's own stylesheet and script: a fixed list, read once, so no path from the URL ever reaches the disk
-  const assets = { '/app.css': 'text/css; charset=utf-8', '/app.js': 'text/javascript; charset=utf-8' };
-  const files = Object.fromEntries(Object.keys(assets).map((p) => [p, fs.readFileSync(new URL('.' + p, import.meta.url), 'utf8')]));
+  // the page's own files: listed from this folder at start (never from the URL), so no path from a request reaches the disk.
+  // Read once; SANCHALAK_UI_DEV=1 reads them again on every request, so edits show on reload.
+  const dev = process.env.SANCHALAK_UI_DEV === '1';
+  const TYPES = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+  const readAssets = () => {
+    const names = [...fs.readdirSync(new URL('./', import.meta.url)).filter((f) => f !== 'server.js'), ...fs.readdirSync(new URL('./pages/', import.meta.url)).map((f) => 'pages/' + f)]
+      .filter((f) => TYPES[path.extname(f)]);
+    return Object.fromEntries(names.map((f) => ['/' + f, fs.readFileSync(new URL('./' + f, import.meta.url), 'utf8')]));
+  };
+  const readHtml = () => fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  let html = readHtml(), files = readAssets();
   let allowedHosts = new Set();
 
   const server = http.createServer(async (req, res) => {
@@ -156,9 +163,11 @@ export function createUiServer({ cwd = process.cwd(), token = crypto.randomBytes
     if (!allowedHosts.has(req.headers.host)) return send(403, { error: 'forbidden host' });
     const url = new URL(req.url, 'http://x');
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
+      if (dev) html = readHtml();
       return send(200, html, 'text/html; charset=utf-8');
     }
-    if (req.method === 'GET' && assets[url.pathname]) return send(200, files[url.pathname], assets[url.pathname]);
+    if (req.method === 'GET' && dev && /^\/[\w/-]+\.(js|css)$/.test(url.pathname)) files = readAssets();
+    if (req.method === 'GET' && Object.hasOwn(files, url.pathname)) return send(200, files[url.pathname], TYPES[path.extname(url.pathname)]);
     if (!url.pathname.startsWith('/api/')) return send(404, { error: 'not found' });
     if (req.headers['x-sanchalak-token'] !== token) return send(401, { error: 'missing or wrong token: open the URL printed by `sanchalak ui`' });
 

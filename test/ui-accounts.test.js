@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { isolateHome, tmpdir, fakeBins, uiSource } from './helpers.js';
+import { isolateHome, tmpdir, fakeBins, uiSource, uiScripts, uiScript } from './helpers.js';
 
 process.env.SANCHALAK_EXPERIMENTAL = 'accounts';
 const home = isolateHome();
@@ -77,8 +77,8 @@ test('the served UI page has the account badge and the terminal sign-in dialog',
     assert.match(r.headers.get('content-type') || '', /text\/html/);
     const page = await r.text();
     assert.equal(page, html); // the UI server serves this exact page
-    const script = await (await fetch(`http://127.0.0.1:${port}/app.js`)).text();
-    assert.equal(script, fs.readFileSync(new URL('../src/ui/app.js', import.meta.url), 'utf8')); // and its script
+    const script = (await Promise.all(uiScripts().map(async (f) => (await fetch(`http://127.0.0.1:${port}/${f}`)).text()))).join('\n');
+    assert.equal(script, uiScript()); // and its scripts
     for (const text of ['Supports several accounts', 'data-account-signin', 'sanchalak never sees your password or token']) {
       assert.ok((page + script).includes(text), `the served page is missing: ${text}`);
     }

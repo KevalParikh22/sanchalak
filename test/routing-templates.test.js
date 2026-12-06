@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { isolateHome, makeRepo } from './helpers.js';
+import { isolateHome, makeRepo, uiScripts, uiScript } from './helpers.js';
 import { fileURLToPath } from 'node:url';
 
 isolateHome();
@@ -79,6 +79,5 @@ test('docs and the example file cover every template', () => {
 test('UI: elements marked hidden stay hidden, whatever their layout style (provider gallery filter)', () => {
   const html = fs.readFileSync(path.join(root, 'src/ui/app.css'), 'utf8');
   assert.match(html, /\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
-  const script = fs.readFileSync(path.join(root, 'src/ui/app.js'), 'utf8');
-  assert.doesNotThrow(() => new Function(script), 'the page script parses');
+  for (const f of uiScripts()) assert.doesNotThrow(() => new Function(fs.readFileSync(path.join(root, 'src/ui', f), 'utf8')), `${f} parses`);
 });

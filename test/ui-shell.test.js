@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { isolateHome, tmpdir } from './helpers.js';
+import { isolateHome, tmpdir, uiScript } from './helpers.js';
 
 isolateHome();
 const { createUiServer } = await import('../src/ui/server.js');
@@ -20,6 +20,12 @@ test('UI serves its stylesheet and script from a fixed list, nothing else from d
     const page = await (await get('/')).text();
     assert.match(page, /<link rel="stylesheet" href="app.css">/);
     assert.match(page, /<script src="app.js"><\/script>/);
+    for (const m of page.matchAll(/<script src="([^"]+)"><\/script>/g)) { // every script the page loads is served as written
+      const r = await get('/' + m[1]);
+      assert.match(r.headers.get('content-type'), /javascript/, m[1]);
+      assert.equal(await r.text(), fs.readFileSync(new URL('../src/ui/' + m[1], import.meta.url), 'utf8'), m[1]);
+    }
+    for (const p of ['/pages/../server.js', '/pages/%2e%2e/server.js', '/pages/', '/pages/x.js', '/index.html/x']) assert.equal((await get(p)).status, 404, p);
   } finally { ui.server.closeAllConnections?.(); ui.server.close(); }
 });
 
@@ -38,7 +44,7 @@ test('UI quota and free endpoints return the same data as the CLI commands, behi
 });
 
 test('UI navigation: every page in the sidebar has a view and an icon, and the palette lists them all', () => {
-  const js = fs.readFileSync(new URL('../src/ui/app.js', import.meta.url), 'utf8');
+  const js = uiScript();
   const nav = js.match(/const NAV = (\[[\s\S]*?\n\]);/)[1];
   const ids = [...nav.matchAll(/\['([a-z]+)', '[^']+'\]/g)].map((m) => m[1]);
   assert.ok(ids.length >= 12, ids.join());
@@ -52,7 +58,7 @@ test('UI navigation: every page in the sidebar has a view and an icon, and the p
 });
 
 test('Overview activity and reference cards use full-width rows with compact fixed tables', () => {
-  const js = fs.readFileSync(new URL('../src/ui/app.js', import.meta.url), 'utf8');
+  const js = uiScript();
   const css = fs.readFileSync(new URL('../src/ui/app.css', import.meta.url), 'utf8');
   const overview = js.slice(js.indexOf('  overview() {'), js.indexOf('  batches() {'));
   assert.match(overview, /class="activity-row \$\{live\.length \? '' : 'single'\}"/);
@@ -71,7 +77,7 @@ test('Overview activity and reference cards use full-width rows with compact fix
 });
 
 test('UI preferences read renamed keys with legacy fallback and write only to the new keys', () => {
-  const js = fs.readFileSync(new URL('../src/ui/app.js', import.meta.url), 'utf8');
+  const js = uiScript();
   const html = fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
   assert.match(js, /localStorage\.getItem\('sanchalak-theme'\)\s*\|\|\s*localStorage\.getItem\('conductor-theme'\)/);
   assert.match(html, /localStorage\.getItem\('sanchalak-theme'\)\s*\|\|\s*localStorage\.getItem\('conductor-theme'\)/);

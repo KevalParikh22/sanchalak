@@ -53,6 +53,23 @@
 <div id="offline" role="alert" hidden><b>sanchalak ui has stopped.</b> Nothing you change here is saved. Run <code>sanchalak ui</code> again in a terminal and open the new link it prints.</div>
 <div id="toast" role="status"></div>
 <dialog id="palette" class="palette" aria-label="Search pages and actions"><input id="pal-q" type="search" placeholder="Go to a page or run an action…" autocomplete="off" aria-controls="pal-list"><ul id="pal-list" role="listbox"></ul><div class="pal-foot note"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> close</div></dialog>
+<!-- classic scripts share one global scope; order matters: icons, state, components, pages, then the shell (app.js) -->
+<script src="icons.js"></script>
+<script src="state.js"></script>
+<script src="components.js"></script>
+<script src="pages/overview.js"></script>
+<script src="pages/runs.js"></script>
+<script src="pages/batches.js"></script>
+<script src="pages/playground.js"></script>
+<script src="pages/providers.js"></script>
+<script src="pages/quota.js"></script>
+<script src="pages/skills.js"></script>
+<script src="pages/lessons.js"></script>
+<script src="pages/roles.js"></script>
+<script src="pages/routing.js"></script>
+<script src="pages/keys.js"></script>
+<script src="pages/settings.js"></script>
+<script src="pages/setup.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

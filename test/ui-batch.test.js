@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isolateHome, makeRepo } from './helpers.js';
+import { isolateHome, makeRepo, uiScripts, uiScript } from './helpers.js';
 
 isolateHome();
 const { createUiServer } = await import('../src/ui/server.js');
@@ -118,7 +118,7 @@ test('runs list and /api/runs mark only worktree commits merged into the current
 });
 
 test('Batches UI renders starter card, legend, done-unchecked regex, and merged pill/actions', () => {
-  const js = fs.readFileSync(new URL('../src/ui/app.js', import.meta.url), 'utf8');
+  const js = uiScript();
   assert.match(js, /<h2>Run a batch<\/h2>/);
   assert.match(js, /id="batch-plan"/);
   assert.match(js, /id="batch-provider"/);
