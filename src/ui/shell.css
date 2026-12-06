@@ -1,4 +1,29 @@
 :root { --side-w: 240px; }
+.palette { padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); color: var(--text); box-shadow: var(--shadow-pop); }
+.palette::backdrop { background: color-mix(in srgb, var(--text) 42%, transparent); }
+.pal-search { display: flex; align-items: center; gap: var(--s3); height: 52px; padding: 0 var(--s4); border-bottom: 1px solid var(--line); }
+.pal-search > span .i { width: 18px; height: 18px; color: var(--muted); }
+.pal-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; outline: 0; }
+.pal-search kbd { color: var(--muted); }
+.palette ul { padding: var(--s2); max-height: min(58vh, 480px); }
+.palette li.pal-heading { padding: var(--s2) 10px 5px; color: var(--faint); font: 600 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; cursor: default; }
+.palette li:not(.pal-heading) { min-height: 38px; }
+.palette li:not(.pal-heading) > .i { width: 17px; height: 17px; color: var(--muted); }
+.pal-key { margin-left: auto; }
+.pal-key .ds-kbd { margin-left: 3px; }
+.pal-foot { display: flex; gap: var(--s4); padding: var(--s3) var(--s4); border-top: 1px solid var(--line); }
+#toast { right: 20px; bottom: 20px; max-width: min(420px, calc(100vw - 40px)); background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: var(--shadow-pop); font-size: 14px; transition: opacity var(--dur-slide), transform var(--dur-slide) var(--ease-out); }
+#drawer-host { position: relative; z-index: 30; }
+.drawer-scrim { position: fixed; inset: 0; background: color-mix(in srgb, var(--text) 36%, transparent); }
+.ds-drawer { z-index: 31; }
+@media (min-width: 1200px) {
+  .app.drawer-open .col { margin-right: var(--drawer-w); }
+  .app.drawer-open .ds-drawer { position: fixed; inset: 0 0 0 auto; }
+  .drawer-scrim { display: none; }
+}
+@media (max-width: 1199px) {
+  .ds-drawer { position: fixed; inset: 0 0 0 auto; max-width: calc(100vw - 24px); }
+}
 .app.side-collapsed { grid-template-columns: var(--side-w-collapsed) minmax(0, 1fr); }
 .side { gap: var(--s3); }
 nav { gap: var(--s3); }
