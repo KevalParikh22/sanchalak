@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { loadConfig, findProjectRoot, readScope, writeScope, scopeSave, validateConfig, GLOBAL_CONFIG, GLOBAL_SECRETS, GLOBAL_SECRETS as SECRETS, projectConfigPath, loadSecrets, writeSecrets } from '../config.js';
 import { DEFAULT_CONFIG, CLI_PRESETS, ROLES, CONTROLLERS, controllerWorker } from '../presets.js';
 import { statusData } from '../status.js';
@@ -32,6 +32,8 @@ import * as git from '../git.js';
 import { ACCOUNT_KINDS, accountsEnabled, providersWithAccounts, accountStatus, addAccount, renameAccount, removeAccount, orderAccounts, setAccountEnabled, checkAccount } from '../accounts.js';
 import { UsageError } from '../core.js';
 import { startPlay, listPlays, readPlay } from '../playground.js';
+import { planTaskIds } from '../plancheck.js';
+import { extractTask } from '../plan.js';
 
 /** Minimal override: only what differs from `base`. */
 export { deepDiff } from '../util.js';
@@ -148,6 +150,45 @@ export function createUiServer({ cwd = process.cwd(), token = crypto.randomBytes
       const route = `${req.method} ${url.pathname}`;
       switch (route) {
         case 'GET /api/state': return send(200, stateFor(root));
+        case 'GET /api/plans': {
+          const dir = path.join(root, 'docs', 'plan');
+          let names = [];
+          try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.md') && n !== '_TEMPLATE.md').sort(); } catch { /* no plans yet */ }
+          const plans = names.map((name) => {
+            const text = fs.readFileSync(path.join(dir, name), 'utf8');
+            const tasks = planTaskIds(text).map((id) => {
+              const section = extractTask(text, id);
+              const field = (key) => (section.match(new RegExp(`\\*\\*${key}:\\*\\*\\s*(.+)`, 'i')) || [])[1]?.trim() || '';
+              return { id, title: section.split(/\r?\n/, 1)[0].replace(/^#{2,4}\s+[^:—–-]+[:—–-]\s*/, '').trim(), role: field('role').split(/[|,\s]/)[0] || 'build', status: field('status'), dependsOn: field('depends on') };
+            });
+            return { plan: `docs/plan/${name}`, tasks };
+          });
+          return send(200, { plans });
+        }
+        case 'POST /api/batch': {
+          const cfg = loadConfig(root);
+          const planName = typeof body.plan === 'string' ? body.plan : '';
+          const plansDir = path.join(root, 'docs', 'plan');
+          let names = [];
+          try { names = fs.readdirSync(plansDir).filter((n) => n.endsWith('.md') && n !== '_TEMPLATE.md'); } catch { /* no plans */ }
+          const plan = names.map((n) => `docs/plan/${n}`).find((p) => p === planName);
+          if (!plan) throw new UsageError('unknown plan');
+          if (!Array.isArray(body.tasks) || !body.tasks.length || body.tasks.some((id) => typeof id !== 'string' || !/^[A-Za-z]+\d[\w.-]*$/.test(id))) throw new UsageError('select one or more valid task ids');
+          const planText = fs.readFileSync(path.join(plansDir, path.basename(plan)), 'utf8');
+          const ids = new Set(planTaskIds(planText));
+          if (body.tasks.some((id) => !ids.has(id))) throw new UsageError('unknown task');
+          const provider = body.provider === undefined ? '' : body.provider;
+          if (provider !== '' && (typeof provider !== 'string' || !cfg.providers[provider]?.enabled)) throw new UsageError('provider must be configured and enabled');
+          const concurrency = body.concurrency === undefined ? 2 : body.concurrency;
+          if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 4) throw new UsageError('concurrency must be an integer from 1 to 4');
+          const status = execFileSync('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
+          if (status) throw new UsageError(`--merge needs a clean checkout; these files have changes:\n${status.split('\n').slice(0, 10).map((l) => `  ${l}`).join('\n')}\nCommit or stash them first`);
+          const cli = fileURLToPath(new URL('../../bin/sanchalak.js', import.meta.url));
+          const args = ['batch', '--plan', plan, '--tasks', [...new Set(body.tasks)].join(','), ...(provider ? ['--provider', provider] : []), '--concurrency', String(concurrency)];
+          const child = spawnFn(process.execPath, [cli, ...args], { cwd: root, detached: true, stdio: 'ignore' });
+          child.unref?.();
+          return send(200, { started: true });
+        }
         case 'GET /api/playground': return send(200, { plays: listPlays(root) });
         case 'POST /api/playground': {
           const task = typeof body.task === 'string' ? body.task : '';
