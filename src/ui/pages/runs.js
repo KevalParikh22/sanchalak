@@ -23,28 +23,53 @@ function runDrawerParts() {
     ${(d.output || []).map((o) => `<div class="card"><h2>${esc(o.worker)}: output so far <span class="note">(updated ${ticker(o.at)} ago)</span></h2>
       <pre class="cmd live-out" style="max-height:480px">${esc(o.text || '(nothing printed yet)')}</pre></div>`).join('')
       || `<p class="note">${/is working/.test(d.step || '') ? 'This worker prints nothing until it finishes (API providers answer in one reply), or hasn\'t printed anything yet.' : ''}</p>`}` };
-  const det = (title, body, open = false) => body ? `<details class="card" ${open ? 'open' : ''}><summary><b>${title}</b></summary><pre class="cmd" style="max-height:480px">${esc(body)}</pre></details>` : '';
+  const det = (title, body, open = false) => body ? `<details class="card" ${open ? 'open' : ''}><summary><b>${esc(title)}</b></summary><pre class="cmd" style="max-height:480px">${esc(body)}</pre></details>` : '';
   const next = d.branch && !d.merged ? [`sanchalak diff ${d.branch}`, `git merge --no-ff ${d.branch}`, `sanchalak worktree rm ${d.worktreeId}`, `sanchalak worktree rm ${d.worktreeId} --force`] : [];
+  const gates = d.gates || [], attempts = d.attempts || [], warnings = d.warnings || [], changed = d.changed || [];
+  const attemptRow = (a) => {
+    const isStopped = Boolean(a.handedOver) || a.reason === 'cancelled' || a.reason === 'stopped';
+    const isWaiting = !a.ok && !a.skipped && /^waiting/.test(a.reason || '');
+    const isFailed = !a.ok && !a.skipped && !isStopped && !isWaiting;
+    const tlIcon = a.ok ? 'check' : isStopped ? 'refresh' : 'warn';
+    const tlCls = a.ok ? 'is-ok' : isStopped ? 'is-stopped' : 'is-bad';
+    const statusHtml = a.ok ? 'ok'
+      : a.reason === 'cancelled' ? '<span class="pill" title="Another attempt passed first, so this one was stopped">stopped</span><div class="note">another attempt won</div>'
+      : isStopped ? `${esc(a.handedOver ? 'handed over' : 'stopped')}${a.reason && a.reason !== 'stopped' ? ` · ${esc(a.reason)}` : ''}`
+      : `${esc(a.skipped ? 'skipped' : isWaiting ? 'waiting' : 'failed')}${a.reason ? ` · ${esc(a.reason)}` : ''}`;
+    const tok = a.tokens ? ` · ${(Number(a.tokens.input) || 0).toLocaleString()} / ${(Number(a.tokens.output) || 0).toLocaleString()} tok` : '';
+    return `<li class="runs-tl-item">
+      <span class="runs-tl-icon ${tlCls}">${icon(tlIcon)}</span>
+      <div class="runs-tl-main">
+        <div class="runs-tl-row">
+          <span class="mono runs-tl-worker">${esc(a.provider)}</span>
+          <span class="note runs-tl-meta">${a.model ? `<span class="mono">${esc(a.model)}</span> · ` : ''}${statusHtml}${tok}</span>
+          <span class="note mono runs-tl-time">${a.seconds != null ? `${esc(a.seconds)}s` : ''}</span>
+        </div>
+        ${isFailed && a.next ? `<div class="note runs-tl-next">${esc(a.next)}</div>` : ''}
+      </div>
+    </li>`;
+  };
+  const vg = gates.find((g) => g.id === 'verify');
+  const recheckBtn = d.canRecheck ? `<button class="btn small" id="run-recheck" ${recheckBusy ? 'disabled' : ''} title="Check out this run's commit again and run its verify command (sanchalak runs recheck ${esc(d.id)})">${recheckBusy ? 'Running verify…' : '↻ Run verify again'}</button>` : '';
   return { title, sub, body: `<p class="note">${d.plan ? `plan <span class="mono">${esc(d.plan)}</span> · ` : ''}${d.validated ? '<span class="pill ok">validated: every required check passed</span>' : '<span class="pill bad">not validated</span>'}</p>
-    <div class="card"><div class="row"><h2 style="margin:0">Checks</h2><span class="spacer"></span>${d.canRecheck ? `<button class="btn small" id="run-recheck" ${recheckBusy ? 'disabled' : ''} title="Check out this run's commit again and run its verify command (sanchalak runs recheck ${esc(d.id)})">${recheckBusy ? 'Running verify…' : '↻ Run verify again'}</button>` : ''}</div>
-      <p class="note">A run counts as done only when every required check passes (or was waived on purpose). Info rows don't decide it.</p>
-      <table><tr><th>Check</th><th>Result</th><th>Evidence</th></tr>${d.gates.map((g) => `<tr><td>${esc(g.label)}${g.required ? '' : ' <span class="note">(info)</span>'}</td>
+    <div class="card"><h2>Timeline</h2>${attempts.length ? `<ul class="runs-timeline">${attempts.map(attemptRow).join('')}</ul>` : '<p class="note">No attempts recorded.</p>'}
+      ${warnings.length ? `<ul class="runs-warnings">${warnings.map((w) => `<li class="note">⚠ ${esc(w)}</li>`).join('')}</ul>` : ''}</div>
+    ${changed.length ? `<div class="card"><h2>Changes</h2><div class="mono runs-changes">${changed.map((f) => `<div>${esc(f)}</div>`).join('')}</div></div>` : ''}
+    ${vg || recheckBtn ? `<div class="card runs-verify"><div class="row"><h2 style="margin:0">Verify</h2><span class="spacer"></span>${recheckBtn}</div>
+      ${vg ? `<div class="runs-verify-row"><span class="pill ${GATE_PILL[vg.status] ?? ''}">${esc(vg.status)}</span><span class="runs-verify-ev">${esc(vg.evidence || '')}${vg.seconds != null ? ` <span class="note">(${esc(vg.seconds)}s)</span>` : ''}</span></div>
+      ${vg.log && d.logs?.[vg.id] ? `<details class="runs-log"><summary class="note">log: <span class="mono">${esc(vg.log)}</span></summary><pre class="cmd">${esc(d.logs[vg.id])}</pre></details>` : ''}` : ''}</div>` : ''}
+    <details class="card runs-checks"><summary><b>All checks (${gates.length})</b></summary>
+      <p class="note" style="margin-top:8px">A run counts as done only when every required check passes (or was waived on purpose). Info rows don't decide it.</p>
+      <table class="runs-checks-table"><tr><th>Check</th><th>Result</th><th>Evidence</th></tr>${gates.map((g) => `<tr><td>${esc(g.label)}${g.required ? '' : ' <span class="note">(info)</span>'}</td>
         <td><span class="pill ${GATE_PILL[g.status] ?? ''}">${esc(g.status)}</span></td>
-        <td>${esc(g.evidence || '')}${g.seconds != null ? ` <span class="note">(${g.seconds}s)</span>` : ''}${g.log && d.logs[g.id] ? `<details><summary class="note">log: <span class="mono">${esc(g.log)}</span></summary><pre class="cmd">${esc(d.logs[g.id])}</pre></details>` : ''}</td></tr>`).join('')}</table></div>
-    <div class="card"><h2>Attempts</h2><table><tr><th>Worker</th><th>Result</th><th>Time</th><th>Tokens in / out</th><th>What to do</th></tr>${d.attempts.map((a) => `<tr>
-      <td><b>${esc(a.provider)}</b>${a.model ? `<div class="note mono">${esc(a.model)}</div>` : ''}</td>
-      <td>${a.ok ? '<span class="pill ok">ok</span>' : a.reason === 'cancelled' ? '<span class="pill" title="Another attempt passed first, so this one was stopped">stopped</span><div class="note">another attempt won</div>' :`<span class="pill ${a.skipped ? '' : /^waiting/.test(a.reason) ? 'warn' : 'bad'}">${esc(a.skipped ? 'skipped' : /^waiting/.test(a.reason) ? 'waiting' : 'failed')}</span><div class="note">${esc(a.reason)}</div>`}</td>
-      <td>${a.seconds != null ? `${a.seconds}s` : ''}</td><td>${a.tokens ? `${(a.tokens.input || 0).toLocaleString()} / ${(a.tokens.output || 0).toLocaleString()}` : '–'}</td>
-      <td class="note">${esc(a.next || '')}</td></tr>`).join('')}</table>
-      ${d.warnings.length ? d.warnings.map((w) => `<div class="note">⚠ ${esc(w)}</div>`).join('') : ''}</div>
-    ${d.waiting && !d.waiting.importedAs ? `<div class="card"><h2>Waiting for your answer</h2><p class="note">Paste this prompt (${d.waiting.chars} characters) into any web chat (DeepSeek, Kimi, Qwen, Gemini, ChatGPT…), then paste its whole answer below. sanchalak applies and checks it like any worker's; it never opens the chat itself.</p>
+        <td class="runs-check-ev">${esc(g.evidence || '')}${g.seconds != null ? ` <span class="note">(${esc(g.seconds)}s)</span>` : ''}${g.log && d.logs?.[g.id] ? `<details><summary class="note">log: <span class="mono">${esc(g.log)}</span></summary><pre class="cmd">${esc(d.logs[g.id])}</pre></details>` : ''}</td></tr>`).join('')}</table></details>
+    ${d.waiting && !d.waiting.importedAs ? `<div class="card"><h2>Waiting for your answer</h2><p class="note">Paste this prompt (${esc(d.waiting.chars)} characters) into any web chat (DeepSeek, Kimi, Qwen, Gemini, ChatGPT…), then paste its whole answer below. sanchalak applies and checks it like any worker's; it never opens the chat itself.</p>
       <div class="row"><button class="btn small" id="mw-copy">${icon('copy')} Copy prompt</button><span class="note mono">${esc(d.waiting.prompt)}</span></div>
       <textarea id="mw-answer" rows="10" style="width:100%;margin-top:8px;font-family:var(--mono);font-size:12.5px" placeholder="Paste the chat's answer here"></textarea>
       <div class="row" style="margin-top:8px"><button class="btn primary" id="mw-import">Import the answer</button><span class="note">Same as <span class="mono">sanchalak import ${esc(d.id)} answer.md</span></span></div></div>` : d.waiting?.importedAs ? `<div class="card"><h2>Answered</h2><p class="note">Your answer was imported as <a href="#" data-run="${esc(d.waiting.importedAs)}">run ${esc(d.waiting.importedAs)}</a>.</p></div>` : ''}
     ${d.merged ? `<div class="card"><h2>Merged</h2><p class="note">Merged into <span class="mono">${esc(d.mergedInto || 'the current branch')}</span>: nothing left to merge or remove.</p></div>` : ''}
-    ${next.length ? `<div class="card"><h2>Next</h2><p class="note">Review the diff, then merge it, or discard the branch. Run these in the project.</p>${cmd(next[0])}${cmd(next[1])}${cmd(next[2])}<p class="note">Discard instead:</p>${cmd(next[3])}</div>` : ''}
-    ${d.changed.length ? `<div class="card"><h2>Files changed</h2><div class="mono">${d.changed.map(esc).join('<br>')}</div></div>` : ''}
-    ${det('Report', d.report, true)}${det('Diff', d.diff)}` };
+    ${next.length ? `<details class="card"><summary><b>Next commands</b></summary><p class="note" style="margin-top:8px">Review the diff, then merge it, or discard the branch. Run these in the project.</p>${cmd(next[0])}${cmd(next[1])}${cmd(next[2])}<p class="note">Discard instead:</p>${cmd(next[3])}</details>` : ''}
+    ${det('Report', d.report)}${det('Diff', d.diff)}` };
 }
 
 // filters live here, so the 2-5 s refresh keeps them (render keeps the caret)
