@@ -378,7 +378,8 @@ test('coding agent cards show run counts and rate-limit warnings instead of No d
     agents: { 'codex-cli': { runs5h: 1, runsWeek: 1, lastLimited: { at: new Date().toISOString() } } },
   }).html().match(/data-pcard="codex-cli"[\s\S]*?<\/article>/)[0];
   assert.match(noReset, /1 runs in 5 h · 1 this week/);
-  assert.match(noReset, /Rate-limited · resets in now/);
+  assert.match(noReset, /Rate-limited recently/); // no known reset: never 'resets in now'
+  assert.doesNotMatch(noReset, /resets in now/);
   assert.match(providersCss, /\.providers-rate-limited\s*\{[^}]*var\(--warn\)/);
 });
 
