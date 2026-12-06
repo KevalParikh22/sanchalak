@@ -350,12 +350,12 @@ dialog::backdrop { background: rgba(10, 12, 14, .5); backdrop-filter: blur(2px);
 .dash { margin-bottom: var(--s4); }
 .dash .card { margin-bottom: 0; }
 .activity-row, .reference-row { display: grid; gap: var(--s4); align-items: start; margin-bottom: var(--s4); }
-.activity-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.activity-row.single { grid-template-columns: 1fr; }
+/* stacked full width: side by side, a short Running now card left a hole beside Recent runs */
+.activity-row { grid-template-columns: 1fr; }
 .reference-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .activity-row .card, .reference-row .card { margin: 0; }
 .overview-table { width: 100%; table-layout: fixed; }
-.overview-table col.task { width: 42%; } .overview-table col.result { width: 20%; } .overview-table col.worker { width: 24%; } .overview-table col.time { width: 14%; }
+.overview-table col.task { width: 40%; } .overview-table col.result { width: 20%; } .overview-table col.worker { width: 24%; } .overview-table col.time { width: 16%; }
 .overview-table th, .overview-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .overview-table th.time, .overview-table td.time { text-align: right; }
 .qa { display: grid; gap: 4px; margin-bottom: var(--s3); } .qa > span { font-size: var(--fs-sm); font-weight: 500; } .qa pre.cmd { margin: 0; word-break: normal; overflow-wrap: break-word; }

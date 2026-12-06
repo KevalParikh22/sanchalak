@@ -58,7 +58,7 @@ test('Overview activity and reference cards use full-width rows with compact fix
   assert.match(overview, /class="activity-row \$\{live\.length \? '' : 'single'\}"/);
   assert.match(overview, /class="reference-row"/);
   assert.match(overview, /class="overview-table"/);
-  assert.match(css, /\.activity-row\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(css, /\.activity-row\s*\{[^}]*grid-template-columns:\s*1fr/);
   assert.match(css, /\.reference-row\s*\{[^}]*align-items:\s*start/);
   assert.match(css, /\.overview-table\s*\{[^}]*table-layout:\s*fixed/);
   assert.match(css, /\.overview-table col\.task\s*\{\s*width:\s*\d+%/);
