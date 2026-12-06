@@ -3,67 +3,6 @@
    Every colour is a token; dark mode only redefines tokens. Pages render with the class names below,
    so a new page reuses .head, .card, .grid, .stat, table, .pill, .btn, .empty and never adds colours. */
 
-/* ---------- tokens ---------- */
-:root {
-  color-scheme: light;
-  /* brand */
-  --brand: #E5461A;            /* the logo orange: marks, fills, focus ring */
-  --accent: #C2380E;           /* brand text: links, active nav (5.43:1 on white) */
-  --accent-ink: #FFFFFF;
-  --accent-soft: #FCEDE7;
-  --primary: #C2380E; --primary-hover: #A82F0A; --primary-ink: #FFFFFF; /* primary button: white label passes AA */
-  --info: #4453C9; --info-soft: #ECEEFB;
-  /* neutrals, a slight warm-green bias toward the brand's paper */
-  --bg: #F5F6F4; --panel: #FFFFFF; --panel-2: #F0F2EE; --panel-3: #E8EBE6;
-  --text: #14161A; --muted: #5A6068; --faint: #8A9097; --line: #E2E5DF; --line-strong: #D0D5CD;
-  /* status */
-  --ok: #1A7F37; --ok-soft: #E7F4EA; --bad: #C8232C; --bad-soft: #FCEBEC; --warn: #946200; --warn-soft: #FBF1DA;
-  /* worker kinds */
-  --local: #0E7490; --local-soft: #E2F3F6; --cloud: #4453C9; --cloud-soft: #ECEEFB;
-  /* type */
-  --font: "Geist", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --mono: "Geist Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --fs-xs: 12px; --fs-sm: 13px; --fs: 14.5px; --fs-md: 16px; --fs-lg: 19px; --fs-xl: 24px; --fs-num: 28px;
-  /* space, shape, depth, motion */
-  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
-  --r-sm: 6px; --radius: 10px; --r-lg: 14px; --r-pill: 999px;
-  --shadow: 0 1px 2px rgba(20, 22, 26, .04), 0 1px 3px rgba(20, 22, 26, .06);
-  --shadow-pop: 0 12px 32px rgba(20, 22, 26, .16), 0 2px 6px rgba(20, 22, 26, .08);
-  --ease: cubic-bezier(.2, .7, .2, 1); --dur: 140ms;
-  --ctl-h: 36px; --side-w: 248px; --top-h: 56px; --content-w: 1200px;
-  /* data: URIs can't read variables, so each theme names its own chevron and tick */
-  --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235A6068' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --brand: #FF5A26; --accent: #FF7A4D; --accent-ink: #0F1113; --accent-soft: #2B1810;
-    --primary: #FF5A26; --primary-hover: #FF7A4D; --primary-ink: #0F1113;
-    --info: #8F9BFF; --info-soft: #1D2140;
-    --bg: #0F1113; --panel: #16191C; --panel-2: #1C2023; --panel-3: #24292D;
-    --text: #E9EBE7; --muted: #9AA1A8; --faint: #6E757C; --line: #262B30; --line-strong: #343A40;
-    --ok: #3FB950; --ok-soft: #11261A; --bad: #F85149; --bad-soft: #2D1517; --warn: #D29922; --warn-soft: #2A2110;
-    --local: #3CC8E0; --local-soft: #0D262B; --cloud: #8F9BFF; --cloud-soft: #1D2140;
-    --shadow: none; --shadow-pop: 0 16px 40px rgba(0, 0, 0, .5), 0 0 0 1px #2A2F34;
-    --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239AA1A8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-    --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230F1113' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
-  }
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --brand: #FF5A26; --accent: #FF7A4D; --accent-ink: #0F1113; --accent-soft: #2B1810;
-  --primary: #FF5A26; --primary-hover: #FF7A4D; --primary-ink: #0F1113;
-  --info: #8F9BFF; --info-soft: #1D2140;
-  --bg: #0F1113; --panel: #16191C; --panel-2: #1C2023; --panel-3: #24292D;
-  --text: #E9EBE7; --muted: #9AA1A8; --faint: #6E757C; --line: #262B30; --line-strong: #343A40;
-  --ok: #3FB950; --ok-soft: #11261A; --bad: #F85149; --bad-soft: #2D1517; --warn: #D29922; --warn-soft: #2A2110;
-  --local: #3CC8E0; --local-soft: #0D262B; --cloud: #8F9BFF; --cloud-soft: #1D2140;
-  --shadow: none; --shadow-pop: 0 16px 40px rgba(0, 0, 0, .5), 0 0 0 1px #2A2F34;
-  --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239AA1A8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230F1113' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
-}
-
 /* ---------- base ---------- */
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
