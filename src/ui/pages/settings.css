@@ -14,3 +14,6 @@
 .settings-keys-card .ds-table td:last-child{width:250px}
 @media(max-width:900px){.settings-layout{grid-template-columns:minmax(0,1fr);gap:12px}.settings-tabs{position:static;flex-direction:row;overflow-x:auto;white-space:nowrap;border-bottom:1px solid var(--line);scrollbar-width:thin}.settings-tab{flex:0 0 auto}.settings-content{min-width:0}}
 @media(max-width:560px){.settings-keys-card .ds-table{min-width:720px}.settings-keys-card{overflow-x:auto}.settings-key-edit .secret{max-width:140px}}
+/* narrow screens: the keys callout (with its long path) wraps inside the panel instead of running past it */
+.settings-panel, .settings-panel .callout, .settings-panel .callout > ul { min-width: 0; }
+.settings-panel .pathbox { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
