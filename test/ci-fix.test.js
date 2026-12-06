@@ -20,6 +20,11 @@ test('trimLog removes timestamps and keeps the last 120 lines', () => {
 test('failureText, fixTask, and prBody include the supplied failure context', () => {
   const failure = failureText([{ id: 4, name: 'Tests', conclusion: 'failure' }], { 4: 'bad test' });
   assert.match(failure, /### Tests\nbad test/);
+  // a matrix failing the same way is listed once, condensed to the failing assertion and where
+  const log = 'not ok 1 - sums\n  location: \'/w/test/sum.test.js:7:1\'\n  error: |-\n    Expected values to be strictly equal:\n    1 !== 2\n' + 'noise line\n'.repeat(5000);
+  const matrix = failureText(['linux', 'mac', 'win'].map((os, i) => ({ id: i, name: `test (${os})`, conclusion: 'failure' })), { 0: log, 1: log, 2: log });
+  assert.match(matrix, /### test \(linux\), test \(mac\), test \(win\) \(same failure\)/);
+  assert.ok(matrix.length < 2000, `condensed: ${matrix.length} chars`);
   assert.match(fixTask({ workflow: 'CI', branch: 'feature', failure }), /Fix the failure.*CI.*feature/s);
   assert.match(prBody({ failure, changed: 'src/a.js', notes: 'small fix', verify: 'PASS' }), /src\/a\.js[\s\S]*PASS/);
 });

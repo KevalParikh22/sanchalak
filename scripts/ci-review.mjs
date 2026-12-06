@@ -25,7 +25,8 @@ function providerFor(name, env) {
 export function ciConfig({ providers = 'kilo-free', env = {}, sandbox = 'auto', verify = '', role = 'review' } = {}) {
   const names = String(providers).split(',').map((s) => s.trim()).filter(Boolean);
   // a review only reads; a fix runs your verify inside the run, so a worker whose fix fails gets the failure back
-  const out = { providers: {}, roles: { [role]: [] }, settings: { sandbox, autoVerify: role !== 'review' } };
+  // free models get 5 minutes in CI (90 s locally): nobody is waiting, and a fix with file contents takes longer
+  const out = { providers: {}, roles: { [role]: [] }, settings: { sandbox, autoVerify: role !== 'review', freeApiTimeoutSec: 300 } };
   const unknown = [], noKey = [];
   for (const name of names) {
     const p = providerFor(name, env);

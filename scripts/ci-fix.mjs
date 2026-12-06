@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { ciConfig } from './ci-review.mjs';
+import { failureBrief } from '../src/gates.js';
 
 const API = 'https://api.github.com';
 const FIX_BRANCH = 'sanchalak/ci-fix-';
@@ -28,12 +29,22 @@ export function trimLog(text) {
   return String(text || '').split(/\r?\n/).map((line) => line.replace(/^\d{4}-\d\d-\d\d[T ][^ ]+\s+/, '')).slice(-120).join('\n');
 }
 
+/**
+ * What failed, short enough for a model: each job's log condensed to its failing tests, errors and file:line
+ * (failureBrief), and a matrix that fails the same way on every OS/version listed once. Whole logs made a 50 KB
+ * prompt that free models timed out on.
+ */
 export function failureText(jobs = [], logs = {}) {
   const failed = jobs.filter((job) => job.conclusion === 'failure');
-  return failed.map((job) => {
+  const groups = new Map(); // failure text → job names
+  for (const job of failed) {
     const log = typeof logs === 'string' ? logs : logs[job.id] || logs[job.name] || '';
-    return `### ${job.name}\n${trimLog(log)}`;
-  }).join('\n\n') || 'The workflow failed, but no failed job details were available.';
+    const brief = failureBrief(log);
+    const text = /^(Errors|Where):/m.test(brief) ? brief : trimLog(log).split('\n').slice(-60).join('\n');
+    groups.set(text, [...(groups.get(text) || []), job.name]);
+  }
+  const out = [...groups].map(([text, names]) => `### ${names.join(', ')}${names.length > 1 ? ' (same failure)' : ''}\n${text}`).join('\n\n');
+  return out.slice(0, 12_000) || 'The workflow failed, but no failed job details were available.';
 }
 
 export function fixTask({ workflow, branch, failure }) {
