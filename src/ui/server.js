@@ -12,7 +12,8 @@ import { statusData } from '../status.js';
 import { listRuns, runDetail, recheckRuns } from '../runs.js';
 import { importAnswer, ImportError } from '../manual.js';
 import { dispatch } from '../core.js';
-import { qualityStats, failureStats, qualityTrend } from '../stats.js';
+import { qualityStats, failureStats, qualityTrend, dailySeries } from '../stats.js';
+import { providerStats } from '../provider-stats.js';
 import { readLessons, addLesson, removeLesson, promoteLesson, promotable, GUIDANCE } from '../lessons.js';
 import { readRules, rulesDir, allControllers } from '../controllers.js';
 import { readVerifyState, switchGuards, guardsOn, GUARD_SUPPORTED } from '../guard.js';
@@ -141,10 +142,17 @@ function guardState(root) {
 let rechecking = false; // POST /api/recheck runs one at a time
 export function createUiServer({ cwd = process.cwd(), token = crypto.randomBytes(16).toString('hex'), spawnFn = spawn } = {}) {
   const root = findProjectRoot(cwd);
-  const html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-  // the page's own stylesheet and script: a fixed list, read once, so no path from the URL ever reaches the disk
-  const assets = { '/app.css': 'text/css; charset=utf-8', '/app.js': 'text/javascript; charset=utf-8' };
-  const files = Object.fromEntries(Object.keys(assets).map((p) => [p, fs.readFileSync(new URL('.' + p, import.meta.url), 'utf8')]));
+  // the page's own files: listed from this folder at start (never from the URL), so no path from a request reaches the disk.
+  // Read once; SANCHALAK_UI_DEV=1 reads them again on every request, so edits show on reload.
+  const dev = process.env.SANCHALAK_UI_DEV === '1';
+  const TYPES = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+  const readAssets = () => {
+    const names = [...fs.readdirSync(new URL('./', import.meta.url)).filter((f) => f !== 'server.js'), ...fs.readdirSync(new URL('./pages/', import.meta.url)).map((f) => 'pages/' + f)]
+      .filter((f) => TYPES[path.extname(f)]);
+    return Object.fromEntries(names.map((f) => ['/' + f, fs.readFileSync(new URL('./' + f, import.meta.url), 'utf8')]));
+  };
+  const readHtml = () => fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  let html = readHtml(), files = readAssets();
   let allowedHosts = new Set();
 
   const server = http.createServer(async (req, res) => {
@@ -156,9 +164,11 @@ export function createUiServer({ cwd = process.cwd(), token = crypto.randomBytes
     if (!allowedHosts.has(req.headers.host)) return send(403, { error: 'forbidden host' });
     const url = new URL(req.url, 'http://x');
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
+      if (dev) html = readHtml();
       return send(200, html, 'text/html; charset=utf-8');
     }
-    if (req.method === 'GET' && assets[url.pathname]) return send(200, files[url.pathname], assets[url.pathname]);
+    if (req.method === 'GET' && dev && /^\/[\w/-]+\.(js|css)$/.test(url.pathname)) files = readAssets();
+    if (req.method === 'GET' && Object.hasOwn(files, url.pathname)) return send(200, files[url.pathname], TYPES[path.extname(url.pathname)]);
     if (!url.pathname.startsWith('/api/')) return send(404, { error: 'not found' });
     if (req.headers['x-sanchalak-token'] !== token) return send(401, { error: 'missing or wrong token: open the URL printed by `sanchalak ui`' });
 
@@ -279,7 +289,11 @@ export function createUiServer({ cwd = process.cwd(), token = crypto.randomBytes
         case 'GET /api/quota': return send(200, { quota: quotaStatus(loadConfig(root)) });
         case 'GET /api/free': { const cfg = loadConfig(root); return send(200, { rows: freeProviders(cfg, catalogStatus(cfg)) }); }
         case 'GET /api/whatsnew': return send(200, whatsNew());
-        case 'GET /api/stats': return send(200, { quality: qualityStats({ root }), failures: failureStats({ root }), trend: qualityTrend({ root }) });
+        case 'GET /api/provider-stats': {
+          const name = String(url.searchParams.get('name') || '');
+          try { return send(200, providerStats({ root, name })); } catch (e) { return send(400, { error: e.message }); }
+        }
+        case 'GET /api/stats': return send(200, { quality: qualityStats({ root }), failures: failureStats({ root }), trend: qualityTrend({ root }), daily: dailySeries({ root }) });
         case 'GET /api/lessons': return send(200, lessonsState(root));
         case 'POST /api/lessons/add': {
           const text = String(body.text || '').trim();

@@ -20,6 +20,7 @@ A dash means the action is left out of that surface on purpose, with the reason.
 | Compact diff to review | `sanchalak diff [branch]` | `sanchalak_diff` | `GET /api/run` |
 | Quality numbers: first-try accept rate, alpha gate, failure causes | `sanchalak stats [--failures]` | `sanchalak_stats` | `GET /api/stats` |
 | Runs, tokens, cost and time per provider | `sanchalak usage` | `sanchalak_stats` | `GET /api/runs` |
+| One provider's success rate, median time, roles and recent errors | `sanchalak usage` | `sanchalak_stats` | `GET /api/provider-stats` |
 | Lessons: list, add, remove, promote to a rule | `sanchalak lessons [add\|rm\|promote]` | `sanchalak_lessons` | `GET /api/lessons` |
 | Project rules for every controller and worker | `sanchalak rules [new\|sync]` | `sanchalak_rules` | `GET /api/rules` |
 | Skill library: list, turn on/off, edit | `sanchalak skills` | `sanchalak_skills` | `GET /api/skills` |

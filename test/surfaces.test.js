@@ -60,6 +60,10 @@ test('the UI does what the CLI does: stats, lessons (add, promote, remove), rule
   try {
     const st = await call('GET', '/api/stats');
     assert.equal(st.json.quality.writeTasks, 0);
+    assert.equal(st.json.daily.length, 7, 'seven days for the Overview sparklines');
+    const ps = await call('GET', '/api/provider-stats?name=codex-cli');
+    assert.deepEqual([ps.status, ps.json.recent, ps.json.successRate], [200, [], null]);
+    assert.equal((await call('GET', '/api/provider-stats?name=..%2Fx')).status, 400, 'a bad provider name is refused');
     assert.equal((await call('POST', '/api/lessons/add', {})).status, 400, 'a lesson needs text');
     let ls = (await call('POST', '/api/lessons/add', { text: 'Keep dates in UTC', files: ['src/'] })).json.lessons;
     assert.equal(ls[0].text, 'Keep dates in UTC');

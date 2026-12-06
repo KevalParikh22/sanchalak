@@ -61,4 +61,7 @@ export const PLAN = `# Plan: demo
 `;
 
 /** The UI's whole source (page, stylesheet, script), for tests that look for text in any of them. */
-export const uiSource = () => ['index.html', 'app.css', 'app.js'].map((f) => fs.readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n');
+export const uiSource = () => ['index.html', 'app.css'].map((f) => fs.readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n') + '\n' + uiScript();
+/** The page's scripts, in the order index.html loads them (they share one global scope). */
+export const uiScripts = () => [...fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8').matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
+export const uiScript = () => uiScripts().map((f) => fs.readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n');

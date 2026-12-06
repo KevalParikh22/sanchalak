@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isolateHome, makeRepo } from './helpers.js';
+import { isolateHome, makeRepo, uiScripts, uiScript } from './helpers.js';
 
 isolateHome();
 const { createUiServer } = await import('../src/ui/server.js');
@@ -117,19 +117,23 @@ test('runs list and /api/runs mark only worktree commits merged into the current
   } finally { ui.server.closeAllConnections?.(); ui.server.close(); }
 });
 
-test('Batches UI renders starter card, legend, done-unchecked regex, and merged pill/actions', () => {
-  const js = fs.readFileSync(new URL('../src/ui/app.js', import.meta.url), 'utf8');
-  assert.match(js, /<h2>Run a batch<\/h2>/);
+test('Batches UI renders the task picker, controls, progress bars, and single tile actions', () => {
+  const js = uiScript();
+  assert.match(js, /Plan file/);
   assert.match(js, /id="batch-plan"/);
   assert.match(js, /id="batch-provider"/);
   assert.match(js, /id="batch-concurrency"/);
   assert.match(js, /id="batch-start"/);
-  assert.match(js, /\/\^done\\b\/i\.test\(t\.status\)/);
-  assert.equal(js.includes('/^done\\\\b/i'), false);
-  assert.match(js, /<summary><b>What these mean<\/b><\/summary>/);
+  assert.match(js, /Role order \(recommended\)/);
+  assert.match(js, /data-bstep/);
+  assert.match(js, /dsSegBar\(p\.parts\)/);
+  assert.match(js, /data-btask="\$\{esc\(t\.id\)\}"/);
+  assert.match(js, /after \$\{esc\(t\.dependsOn\)\}/);
+  assert.match(js, /<button type="button" class="btn small ghost" id="batch-help">What do the results mean\?<\/button>/);
   for (const label of ['done:', 'partial:', 'verify failed:', 'to check:', 'merged:']) {
     assert.ok(js.includes(label), `legend includes ${label}`);
   }
-  assert.match(js, /const result = \(r\) => \(r\.merged \? '<span class="pill ok">merged<\/span>'/);
-  assert.match(js, /if \(r\.merged\) return '';/);
+  assert.match(js, /if \(r\.merged\) return '<span class="batches-merged">✓ merged<\/span>';/);
+  assert.match(js, /Retry with note/);
+  assert.match(fs.readFileSync(new URL('../src/ui/pages/batches.css', import.meta.url), 'utf8'), /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
 });

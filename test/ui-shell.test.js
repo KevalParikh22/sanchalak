@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { isolateHome, tmpdir } from './helpers.js';
+import { isolateHome, tmpdir, uiScript } from './helpers.js';
 
 isolateHome();
 const { createUiServer } = await import('../src/ui/server.js');
@@ -20,6 +20,12 @@ test('UI serves its stylesheet and script from a fixed list, nothing else from d
     const page = await (await get('/')).text();
     assert.match(page, /<link rel="stylesheet" href="app.css">/);
     assert.match(page, /<script src="app.js"><\/script>/);
+    for (const m of page.matchAll(/<script src="([^"]+)"><\/script>/g)) { // every script the page loads is served as written
+      const r = await get('/' + m[1]);
+      assert.match(r.headers.get('content-type'), /javascript/, m[1]);
+      assert.equal(await r.text(), fs.readFileSync(new URL('../src/ui/' + m[1], import.meta.url), 'utf8'), m[1]);
+    }
+    for (const p of ['/pages/../server.js', '/pages/%2e%2e/server.js', '/pages/', '/pages/x.js', '/index.html/x']) assert.equal((await get(p)).status, 404, p);
   } finally { ui.server.closeAllConnections?.(); ui.server.close(); }
 });
 
@@ -37,41 +43,37 @@ test('UI quota and free endpoints return the same data as the CLI commands, behi
   } finally { ui.server.closeAllConnections?.(); ui.server.close(); }
 });
 
-test('UI navigation: every page in the sidebar has a view and an icon, and the palette lists them all', () => {
-  const js = fs.readFileSync(new URL('../src/ui/app.js', import.meta.url), 'utf8');
+test('UI navigation has nine sidebar pages and keeps the remaining page addresses working', () => {
+  const js = uiScript();
   const nav = js.match(/const NAV = (\[[\s\S]*?\n\]);/)[1];
+  assert.deepEqual([...nav.matchAll(/\['(Work|Workers|Knowledge|Settings)'/g)].map((m) => m[1]), ['Work', 'Workers', 'Knowledge', 'Settings']);
   const ids = [...nav.matchAll(/\['([a-z]+)', '[^']+'\]/g)].map((m) => m[1]);
-  assert.ok(ids.length >= 12, ids.join());
+  assert.deepEqual(ids, ['overview', 'runs', 'batches', 'playground', 'providers', 'routing', 'skills', 'lessons', 'settings']);
+  const more = js.match(/const MORE_PAGES = (\[[^;]+\]);/)[1];
+  const moreIds = [...more.matchAll(/\['([a-z]+)', '[^']+'\]/g)].map((m) => m[1]);
+  assert.deepEqual(moreIds, ['roles', 'quota', 'free', 'keys', 'setup']);
+  const allIds = [...ids, ...moreIds];
   const views = js.slice(js.indexOf('const views = {'));
   const icons = js.slice(js.indexOf('const ICONS = {'), js.indexOf('const icon ='));
-  for (const id of ids) {
+  for (const id of allIds) {
     assert.match(views, new RegExp(`\\n  ${id}\\(\\) \\{`), `view for ${id}`);
     assert.match(icons, new RegExp(`[\\s,]${id}: '`), `icon for ${id}`);
   }
   assert.match(js, /\(e\.ctrlKey \|\| e\.metaKey\) && e\.key\.toLowerCase\(\) === 'k'/);
-});
-
-test('Overview activity and reference cards use full-width rows with compact fixed tables', () => {
-  const js = fs.readFileSync(new URL('../src/ui/app.js', import.meta.url), 'utf8');
-  const css = fs.readFileSync(new URL('../src/ui/app.css', import.meta.url), 'utf8');
-  const overview = js.slice(js.indexOf('  overview() {'), js.indexOf('  batches() {'));
-  assert.match(overview, /class="activity-row \$\{live\.length \? '' : 'single'\}"/);
-  assert.match(overview, /class="reference-row"/);
-  assert.match(overview, /class="overview-table"/);
-  assert.match(css, /\.activity-row\s*\{[^}]*grid-template-columns:\s*1fr/);
-  assert.match(css, /\.reference-row\s*\{[^}]*align-items:\s*start/);
-  assert.match(css, /\.overview-table\s*\{[^}]*table-layout:\s*fixed/);
-  assert.match(css, /\.overview-table col\.task\s*\{\s*width:\s*\d+%/);
-  assert.match(css, /\.overview-table col\.result\s*\{\s*width:\s*\d+%/);
-  assert.match(css, /\.overview-table col\.worker\s*\{\s*width:\s*\d+%/);
-  assert.match(css, /\.overview-table col\.time\s*\{\s*width:\s*\d+%/);
-  assert.match(css, /\.overview-table th\.time,\s*\.overview-table td\.time\s*\{\s*text-align:\s*right/);
-  assert.match(css, /\.overview-table th,\s*\.overview-table td\s*\{[^}]*text-overflow:\s*ellipsis/);
-  assert.match(css, /@media \(max-width: 960px\)\s*\{[^}]*\.activity-row,\s*\.reference-row\s*\{\s*grid-template-columns:\s*1fr/);
+  const html = fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
+  assert.ok(html.indexOf('href="shell.css"') > html.indexOf('href="components.css"'));
+  for (const id of ['scope', 'bell', 'theme', 'cmdk']) assert.match(html, new RegExp(`id="${id}"`));
+  assert.match(html, /id="savebar"[\s\S]*?id="scope"/);
+  assert.match(html, /id="search"/);
+  assert.match(js, /localStorage\.setItem\('sanchalak-side'/);
+  assert.match(js, /overview: \['Run task', 'play'/);
+  assert.match(js, /runs: \['Run task', 'play'/);
+  assert.match(js, /batches: \['New batch', 'plus'/);
+  assert.match(js, /providers: \['Add provider', 'plus'/);
 });
 
 test('UI preferences read renamed keys with legacy fallback and write only to the new keys', () => {
-  const js = fs.readFileSync(new URL('../src/ui/app.js', import.meta.url), 'utf8');
+  const js = uiScript();
   const html = fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
   assert.match(js, /localStorage\.getItem\('sanchalak-theme'\)\s*\|\|\s*localStorage\.getItem\('conductor-theme'\)/);
   assert.match(html, /localStorage\.getItem\('sanchalak-theme'\)\s*\|\|\s*localStorage\.getItem\('conductor-theme'\)/);
