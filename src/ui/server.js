@@ -32,6 +32,31 @@ import * as git from '../git.js';
 import { ACCOUNT_KINDS, accountsEnabled, providersWithAccounts, accountStatus, addAccount, renameAccount, removeAccount, orderAccounts, setAccountEnabled, checkAccount } from '../accounts.js';
 import { UsageError } from '../core.js';
 import { startPlay, listPlays, readPlay } from '../playground.js';
+import { planTaskIds } from '../plancheck.js';
+import { extractTask } from '../plan.js';
+import { assertCleanCheckout } from '../batch.js';
+
+function listPlans(root) {
+  const dir = path.join(root, 'docs', 'plan');
+  let names = [];
+  try {
+    names = fs.readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isFile() && d.name.endsWith('.md') && d.name !== '_TEMPLATE.md')
+      .map((d) => d.name)
+      .sort();
+  } catch { /* no plans yet */ }
+  return names.map((name) => {
+    const text = fs.readFileSync(path.join(dir, name), 'utf8').replace(/\r\n?/g, '\n');
+    const tasks = planTaskIds(text).map((id) => {
+      const section = extractTask(text, id);
+      const field = (key) => (section.match(new RegExp(`\\*\\*${key}:\\*\\*\\s*(.*)`, 'i')) || [])[1]?.trim() || '';
+      const head = section.split('\n', 1)[0];
+      const title = head.replace(new RegExp(`^#{2,4}\\s+${id.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}\\s*[:—–-]\\s*`), '').trim();
+      return { id, title, role: field('role').split(/[|,\s]/)[0] || 'build', status: field('status'), dependsOn: field('depends on') };
+    });
+    return { plan: `docs/plan/${name}`, tasks };
+  });
+}
 
 /** Minimal override: only what differs from `base`. */
 export { deepDiff } from '../util.js';
@@ -148,6 +173,34 @@ export function createUiServer({ cwd = process.cwd(), token = crypto.randomBytes
       const route = `${req.method} ${url.pathname}`;
       switch (route) {
         case 'GET /api/state': return send(200, stateFor(root));
+        case 'GET /api/plans': return send(200, { plans: listPlans(root) });
+        case 'POST /api/batch': {
+          if (!body || typeof body !== 'object' || Array.isArray(body)) throw new UsageError('invalid request body');
+          const cfg = loadConfig(root);
+          const planName = typeof body.plan === 'string' ? body.plan : '';
+          const entry = listPlans(root).find((p) => p.plan === planName);
+          if (!entry) throw new UsageError('unknown plan');
+          const validIds = new Map(entry.tasks.map((t) => [t.id, t.id]));
+          if (!Array.isArray(body.tasks) || !body.tasks.length || body.tasks.some((id) => typeof id !== 'string' || !validIds.has(id))) {
+            throw new UsageError('select one or more valid tasks from the plan');
+          }
+          const taskIds = [...new Set(body.tasks)].map((id) => validIds.get(id));
+          const rawProvider = body.provider === undefined ? '' : body.provider;
+          if (rawProvider !== '' && (typeof rawProvider !== 'string' || !Object.hasOwn(cfg.providers, rawProvider) || !cfg.providers[rawProvider]?.enabled)) {
+            throw new UsageError('provider must be configured and enabled');
+          }
+          const provider = rawProvider ? Object.keys(cfg.providers).find((k) => k === rawProvider) : '';
+          const concurrency = body.concurrency === undefined ? 2 : body.concurrency;
+          if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 4) {
+            throw new UsageError('concurrency must be an integer from 1 to 4');
+          }
+          assertCleanCheckout(root);
+          const cli = fileURLToPath(new URL('../../bin/sanchalak.js', import.meta.url));
+          const args = ['batch', '--plan', entry.plan, '--tasks', taskIds.join(','), ...(provider ? ['--provider', provider] : []), '--concurrency', String(concurrency)];
+          const child = spawnFn(process.execPath, [cli, ...args], { cwd: root, detached: true, stdio: 'ignore' });
+          child.unref?.();
+          return send(200, { started: true });
+        }
         case 'GET /api/playground': return send(200, { plays: listPlays(root) });
         case 'POST /api/playground': {
           const task = typeof body.task === 'string' ? body.task : '';

@@ -324,7 +324,7 @@ const TRAINS = { true: ['bad', 'trains on prompts'], may: ['warn', 'may train on
 const trainsPill = (t) => { const [c, l] = TRAINS[String(t)] || ['', 'data use unknown']; return `<span class="pill ${c}">${l}</span>`; };
 const limitText = (l) => `${l.requests ? `${human(l.requests)} requests` : `${human(l.tokens)} tokens`} ${PER[l.per] || `per ${l.per}`}${l.when ? ` (${l.when})` : ''}`;
 // a run's result as a pill, the same on Runs, Overview and Batches
-const result = (r) => ({
+const result = (r) => (r.merged ? '<span class="pill ok">merged</span>' : {
   running: `<span class="pill warn">running</span>${r.step ? `<div class="note">${esc(r.step)} · ${ticker(r.since)}${r.limitMs ? ` of ${Math.round(r.limitMs / 60000)} min` : ''}</div>` : ''}`,
   done: r.validated === false ? '<span class="pill warn" title="A required check did not pass">not validated</span>' : '<span class="pill ok" title="Every required check passed">done</span>',
   partial: `<span class="pill warn" title="${esc(r.status || 'the worker did only part of the task')}">partial</span>`,
@@ -523,6 +523,7 @@ function firstRun() {
 // the next step for a task, as a command to copy: merge what passed, send what didn't back to its worker
 function fixIt(r) {
   const btn = (c, label) => `<button class="btn small ghost" data-copy="${esc(c)}" data-copied="Copied: ${esc(c)}" title="${esc(c)}">${icon('copy')}${label}</button>`;
+  if (r.merged) return '';
   if (r.state === 'done' && r.validated !== false && r.branch) return btn(`git merge --no-ff ${r.branch}`, 'Merge');
   if (r.task && ['verify-failed', 'partial', 'out-of-scope', 'unverified', 'failed'].includes(r.state)) return btn(`sanchalak retry ${r.task} --note "…"`, 'Retry');
   return '';
@@ -541,7 +542,7 @@ function planBoards(runs) {
   return [...by.values()].map((p) => {
     const tasks = [...p.tasks.values()].sort((a, b) => String(a.task).localeCompare(String(b.task), undefined, { numeric: true }));
     const n = (f) => tasks.filter(f).length;
-    const counts = [[n((t) => t.state === 'running'), 'running', 'warn'], [n(good), 'done', 'ok'], [n((t) => t.state !== 'running' && t.state !== 'answered' && !good(t)), 'to check', 'bad']].filter(([c]) => c);
+    const counts = [[n((t) => t.state === 'running'), 'running', 'warn'], [n((t) => t.merged), 'merged', 'ok'], [n((t) => !t.merged && good(t)), 'done', 'ok'], [n((t) => !t.merged && t.state !== 'running' && t.state !== 'answered' && !good(t)), 'to check', 'bad']].filter(([c]) => c);
     return { ...p, tasks, counts };
   }).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
 }
@@ -733,17 +734,21 @@ const views = {
     ${overviewExtras()}`;
   },
   batches() {
+    if (!batchPlans) loadBatchPlans();
     if (!runsData) { loadRuns(); return '<div class="head"><h1>Batches</h1></div><div class="skel-grid" aria-busy="true"><div class="skel b"></div><div class="skel b"></div><div class="skel b"></div></div>'; }
     const plans = planBoards(runsData.runs);
-    const head = `<div class="head"><h1>Batches</h1><p class="sub">Plan tasks handed out with <span class="mono">sanchalak batch</span> or <span class="mono">--plan … --task</span>, one card per task (its latest run), grouped by plan. Updates live while a batch runs.</p></div>`;
-    if (!plans.length) return `${head}<div class="card empty">${icon('batches')}<h2>No plan tasks run yet</h2>
+    const head = `<div class="head"><h1>Batches</h1><p class="sub">Run plan tasks in parallel and follow each result as it comes in.</p></div>`;
+    const selectedPlan = batchPlans?.find((p) => p.plan === batchPlan) || batchPlans?.[0];
+    const depHint = (d) => (d && !/^(none|-)$/i.test(d) ? `depends on ${esc(d)}` : 'no dependencies');
+    const starter = `<div class="card"><h2>Run a batch</h2>${!batchPlans ? '<p class="note">Loading plans…</p>' : !batchPlans.length ? '<p class="note">No plans found in docs/plan/.</p>' : `<label class="f" for="batch-plan">Plan</label><select id="batch-plan">${batchPlans.map((p) => `<option value="${esc(p.plan)}" ${p === selectedPlan ? 'selected' : ''}>${esc(p.plan)}</option>`).join('')}</select>${selectedPlan.tasks.length ? `<div class="fields" style="margin-top:12px">${selectedPlan.tasks.map((t) => `<label class="chk"><input type="checkbox" data-btask="${esc(t.id)}" ${/^done\b/i.test(t.status) ? '' : 'checked'}><span><b class="mono">${esc(t.id)}</b> ${esc(t.title)} <span class="note">${depHint(t.dependsOn)}</span></span></label>`).join('')}</div>` : '<p class="note" style="margin-top:12px">No tasks found in this plan.</p>'}<div class="row" style="margin-top:12px;align-items:flex-end"><label class="f" style="margin:0">Provider <select id="batch-provider" style="margin-top:4px"><option value="">Role order</option>${Object.keys(W.providers).filter((n) => W.providers[n].enabled).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select></label><label class="f" style="margin:0">Concurrency <select id="batch-concurrency" style="margin-top:4px">${[1, 2, 3, 4].map((n) => `<option ${n === 2 ? 'selected' : ''}>${n}</option>`).join('')}</select></label><button class="btn primary" id="batch-start">Run</button></div>`}</div><details class="card adv"><summary><b>What these mean</b></summary><p><b>done:</b> verify passed; review the diff, then Merge.</p><p><b>partial:</b> the worker stopped part-way or reported PARTIAL; check it, Retry with a note, or finish it yourself.</p><p><b>verify failed:</b> the change didn't pass the project's verify command.</p><p><b>to check:</b> not merged yet.</p><p><b>merged:</b> already in your branch, nothing to do.</p></details>`;
+    if (!plans.length) return `${head}${starter}<div class="card empty">${icon('batches')}<h2>No plan tasks run yet</h2>
       <p class="note">Write a plan in <span class="mono">docs/plan/</span> with small tasks (files, acceptance, verify), then hand several out at once. Each runs in its own worktree.</p>
       ${cmd('sanchalak batch --plan docs/plan/<f>.md --tasks T1,T2')}</div>`;
     const card = (r) => `<div class="tcard ${r.state === 'running' ? 'live' : ''}">
       <div class="row"><b class="mono">${esc(r.task || '–')}</b><span class="note">${esc(r.role)}</span><span class="spacer"></span>${result(r)}</div>
       <div class="note">${r.state === 'running' ? '' : `${esc(r.winner || 'no worker')}${r.seconds ? ` · ${r.seconds}s` : ''}${r.tries > 1 ? ` · ${r.tries} runs` : ''}`}</div>
       <div class="row tc-foot">${r.state === 'running' && !r.startedAt ? '' : `<a href="#" data-run="${esc(r.id)}">Details</a>`}<span class="spacer"></span>${fixIt(r)}</div></div>`;
-    return `${head}${plans.map((p) => `<div class="card"><div class="row" style="margin-bottom:10px"><h2 style="margin:0" class="mono">${esc(p.plan)}</h2><span class="spacer"></span>${p.counts.map(([n, l, c]) => `<span class="pill ${c}">${n} ${l}</span>`).join(' ')}</div>
+    return `${head}${starter}${plans.map((p) => `<div class="card"><div class="row" style="margin-bottom:10px"><h2 style="margin:0" class="mono">${esc(p.plan)}</h2><span class="spacer"></span>${p.counts.map(([n, l, c]) => `<span class="pill ${c}">${n} ${l}</span>`).join(' ')}</div>
       <div class="note" style="margin:-6px 0 10px">last activity ${esc(ago(p.at))}</div>
       <div class="board">${p.tasks.map(card).join('')}</div></div>`).join('')}
       <p class="note">Only runs from the last 50 in this project are shown. A task that never ran doesn't appear here.</p>`;
@@ -920,6 +925,8 @@ const views = {
 };
 
 let playgroundData = null, playgroundLoading = false, playOpen = null, playDet = null;
+let batchPlans = null, batchPlan = '', batchLoading = false;
+function loadBatchPlans() { if (batchLoading || batchPlans) return; batchLoading = true; api('GET', '/api/plans').then((d) => { batchPlans = d.plans || []; if (!batchPlan) batchPlan = batchPlans[0]?.plan || ''; }, (e) => { batchPlans = []; toast(e.message); }).finally(() => { batchLoading = false; if (tab === 'batches') render(); }); }
 function loadPlayground() {
   if (playgroundLoading) return;
   playgroundLoading = true;
@@ -956,6 +963,8 @@ function render() {
 }
 
 function bind() {
+  const bp = $('#batch-plan'); if (bp) bp.onchange = () => { batchPlan = bp.value; render(); };
+  const bs = $('#batch-start'); if (bs) bs.onclick = async () => { const tasks = [...document.querySelectorAll('[data-btask]:checked')].map((c) => c.dataset.btask); if (!tasks.length) return toast('Select at least one task'); bs.disabled = true; try { await api('POST', '/api/batch', { plan: $('#batch-plan').value, tasks, provider: $('#batch-provider').value || undefined, concurrency: Number($('#batch-concurrency').value) }); toast('Batch started'); loadRuns(); setTimeout(loadRuns, 1000); } catch (e) { toast(e.message); } finally { bs.disabled = false; } };
   const pg = $('#pg-start'); if (pg) pg.onclick = async () => { try { const r = await api('POST', '/api/playground', { task: $('#pg-task').value, providers: $('#pg-providers').value, role: $('#pg-role').value, files: $('#pg-files').value.split(',').map((x) => x.trim()).filter(Boolean) }); playgroundData = await api('GET', '/api/playground'); openPlay(r.id); toast('Playground started'); } catch (e) { toast(e.message); } };
   document.querySelectorAll('[data-play]').forEach((b) => b.onclick = () => openPlay(b.dataset.play));
   const pgb = $('#pg-back'); if (pgb) pgb.onclick = () => openPlay(null);
