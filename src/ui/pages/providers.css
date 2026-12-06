@@ -292,6 +292,67 @@
   color: var(--text);
 }
 
+.providers-limits {
+  margin-top: var(--s4);
+}
+
+.providers-limits-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+}
+
+.providers-limits-head h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.providers-limit-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.providers-limit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.providers-limit-head,
+.providers-limit-foot {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.providers-limit-foot {
+  justify-content: space-between;
+}
+
+.providers-limit-per {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.providers-limit-used {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.providers-limit .ds-progress {
+  width: 100%;
+}
+
 .providers-actions {
   display: flex;
   align-items: center;

@@ -72,7 +72,7 @@ const quotaState = () => (typeof quotaData === 'undefined' ? null : quotaData);
 function loadProviderQuota() {
   if (pQuotaLoading || quotaState() || typeof quotaData === 'undefined') return;
   pQuotaLoading = true;
-  api('GET', '/api/quota').then((d) => { quotaData = d.quota; pQuotaLoading = false; if (tab === 'providers') render(); }, () => { pQuotaLoading = false; });
+  api('GET', '/api/quota').then((d) => { quotaData = d.quota; pQuotaLoading = false; if (tab === 'providers') { render(); if (pDrawer) openProviderDrawer(pDrawer); } }, () => { pQuotaLoading = false; });
 }
 const freeState = () => (typeof freeData === 'undefined' ? null : freeData);
 function ensureFreeData() {
@@ -185,13 +185,31 @@ function providerStatsHtml(st, n) {
     <div class="providers-stat-block"><span class="providers-stat-label">Recent errors</span>${errors}</div>
   </section>`;
 }
+// every free-limit window, with the old Quota page's rules: the provider's own reported count wins
+function providerLimitsHtml(n) {
+  const q = quotaState()?.[n];
+  if (!q?.limits?.length) return '';
+  const row = (l, unit) => {
+    const u = l[unit]; if (!u) return '';
+    const left = (unit === 'requests' ? l.reported?.requestsLeft : l.reported?.tokensLeft) ?? u.left;
+    const share = u.limit ? Math.min(100, Math.round((1 - left / u.limit) * 100)) : 0;
+    return `<li class="providers-limit">
+      <div class="providers-limit-head"><span class="providers-limit-per">${esc(PER[l.per] || `per ${l.per}`)}</span><span class="note">${esc(unit)}</span>${l.scope === 'model' ? dsChip('per model') : ''}<span class="spacer"></span><span class="providers-limit-used">${esc(`${human(u.used)} / ${human(u.limit)}`)}</span></div>
+      ${dsProgress(u.limit - left, u.limit, share >= 90 ? 'bad' : share >= 70 ? 'warn' : 'neutral')}
+      <div class="providers-limit-foot"><span>${esc(`${human(left)} left`)}${l.reported ? ' <span class="pill info" title="Reported by the provider in its rate-limit headers">reported</span>' : ''}</span><span>${l.resetsInMs ? esc(`resets in ${inWords(l.resetsInMs)}`) : 'nothing used'}</span></div>
+      ${l.when ? `<div class="note">${esc(l.when)}</div>` : ''}
+    </li>`;
+  };
+  return `<section class="providers-limits"><div class="providers-limits-head"><h3>Free limits</h3>${trainsPill(q.trains)}${q.bonus ? `<span class="pill info">${esc(`bonus: ${q.bonus}`)}</span>` : ''}</div>
+    <ul class="providers-limit-list">${q.limits.map((l) => row(l, 'requests') + row(l, 'tokens')).join('')}</ul></section>`;
+}
 function providerDrawerHtml(n) {
   const x = statusOf(n), why = x.why && x.why !== 'Ready' && x.why !== x.label ? `<p class="note">${esc(x.why)}</p>` : '';
   return dsDrawer({
     id: 'provider-drawer',
     title: n,
     sub: `<span title="${esc(x.why)}">${dsStatus(x.cls || 'neutral', x.label)}</span>`,
-    body: `${why}<div id="provider-stats">${dsSkeleton(4)}</div><div class="providers-settings"><h3>Settings</h3>${providerSettings(n)}</div>`,
+    body: `${why}<div id="provider-stats">${dsSkeleton(4)}</div>${providerLimitsHtml(n)}<div class="providers-settings"><h3>Settings</h3>${providerSettings(n)}</div>`,
     actions: `<div class="providers-actions"><button type="button" class="btn primary small" data-test="${esc(n)}">${icon('test')} Test connection</button><div class="note" id="test-${esc(n)}" role="status"></div></div>`,
   });
 }

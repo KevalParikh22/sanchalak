@@ -191,6 +191,34 @@ test('the drawer is built with dsDrawer and keeps every settings control from th
   assert.match(builtin, /data-pf="codex-cli\|model"/);
 });
 
+test('the drawer lists every free-limit window with used/limit, left, reset time and pills', () => {
+  const quota = {
+    'gemini-api': {
+      trains: false,
+      bonus: '<b>x</b>',
+      limits: [
+        { per: 'minute', scope: 'model', requests: { limit: 10, used: 1, left: 9 }, resetsInMs: 30000 },
+        { per: 'day', requests: { limit: 500, used: 300, left: 200 }, tokens: { limit: 1e6, used: 950000, left: 50000 }, resetsInMs: 5 * 3600e3, reported: { requestsLeft: 140 } },
+        { per: 'month', tokens: { limit: 100, used: 0, left: 100 }, resetsInMs: 0 },
+      ],
+    },
+  };
+  const h = createHarness({ quota });
+  const html = h.drawer('gemini-api');
+
+  assert.match(html, /<h3>Free limits<\/h3>/);
+  assert.equal((html.match(/class="providers-limit"/g) || []).length, 4, 'one row per window and unit');
+  assert.match(html, /per minute[\s\S]*per model[\s\S]*1 \/ 10[\s\S]*9 left[\s\S]*resets in 1m/);
+  assert.match(html, /140 left <span class="pill info"[^>]*>reported</, 'the provider\'s reported count wins');
+  assert.match(html, /300 \/ 500<\/span><\/div>\s*<div class="ds-progress ds-warn"[^>]*aria-valuenow="360"/, 'share comes from the reported 140 left: 72% is warn');
+  assert.match(html, /950k \/ 1M<\/span><\/div>\s*<div class="ds-progress ds-bad"/, '95% used is bad');
+  assert.match(html, /1 \/ 10<\/span><\/div>\s*<div class="ds-progress ds-neutral"/);
+  assert.match(html, /resets in 5h/);
+  assert.match(html, /per month[\s\S]*nothing used/);
+  assert.match(html, /bonus: &lt;b&gt;x&lt;\/b&gt;/, 'bonus is escaped');
+  assert.doesNotMatch(h.drawer('codex-cli'), /Free limits/, 'no section without known limits');
+});
+
 test('the drawer shows account controls for CLIs that support several logins', () => {
   const accounts = {
     providers: {
