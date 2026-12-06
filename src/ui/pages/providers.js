@@ -64,23 +64,172 @@ function applyGalleryFilter() {
   const n = $('#g-count'); if (n) n.textContent = `${S.catalog.filter(gMatch).length} shown`;
 }
 
-// a small people icon on CLIs that can hold several logins; the count shows once there is more than one
-function accountsBadge(n) {
-  if (!accountsData) loadAccounts(); // the count needs the list, even while the row is closed
-  const k = (accountsData?.providers?.[n] || []).length;
-  const tip = `Supports several accounts: add them under Accounts, and sanchalak switches to the next one when one runs out${k > 1 ? ` (${k} accounts now)` : ''}`;
-  return `<span class="pill" style="gap:3px;padding:1px 6px" title="${esc(tip)}" aria-label="${esc(tip)}">${icon('users')}${k > 1 ? k : ''}</span>`;
+// ---- D5a: your providers as a card grid, with the settings in a drawer ----
+const PFILTERS = [['all', 'All'], ['agents', 'Agents'], ['apis', 'APIs'], ['free', 'Free'], ['local', 'Local']];
+const P_KIND = { 'local-agent': 'agent', 'cloud-api': 'API', 'local-model': 'local', manual: 'manual' };
+let pFilter = 'all', pQuery = '', pDrawer = null, pQuotaLoading = false;
+const quotaState = () => (typeof quotaData === 'undefined' ? null : quotaData);
+function loadProviderQuota() {
+  if (pQuotaLoading || quotaState() || typeof quotaData === 'undefined') return;
+  pQuotaLoading = true;
+  api('GET', '/api/quota').then((d) => { quotaData = d.quota; pQuotaLoading = false; if (tab === 'providers') render(); }, () => { pQuotaLoading = false; });
 }
+function providerCatalogRow(n) {
+  const p = W.providers[n];
+  return (S.catalog || []).find((c) => c.id === n || (p?.catalog && c.id === p.catalog));
+}
+function providerIsFree(n) {
+  const p = W.providers[n], c = providerCatalogRow(n);
+  return !!(p?.free || c?.free || c?.category === 'free');
+}
+function pMatch(n) {
+  const p = W.providers[n];
+  if (!p) return false;
+  if (pFilter !== 'all') {
+    if (!p.enabled) return false;
+    if (pFilter === 'agents' && locOf(n) !== 'local-agent') return false;
+    if (pFilter === 'apis' && locOf(n) !== 'cloud-api') return false;
+    if (pFilter === 'local' && locOf(n) !== 'local-model') return false;
+    if (pFilter === 'free' && !providerIsFree(n)) return false;
+  }
+  if (pQuery) {
+    const hay = `${n} ${p.model || ''}`.toLowerCase();
+    if (!hay.includes(pQuery.toLowerCase())) return false;
+  }
+  return true;
+}
+function applyProviderFilter() {
+  document.querySelectorAll('[data-pcard]').forEach((el) => { el.hidden = !pMatch(el.dataset.pcard); });
+  document.querySelectorAll('[data-seg="prov-filter"]').forEach((b) => { const on = b.dataset.value === pFilter; b.setAttribute('aria-pressed', String(on)); });
+  const none = $('#p-none'); if (none) none.hidden = Object.keys(W.providers).some((n) => pMatch(n));
+  const count = $('#p-count'); if (count) count.textContent = `${Object.keys(W.providers).filter((n) => pMatch(n)).length} shown`;
+}
+function providerQuota(n) {
+  if (locOf(n) === 'local-model') return '<span class="note">Unlimited local</span>';
+  const q = quotaState()?.[n];
+  if (!q) { loadProviderQuota(); return '<span class="note">No daily limit</span>'; }
+  const limit = (q.limits || []).find((l) => l.per === 'day' && (l.requests || l.tokens));
+  if (!limit) return '<span class="note">No daily limit</span>';
+  const unit = limit.requests ? 'requests' : 'tokens';
+  const used = Number(limit[unit]?.used) || 0, max = Number(limit[unit]?.limit) || 0;
+  const pct = max > 0 ? Math.round(used / max * 100) : 0;
+  const status = pct >= 100 ? 'bad' : pct >= 80 ? 'warn' : 'neutral';
+  return `<div class="providers-quota-row"><span>${esc(`${human(used)} of ${human(max)} ${unit} today`)}</span><span class="providers-quota-pct">${pct}%</span></div>${dsProgress(used, max, status)}`;
+}
+function providerCard(n, i) {
+  const p = W.providers[n], x = statusOf(n), free = providerIsFree(n);
+  const tags = [free ? 'free' : '', P_KIND[locOf(n)] || ''].filter(Boolean);
+  // dsToggle keeps its own id; data-en is what bindProviders has always listened for
+  const toggle = dsToggle(`p-en-${i}`, !!p.enabled, p.enabled ? 'On' : 'Off').replace('<input ', `<input data-en="${esc(n)}" `);
+  return `<article class="providers-card${p.enabled ? '' : ' is-off'}" data-pcard="${esc(n)}" tabindex="0" role="button" aria-label="Open details for ${esc(n)}" ${pMatch(n) ? '' : 'hidden'}>
+    <div class="providers-card-head">
+      ${kindIcon(n)}
+      <span class="providers-name ds-mono" title="${esc(n)}">${esc(n)}</span>
+      <span class="spacer"></span>
+      ${toggle}
+      <button type="button" class="btn icon ghost small providers-more" data-popen="${esc(n)}" aria-label="Details for ${esc(n)}" title="Details">${icon('more')}</button>
+    </div>
+    <div class="providers-status" title="${esc(x.why)}">${dsStatus(x.cls || 'neutral', x.label)}${x.label === 'add key' ? ' <a class="providers-addkey" href="#" data-goto="keys">Add key</a>' : ''}</div>
+    <div class="providers-tags">${tags.map((t) => dsChip(t)).join('')}</div>
+    <div class="providers-model ds-mono${p.model ? '' : ' is-empty'}" title="${esc(p.model || '')}">${p.model ? esc(p.model) : 'Default model'}</div>
+    <div class="providers-quota">${providerQuota(n)}</div>
+  </article>`;
+}
+function providerField(n, k, label, ph = '', list = '') {
+  return `<div><label class="f">${label}</label><input type="text" data-pf="${esc(n)}|${k}" value="${esc([].concat(W.providers[n][k] ?? '').join(', '))}" placeholder="${esc(ph)}" ${list ? `list="${esc(list)}"` : ''}></div>`;
+}
+function providerPermNote(p) {
+  const m = { ...((S.presets || {})[p.preset]?.permissions || {}), ...(p.permissions || {}) };
+  if (!m.write) return '<div class="note">Permissions: custom CLI, check its own settings.</div>';
+  return `<div class="note"><b>Write roles:</b> ${esc(m.write)}<br><b>Read roles:</b> ${esc(m.read)}${m.readOnlyEnforced ? '' : ' <span class="pill bad">read-only not enforced</span>'}</div>`;
+}
+function providerSettings(n) {
+  const p = W.providers[n], builtin = (S.builtinProviders || []).includes(n);
+  return `${p.notes ? `<div class="note">${esc(p.notes)}</div>` : ''}
+    ${p.type === 'cli' ? providerPermNote(p) : ''}
+    <div class="fields">${providerField(n, 'model', 'Model', p.type === 'cli' ? 'CLI default' : 'picked automatically', n.startsWith('openrouter') ? 'dl-or' : p.preset === 'opencode' ? 'dl-oc' : provModels[n] ? `dl-m-${n}` : '')}
+      ${p.type !== 'cli' || (S.presets || {})[p.preset]?.takesModel ? providerField(n, 'fallbackModels', 'Fallback models', p.type !== 'cli' && (p.free || !p.model) ? 'found automatically' : 'comma-separated', n.startsWith('openrouter') ? 'dl-or' : p.preset === 'opencode' ? 'dl-oc' : provModels[n] ? `dl-m-${n}` : '') : ''}
+      ${providerField(n, 'timeoutMin', 'Time limit (minutes)', p.type === 'cli' ? `default ${Math.round((W.settings.timeoutSec || 1200) / 60)}` : `default ${Math.round((W.settings.apiTimeoutSec || 300) / 60)}`)}
+      ${p.type !== 'cli' ? providerField(n, 'baseUrl', 'Base URL') + providerField(n, 'apiKeyEnv', 'API key env var', 'none for local') : ''}</div>
+    <div class="note" style="margin-top:8px">When a model is rate-limited (or, for APIs, stalls), the next fallback model runs on the same provider before the chain moves on. A worker that runs past its time limit is stopped and the next provider takes over.</div>
+    ${provModels[n] ? `<datalist id="dl-m-${esc(n)}">${provModels[n].map((m) => `<option value="${esc(m.id)}">${m.free ? 'free' : ''}</option>`).join('')}</datalist>` : ''}
+    <div class="row" style="margin-top:10px">${p.type !== 'cli' ? `<button class="btn small" data-lm="${esc(n)}">${icon('list')} ${provModels[n] ? `${provModels[n].length} models loaded` : 'Load models'}</button>` : ''}${n.startsWith('openrouter') ? `<button class="btn small" id="loadfree">${freeModels ? `${freeModels.length} free models loaded` : 'Load free models'}</button>` : ''}${p.catalog ? `<a class="btn small" href="${esc(GUIDE(p.catalog))}" target="_blank" rel="noopener">${icon('guide')} Guide</a>` : ''}${builtin ? '' : `<button class="btn small" data-del="${esc(n)}">Remove</button>`}</div>
+    ${p.type === 'cli' && S.accountKinds?.includes(p.preset) ? accountsBlock(n) : ''}`;
+}
+function providerStatsHtml(st, n) {
+  const recent = Array.isArray(st.recent) ? st.recent : [];
+  const pct = st.successRate == null ? '<span class="note">No runs yet</span>' : `<b>${esc(st.successRate)}%</b>`;
+  const bars = recent.length
+    ? `<div class="providers-runs" role="img" aria-label="Last ${recent.length} attempts">${recent.map((a) => `<span class="providers-run ${a.ok ? 'is-ok' : 'is-bad'}" title="${esc(`${a.ok ? 'ok' : 'failed'}${a.seconds == null ? '' : ` · ${a.seconds}s`}`)}"></span>`).join('')}</div>`
+    : '<p class="note providers-noruns">No runs yet</p>';
+  const median = st.medianSeconds == null ? '—' : `${st.medianSeconds}s`;
+  const roles = (st.roles || []).length
+    ? st.roles.map((r) => {
+      const chain = [].concat(W.roles?.[r] || []), pos = chain.indexOf(n), label = S.roles?.[r]?.label || r;
+      return dsChip(pos >= 0 ? `${label} #${pos + 1}` : label);
+    }).join(' ')
+    : '<span class="note">No runs yet</span>';
+  const errors = (st.errors || []).length
+    ? `<ul class="providers-errors">${st.errors.map((e) => `<li><span class="providers-error-reason">${esc(e.reason)}</span>${e.at ? `<span class="note">${esc(ago(e.at))}</span>` : ''}</li>`).join('')}</ul>`
+    : '<p class="note">No errors</p>';
+  return `<section class="providers-stats">
+    <div class="providers-stat-row"><span class="providers-stat-label">Success rate (last 20 runs)</span><span class="providers-stat-value">${pct}</span></div>
+    ${bars}
+    <div class="providers-stat-row"><span class="providers-stat-label">Median time</span><span class="providers-stat-value">${esc(median)}</span></div>
+    <div class="providers-stat-block"><span class="providers-stat-label">Roles used in</span><div class="providers-chips">${roles}</div></div>
+    <div class="providers-stat-block"><span class="providers-stat-label">Recent errors</span>${errors}</div>
+  </section>`;
+}
+function providerDrawerHtml(n) {
+  const x = statusOf(n), why = x.why && x.why !== 'Ready' && x.why !== x.label ? `<p class="note">${esc(x.why)}</p>` : '';
+  return dsDrawer({
+    id: 'provider-drawer',
+    title: n,
+    sub: `<span title="${esc(x.why)}">${dsStatus(x.cls || 'neutral', x.label)}</span>`,
+    body: `${why}<div id="provider-stats">${dsSkeleton(4)}</div><div class="providers-settings"><h3>Settings</h3>${providerSettings(n)}</div>`,
+    actions: `<div class="providers-actions"><button type="button" class="btn primary small" data-test="${esc(n)}">${icon('test')} Test connection</button><div class="note" id="test-${esc(n)}" role="status"></div></div>`,
+  });
+}
+function refreshProviderStats(n) {
+  const box = $('#provider-stats');
+  if (!box) return;
+  api('GET', `/api/provider-stats?name=${encodeURIComponent(n)}`).then((st) => {
+    if (pDrawer !== n) return;
+    const el = $('#provider-stats'); if (el) el.innerHTML = providerStatsHtml(st, n);
+  }, (e) => {
+    if (pDrawer !== n) return;
+    const el = $('#provider-stats'); if (el) el.innerHTML = `<p class="note">${esc(e.message)}</p>`;
+  });
+}
+function loadDrawerAccounts(n) {
+  const p = W.providers[n];
+  if (accountsData || !(p?.type === 'cli' && S.accountKinds?.includes(p.preset))) return;
+  api('GET', '/api/accounts').then((d) => {
+    accountsData = d;
+    if (pDrawer === n) openProviderDrawer(n);
+  }, (e) => toast(e.message));
+}
+function openProviderDrawer(n) {
+  if (!W.providers[n]) return;
+  openDrawer(providerDrawerHtml(n), { onClose: () => { if (pDrawer === n) pDrawer = null; } });
+  pDrawer = n;
+  bindProviders();
+  bindProviderRows();
+  if (typeof bindFree === 'function') bindFree();
+  loadDrawerAccounts(n);
+  refreshProviderStats(n);
+}
+
 function accountPill(a) {
   const [cls, text] = { ready: ['ok', 'ready'], cooling: ['warn', `cooling down until ${new Date(a.until).toLocaleString()}`],
     'needs-sign-in': ['bad', 'needs sign-in'], disabled: ['', 'off'], unchecked: ['warn', 'not checked'] }[a.state] || ['', a.state];
   return `<span class="pill ${cls}" title="${esc(a.reason || '')}">${esc(text)}</span>`;
 }
 function accountsBlock(n) {
-  const rows = accountsData?.providers?.[n];
-  if (!rows) { loadAccounts(); return `<div class="card" style="margin-top:12px;padding:12px"><h3>Accounts</h3><p class="note">Loading accounts…</p></div>`; }
+  if (!accountsData) return `<div class="card" style="margin-top:12px;padding:12px"><h3>Accounts</h3><p class="note">Loading accounts…</p></div>`;
+  const rows = accountsData.providers?.[n] || [];
   return `<div class="card" style="margin-top:12px;padding:12px"><h3>Accounts</h3>
-    <p class="note">Accounts share this CLI: when one runs out of quota the next in order takes over. <b>default</b> is your normal login.</p>
+    <p class="note">Supports several accounts: they share this CLI, and when one runs out of quota the next in order takes over. <b>default</b> is your normal login.</p>
     ${rows.length ? `<table><tr><th>Label</th><th>State</th><th></th></tr>${rows.map((a, i) => {
       return `<tr><td><b>${esc(a.label)}</b>${a.label === 'default' ? ' <span class="note">normal login</span>' : ''}</td>
         <td>${accountPill(a)}${a.state === 'cooling' && a.reason ? `<div class="note">${esc(a.reason)}</div>` : ''}</td>
@@ -95,44 +244,24 @@ function accountsBlock(n) {
     <div class="row" style="margin-top:10px"><input type="text" id="account-label-${esc(n)}" placeholder="Account label" style="max-width:220px"><button class="btn small" data-account-add="${esc(n)}">${icon('plus')} Add account</button></div></div>`;
 }
 
-// Overview: what needs doing, most urgent first, each with the button that fixes it. [level, html, action html]
 Object.assign(views, {
   providers() {
-    const field = (n, k, label, ph = '', list = '') => `<div><label class="f">${label}</label><input type="text" data-pf="${esc(n)}|${k}" value="${esc([].concat(W.providers[n][k] ?? '').join(', '))}" placeholder="${esc(ph)}" ${list ? `list="${list}"` : ''}></div>`;
-    const permNote = (p) => { const m = { ...(S.presets[p.preset]?.permissions || {}), ...(p.permissions || {}) };
-      if (!m.write) return '<div class="note">Permissions: custom CLI, check its own settings.</div>';
-      return `<div class="note"><b>Write roles:</b> ${esc(m.write)}<br><b>Read roles:</b> ${esc(m.read)}${m.readOnlyEnforced ? '' : ' <span class="pill bad">read-only not enforced</span>'}</div>`; };
-    const all = Object.keys(W.providers), on = all.filter((n) => W.providers[n].enabled);
+    const all = Object.keys(W.providers);
     const order = (n) => ({ 'local-agent': 0, 'cloud-api': 1, 'local-model': 2 }[provStatus(n).location] ?? 1);
-    const shown = (pAll ? all : on).sort((x, y) => order(x) - order(y));
-    const row = (n) => { const p = W.providers[n], builtin = S.builtinProviders.includes(n), open = pOpen.has(n), x = statusOf(n);
-      return `<div class="prow ${open ? 'open' : ''}"><div class="prow-main">
-        <label class="switch" title="${p.enabled ? 'On' : 'Off'}"><input type="checkbox" data-en="${esc(n)}" ${p.enabled ? 'checked' : ''} aria-label="Enable ${esc(n)}"><span></span></label>
-        <div class="prow-name">${kindIcon(n)}<b>${esc(n)}</b>${S.presets[p.preset]?.beta ? '<span class="pill" title="Newer agent: works, less tested. Off until you turn it on.">beta</span>' : p.type === 'manual' ? '<span class="pill" title="The web chat bridge: you paste the prompt into a web chat yourself">experimental</span>' : ''}${p.type === 'cli' && S.accountKinds?.includes(p.preset) ? accountsBadge(n) : ''}${statusTag(n)}${p.model ? `<span class="prow-model">${esc(p.model)}</span>` : ''}</div>
-        <div class="row" style="gap:4px"><button class="btn small ghost" data-test="${esc(n)}" title="Send a one-word test prompt">${icon('test')} Test</button><button class="btn icon ghost small" data-popen="${esc(n)}" aria-label="Details" aria-expanded="${open}">${icon('chev').replace('class="i"', 'class="i chev"')}</button></div>
-      </div><div class="prow-body" ${open ? '' : 'hidden'}>
-        <div class="why"><span class="st ${x.cls}">${icon(x.ic || x.cls)}${esc(x.label)}</span> <span class="note">${esc(LOC_LABEL[locOf(n)] || '')}${x.why !== 'Ready' && x.why !== x.label ? ` · ${esc(x.why)}` : ''}</span>${x.label === 'add key' ? ` · <a href="#" data-goto="keys">add key</a>` : ''}</div>
-        ${p.notes ? `<div class="note">${esc(p.notes)}</div>` : ''}
-        ${p.type === 'cli' ? permNote(p) : ''}
-        <div class="fields">${field(n, 'model', 'Model', p.type === 'cli' ? 'CLI default' : 'picked automatically', n.startsWith('openrouter') ? 'dl-or' : p.preset === 'opencode' ? 'dl-oc' : provModels[n] ? `dl-m-${n}` : '')}
-          ${p.type !== 'cli' || S.presets[p.preset]?.takesModel ? field(n, 'fallbackModels', 'Fallback models', p.type !== 'cli' && (p.free || !p.model) ? 'found automatically' : 'comma-separated', n.startsWith('openrouter') ? 'dl-or' : p.preset === 'opencode' ? 'dl-oc' : provModels[n] ? `dl-m-${n}` : '') : ''}
-          ${field(n, 'timeoutMin', 'Time limit (minutes)', p.type === 'cli' ? `default ${Math.round((W.settings.timeoutSec || 1200) / 60)}` : `default ${Math.round((W.settings.apiTimeoutSec || 300) / 60)}`)}
-          ${p.type !== 'cli' ? field(n, 'baseUrl', 'Base URL') + field(n, 'apiKeyEnv', 'API key env var', 'none for local') : ''}</div>
-        <div class="note" style="margin-top:8px">When a model is rate-limited (or, for APIs, stalls), the next fallback model runs on the same provider before the chain moves on. A worker that runs past its time limit is stopped and the next provider takes over.</div>
-        ${provModels[n] ? `<datalist id="dl-m-${esc(n)}">${provModels[n].map((m) => `<option value="${esc(m.id)}">${m.free ? 'free' : ''}</option>`).join('')}</datalist>` : ''}
-        <div class="row" style="margin-top:10px">${p.type !== 'cli' ? `<button class="btn small" data-lm="${esc(n)}">${icon('list')} ${provModels[n] ? `${provModels[n].length} models loaded` : 'Load models'}</button>` : ''}${n.startsWith('openrouter') ? `<button class="btn small" id="loadfree">${freeModels ? `${freeModels.length} free models loaded` : 'Load free models'}</button>` : ''}${p.catalog ? `<a class="btn small" href="${GUIDE(p.catalog)}" target="_blank" rel="noopener">${icon('guide')} Guide</a>` : ''}${builtin ? '' : `<button class="btn small" data-del="${esc(n)}">Remove</button>`}</div>
-        ${p.type === 'cli' && S.accountKinds?.includes(p.preset) ? accountsBlock(n) : ''}
-      </div><div class="note" id="test-${esc(n)}" style="padding:0 18px"></div></div>`; };
+    const shown = [...all].sort((x, y) => order(x) - order(y));
     return `<div class="head"><h1>Providers</h1><span class="spacer"></span>
         <button class="btn ${pAdd ? '' : 'primary'}" id="padd">${icon(pAdd ? 'x' : 'plus')} ${pAdd ? 'Close' : 'Add provider'}</button>
-        <p class="sub">The workers sanchalak can hand tasks to: switch them on or off, and open a row for its model, endpoint and permissions.</p></div>
+        <p class="sub">The workers sanchalak can hand tasks to: switch them on or off, and open a card for its model, endpoint and permissions.</p></div>
       <datalist id="dl-oc">${['opencode/big-pickle', 'opencode/glm-5.3-flash-free', 'opencode/deepseek-v4.1-flash-free', 'opencode/nemotron-3-ultra-free', 'opencode/mimo-v2.6-flash-free'].map((m) => `<option value="${m}">`).join('')}</datalist>
       <datalist id="dl-or"><option value="openrouter/free">${(freeModels || []).map((m) => `<option value="${esc(m.id)}">${m.tools ? 'tools · ' : ''}${m.context || ''}</option>`).join('')}</datalist>
       ${pAdd ? gallery() : ''}
-      <div class="row" style="margin:6px 0 10px"><h3 class="sec" style="margin:0">Your providers</h3><span class="spacer"></span>
-        <span class="note" style="display:inline-flex;gap:12px;flex-wrap:wrap">${['local-agent', 'cloud-api', 'local-model'].map((l) => `<span class="row" style="gap:6px"><span class="kind ${l}">${icon(LOC_ICON[l])}</span>${LOC_LABEL[l]}</span>`).join('')}</span>
-        <div class="seg"><button data-pall="0" class="${pAll ? '' : 'on'}">Enabled (${on.length})</button><button data-pall="1" class="${pAll ? 'on' : ''}">All (${all.length})</button></div></div>
-      <div class="plist">${shown.map(row).join('') || '<p class="note" style="padding:14px">Nothing enabled yet. Use <b>Add provider</b>, or show all.</p>'}</div>
+      <div class="providers-toolbar">
+        <label class="providers-search">${icon('search')}<input type="search" id="p-q" placeholder="Search providers…" value="${esc(pQuery)}" aria-label="Search providers"></label>
+        ${dsSegmented('prov-filter', PFILTERS, pFilter)}
+        <span class="note" id="p-count">${all.filter((n) => pMatch(n)).length} shown</span>
+      </div>
+      <div class="providers-grid">${shown.map(providerCard).join('')}</div>
+      <p class="note providers-none" id="p-none" ${all.some((n) => pMatch(n)) ? 'hidden' : ''}>Nothing matches. Clear the search or try another filter.</p>
       ${localBanner()}`;
   },
 });
@@ -146,12 +275,21 @@ function bindProviders() {
     markDirty(); });
   document.querySelectorAll('[data-test]').forEach((b) => b.onclick = async () => {
     const n = b.dataset.test, out = document.getElementById('test-' + n);
-    out.style.paddingBottom = '10px';
+    if (!out) return;
     b.disabled = true; out.textContent = 'Testing… (CLI agents can take a minute)';
     try { const r = await api('POST', '/api/test', { name: n, provider: W.providers[n] }); out.innerHTML = r.ok ? '<span class="pill ok">✓ responded</span>' : `<span class="pill bad">✗ ${esc(r.reason)}</span> ${esc(r.sample)}`; }
     catch (e) { out.textContent = '✗ ' + e.message; } finally { b.disabled = false; }
   });
-  document.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => { const n = b.dataset.del; delete W.providers[n]; for (const c of Object.values(W.roles)) { const i = c.indexOf(n); if (i >= 0) c.splice(i, 1); } markDirty(); render(); });
+  document.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => { const n = b.dataset.del; if (pDrawer === n) { pDrawer = null; closeDrawer(); } delete W.providers[n]; for (const c of Object.values(W.roles)) { const i = c.indexOf(n); if (i >= 0) c.splice(i, 1); } markDirty(); render(); });
+  // the search and the filter tabs combine; neither resets the other, and the search keeps focus
+  const pq = $('#p-q'); if (pq) pq.oninput = () => { pQuery = pq.value; applyProviderFilter(); };
+  document.querySelectorAll('[data-seg="prov-filter"]').forEach((b) => b.onclick = () => { pFilter = b.dataset.value; applyProviderFilter(); });
+  // a card opens the drawer; its switch, menu and links keep their own actions
+  document.querySelectorAll('[data-pcard]').forEach((card) => {
+    const open = () => openProviderDrawer(card.dataset.pcard);
+    card.onclick = (e) => { if (e.target.closest('button, a, input, select, textarea, .ds-toggle')) return; open(); };
+    card.onkeydown = (e) => { if (e.target !== card || (e.key !== 'Enter' && e.key !== ' ')) return; e.preventDefault(); open(); };
+  });
 }
 function bindLocal() {
   document.querySelectorAll('[data-local]').forEach((b) => b.onclick = async () => {
@@ -162,9 +300,9 @@ function bindLocal() {
   });
 }
 function bindProviderRows() {
-  document.querySelectorAll('[data-popen]').forEach((b) => b.onclick = () => { const n = b.dataset.popen; pOpen.has(n) ? pOpen.delete(n) : pOpen.add(n); render(); });
+  document.querySelectorAll('[data-popen]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); openProviderDrawer(b.dataset.popen); });
   // account changes are global and take effect at once, so their result replaces this provider's rows
-  const accountApply = (r, msg) => { (accountsData ||= { providers: {} }).providers[r.provider] = r.accounts; render(); toast(msg); };
+  const accountApply = (r, msg) => { (accountsData ||= { providers: {} }).providers[r.provider] = r.accounts; render(); if (pDrawer) { const n = pDrawer; openProviderDrawer(n); } toast(msg); };
   // signing in happens in the user's terminal, inside the CLI's own flow: the UI only hands over the command
   document.querySelectorAll('[data-account-signin]').forEach((b) => b.onclick = () => {
     const [provider, label] = b.dataset.accountSignin.split('|');
@@ -223,7 +361,6 @@ function bindProviderRows() {
     [labels[+i], labels[j]] = [labels[j], labels[+i]];
     try { accountApply(await api('POST', '/api/accounts/order', { provider, labels }), 'Order updated'); } catch (e) { toast(e.message); }
   });
-  document.querySelectorAll('[data-pall]').forEach((b) => b.onclick = () => { pAll = b.dataset.pall === '1'; render(); });
   const pa = $('#padd'); if (pa) pa.onclick = () => { pAdd = !pAdd; gOpen = null; render(); if (pAdd) $('#g-q')?.focus(); };
   // the search and the category chip combine; neither resets the other
   const gq = $('#g-q'); if (gq) gq.oninput = () => { gFilter.q = gq.value; applyGalleryFilter(); };
@@ -248,9 +385,10 @@ function bindProviderRows() {
     } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Add and enable'; }
   });
   document.querySelectorAll('[data-lm]').forEach((b) => b.onclick = async () => {
+    const n = b.dataset.lm;
     b.disabled = true; b.textContent = 'Loading…';
-    try { const r = await api('POST', '/api/provider-models', { name: b.dataset.lm }); if (r.error) toast(r.error); else { provModels[b.dataset.lm] = r.models; toast(`${r.models.length} models`); } } catch (e) { toast(e.message); }
-    render();
+    try { const r = await api('POST', '/api/provider-models', { name: n }); if (r.error) toast(r.error); else { provModels[n] = r.models; toast(`${r.models.length} models`); } } catch (e) { toast(e.message); }
+    render(); if (pDrawer === n) openProviderDrawer(n);
   });
 }
 function bindNewProvider() {
