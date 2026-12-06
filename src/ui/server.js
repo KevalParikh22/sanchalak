@@ -43,7 +43,8 @@ function listPlans(root) {
     names = fs.readdirSync(dir, { withFileTypes: true })
       .filter((d) => d.isFile() && d.name.endsWith('.md') && d.name !== '_TEMPLATE.md')
       .map((d) => d.name)
-      .sort();
+      // newest first: the plan you're working on is the one the Batches page opens on
+      .sort((a, b) => fs.statSync(path.join(dir, b)).mtimeMs - fs.statSync(path.join(dir, a)).mtimeMs || a.localeCompare(b));
   } catch { /* no plans yet */ }
   return names.map((name) => {
     const text = fs.readFileSync(path.join(dir, name), 'utf8').replace(/\r\n?/g, '\n');
