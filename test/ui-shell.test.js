@@ -43,18 +43,33 @@ test('UI quota and free endpoints return the same data as the CLI commands, behi
   } finally { ui.server.closeAllConnections?.(); ui.server.close(); }
 });
 
-test('UI navigation: every page in the sidebar has a view and an icon, and the palette lists them all', () => {
+test('UI navigation has nine sidebar pages and keeps the remaining page addresses working', () => {
   const js = uiScript();
   const nav = js.match(/const NAV = (\[[\s\S]*?\n\]);/)[1];
+  assert.deepEqual([...nav.matchAll(/\['(Work|Workers|Knowledge|Settings)'/g)].map((m) => m[1]), ['Work', 'Workers', 'Knowledge', 'Settings']);
   const ids = [...nav.matchAll(/\['([a-z]+)', '[^']+'\]/g)].map((m) => m[1]);
-  assert.ok(ids.length >= 12, ids.join());
+  assert.deepEqual(ids, ['overview', 'runs', 'batches', 'playground', 'providers', 'routing', 'skills', 'lessons', 'settings']);
+  const more = js.match(/const MORE_PAGES = (\[[^;]+\]);/)[1];
+  const moreIds = [...more.matchAll(/\['([a-z]+)', '[^']+'\]/g)].map((m) => m[1]);
+  assert.deepEqual(moreIds, ['roles', 'quota', 'free', 'keys', 'setup']);
+  const allIds = [...ids, ...moreIds];
   const views = js.slice(js.indexOf('const views = {'));
   const icons = js.slice(js.indexOf('const ICONS = {'), js.indexOf('const icon ='));
-  for (const id of ids) {
+  for (const id of allIds) {
     assert.match(views, new RegExp(`\\n  ${id}\\(\\) \\{`), `view for ${id}`);
     assert.match(icons, new RegExp(`[\\s,]${id}: '`), `icon for ${id}`);
   }
   assert.match(js, /\(e\.ctrlKey \|\| e\.metaKey\) && e\.key\.toLowerCase\(\) === 'k'/);
+  const html = fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
+  assert.ok(html.indexOf('href="shell.css"') > html.indexOf('href="components.css"'));
+  for (const id of ['scope', 'bell', 'theme', 'cmdk']) assert.match(html, new RegExp(`id="${id}"`));
+  assert.match(html, /id="savebar"[\s\S]*?id="scope"/);
+  assert.match(html, /id="search"/);
+  assert.match(js, /localStorage\.setItem\('sanchalak-side'/);
+  assert.match(js, /overview: \['Run task', 'play'/);
+  assert.match(js, /runs: \['Run task', 'play'/);
+  assert.match(js, /batches: \['New batch', 'plus'/);
+  assert.match(js, /providers: \['Add provider', 'plus'/);
 });
 
 test('UI preferences read renamed keys with legacy fallback and write only to the new keys', () => {

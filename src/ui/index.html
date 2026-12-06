@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="components.css">
+<link rel="stylesheet" href="shell.css">
 <link rel="stylesheet" href="pages/overview.css">
 <link rel="stylesheet" href="pages/runs.css">
 <link rel="stylesheet" href="pages/batches.css">
@@ -30,30 +31,35 @@
   <aside class="side" id="side" aria-label="Main navigation">
     <a class="brand" href="#" id="brand" title="Overview"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="22" width="7" height="7" rx="1.4" fill="currentColor"/><path d="M8.5 23.5L16 16" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><circle cx="26" cy="16" r="2.9" fill="currentColor"/><circle cx="23.07" cy="8.93" r="2.9" fill="currentColor"/><circle cx="16" cy="6" r="2.9" fill="currentColor"/></svg><span class="brand-name">sanchalak</span></a>
     <nav id="nav"></nav>
-    <div class="side-foot"><button class="cmdk" id="cmdk" aria-label="Search pages and actions" aria-keyshortcuts="Control+K Meta+K">Search…<kbd>Ctrl K</kbd></button></div>
+    <div class="side-foot">
+      <div class="side-project" id="side-project"></div>
+      <div class="side-tools">
+        <button class="btn icon ghost" id="bell" title="Notifications" aria-label="Notifications" aria-expanded="false" aria-controls="npanel"></button>
+        <button class="btn icon ghost" id="theme" title="Toggle theme" aria-label="Toggle theme"></button>
+        <button class="btn icon ghost collapse" id="collapse" title="Collapse sidebar" aria-label="Collapse sidebar" aria-pressed="false"></button>
+      </div>
+      <button class="cmdk" id="cmdk" aria-label="Search pages and actions" aria-keyshortcuts="Control+K Meta+K"><span>Command palette</span><kbd>Ctrl K</kbd></button>
+    </div>
   </aside>
   <div class="scrim" id="scrim" hidden></div>
   <div class="col">
     <header class="top">
       <button class="btn icon ghost menu" id="menu" aria-label="Open navigation" aria-controls="side" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-      <span class="proj" id="proj"></span>
+      <button class="top-search" id="search" type="button"></button>
       <span class="spacer"></span>
-      <span class="scopebox"><label class="note" for="scope">Save to</label>
-      <select id="scope">
-        <option value="global">Global (all projects)</option>
-        <option value="project">This project only</option>
-      </select>
-      <i class="help" tabindex="0" title="Global: applies to every project on this machine.&#10;This project: overrides global, for this project only.&#10;A setting in both: this project's value wins.&#10;Routing rules add up: this project's run first, then the global ones." aria-label="About Save to: global applies to every project; this project overrides global here only; routing rules from both apply, this project's first.">?</i></span>
-      <button class="btn icon ghost bell" id="bell" title="Notifications" aria-label="Notifications" aria-expanded="false" aria-controls="npanel"></button>
-      <button class="btn icon ghost" id="theme" title="Toggle theme" aria-label="Toggle theme"></button>
+      <div id="primary-action"></div>
     </header>
     <main id="main" tabindex="-1"><div class="skel-page" aria-busy="true"><div class="skel h"></div><div class="skel s"></div><div class="skel-grid"><div class="skel b"></div><div class="skel b"></div><div class="skel b"></div></div><div class="skel t"></div></div></main>
   </div>
 </div>
 <div class="savebar" id="savebar" role="dialog" aria-live="polite" aria-label="Unsaved changes">
   <div class="sb-head"><b>Unsaved changes</b><span class="note" id="savewhere"></span></div>
-  <div class="sb-acts"><button class="btn" id="discard">Discard</button><button class="btn primary" id="save">Save…</button></div>
+  <div class="sb-acts"><span class="scopebox"><label class="note" for="scope">Save to</label>
+    <select id="scope"><option value="global">Global (all projects)</option><option value="project">This project only</option></select>
+    <i class="help" tabindex="0" title="Global: applies to every project on this machine.&#10;This project: overrides global, for this project only.&#10;A setting in both: this project's value wins.&#10;Routing rules add up: this project's run first, then the global ones." aria-label="About Save to: global applies to every project; this project overrides global here only; routing rules from both apply, this project's first.">?</i></span>
+    <button class="btn" id="discard">Discard</button><button class="btn primary" id="save">Save…</button></div>
 </div>
+<span id="proj" hidden></span>
 <div id="npanel" role="dialog" aria-label="Notifications" hidden></div>
 <dialog id="confirm" aria-labelledby="cf-title"><div class="dlg-b"><h2 id="cf-title">Save changes?</h2><div id="cf-body"></div></div>
   <div class="dlg-f"><button class="btn" id="cf-cancel">Cancel</button><button class="btn primary" id="cf-save">Save</button></div></dialog>
