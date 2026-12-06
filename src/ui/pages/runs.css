@@ -1,1 +1,34 @@
 /* runs page (redesign): only tokens, ds-* components and classes prefixed runs- */
+.runs-head { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
+.runs-head h1 { margin: 0; }
+.runs-filters { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; margin: var(--s4) 0; }
+.runs-select { width: auto; max-width: 180px; }
+.runs-q { flex: 1 1 220px; min-width: 0; max-width: 360px; }
+.runs-table .ds-table tbody tr[data-run] { cursor: pointer; }
+.runs-table .ds-table tbody tr[data-run]:hover td { background: var(--panel-2); }
+.runs-task { color: var(--text); text-decoration: none; font-weight: 500; }
+.runs-task:hover { text-decoration: underline; }
+.runs-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runs-usage { margin-top: var(--s5); }
+.runs-usage > summary { cursor: pointer; }
+.runs-usage[open] > summary { margin-bottom: var(--s3); }
+
+/* with the run drawer open, keep Task, Worker, Result, Duration and When; hide Role, Cost and Plan (the Result column must stay visible) */
+.runs-narrow .ds-table th:nth-child(2), .runs-narrow .ds-table td:nth-child(2),
+.runs-narrow .ds-table th:nth-child(6), .runs-narrow .ds-table td:nth-child(6),
+.runs-narrow .ds-table th:nth-child(7), .runs-narrow .ds-table td:nth-child(7) { display: none; }
+
+/* the drawer reuses the run page's cards and tables: tighter inside it */
+#run-drawer .card { padding: var(--s3); margin-bottom: var(--s3); }
+#run-drawer table { font-size: var(--t-meta); }
+#run-drawer pre.cmd { max-height: 360px; }
+
+@media (max-width: 760px) {
+  /* phones: Task, Result and When */
+  .runs-table .ds-table th:nth-child(2), .runs-table .ds-table td:nth-child(2),
+  .runs-table .ds-table th:nth-child(3), .runs-table .ds-table td:nth-child(3),
+  .runs-table .ds-table th:nth-child(5), .runs-table .ds-table td:nth-child(5),
+  .runs-table .ds-table th:nth-child(6), .runs-table .ds-table td:nth-child(6),
+  .runs-table .ds-table th:nth-child(7), .runs-table .ds-table td:nth-child(7) { display: none; }
+  .runs-select { max-width: none; flex: 1 1 140px; }
+}
