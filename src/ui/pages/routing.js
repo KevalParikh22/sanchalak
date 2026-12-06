@@ -102,7 +102,7 @@ Object.assign(views, {
         { key: 'when', label: 'When' },
         { key: 'to', label: 'Send first to', width: '26%' },
         { key: 'roles', label: 'Applies to', width: '18%' },
-        { key: 'actions', label: '', align: 'right', width: '104px' },
+        { key: 'actions', label: '', align: 'right', width: '132px' },
       ],
       rows: ruleRows,
       empty: 'No rules yet. Without them the smart selector orders each chain.',
