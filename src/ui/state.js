@@ -1,15 +1,27 @@
 // Shared state: the open page (in the address), the sidebar, loaded data and its loaders.
 const TOKEN = new URLSearchParams(location.hash.slice(1)).get('t') || '';
 // the open page lives in the address (#t=…&p=roles), so a reload or a shared link opens the same page
-function pageFromHash() { const p = new URLSearchParams(location.hash.slice(1)).get('p'); return TABS.some(([k]) => k === p) ? p : 'overview'; }
+// old addresses land on the page that replaced them
+const PAGE_REDIRECT = { quota: { page: 'providers', pFilter: 'free' }, free: { page: 'providers', pFilter: 'free' } };
+let pendingPFilter = null;
+function pageFromHash() {
+  const p = new URLSearchParams(location.hash.slice(1)).get('p');
+  const r = PAGE_REDIRECT[p];
+  if (r) { pendingPFilter = r.pFilter || null; if (typeof pFilter !== 'undefined' && r.pFilter) pFilter = r.pFilter; return r.page; }
+  pendingPFilter = null;
+  return TABS.some(([k]) => k === p) ? p : 'overview';
+}
 function go(page) {
   togglePanel(false);
-  if (page === tab && !runOpen) return render();
-  tab = page;
-  const h = new URLSearchParams(location.hash.slice(1)); h.set('p', page); h.delete('run'); runOpen = null; runDet = null;
+  const r = PAGE_REDIRECT[page];
+  const dest = r ? r.page : page;
+  if (r?.pFilter) { pendingPFilter = r.pFilter; if (typeof pFilter !== 'undefined') pFilter = r.pFilter; }
+  if (dest === tab && !runOpen && !r) return render();
+  tab = dest;
+  const h = new URLSearchParams(location.hash.slice(1)); h.set('p', dest); h.delete('run'); runOpen = null; runDet = null;
   history.pushState(null, '', `#${h}`);
-  if (page === 'providers') loadAccounts(true);
-  if (page === 'playground') { playOpen = null; playDet = null; loadPlayground(); }
+  if (dest === 'providers') loadAccounts(true);
+  if (dest === 'playground') { playOpen = null; playDet = null; loadPlayground(); }
   render(); setNav(false);
   scrollTo(0, 0); $('#main').focus({ preventScroll: true }); // a new page starts at its top, and keyboard and screen-reader users land in it
 }
@@ -22,7 +34,7 @@ const NAV = [
   ['Knowledge', [['skills', 'Skills'], ['lessons', 'Lessons']]],
   ['Settings', [['settings', 'Settings']]],
 ];
-const MORE_PAGES = [['roles', 'Roles'], ['quota', 'Quota'], ['free', 'Free models'], ['keys', 'API keys'], ['setup', 'Setup']];
+const MORE_PAGES = [['roles', 'Roles'], ['keys', 'API keys'], ['setup', 'Setup']];
 const TABS = [...NAV.flatMap(([, items]) => items), ...MORE_PAGES];
 // small counts or labels beside a nav item; a function so it reflects the latest data on each render
 const NAV_BADGE = {

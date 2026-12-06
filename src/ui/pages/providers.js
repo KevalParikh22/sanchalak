@@ -74,6 +74,11 @@ function loadProviderQuota() {
   pQuotaLoading = true;
   api('GET', '/api/quota').then((d) => { quotaData = d.quota; pQuotaLoading = false; if (tab === 'providers') render(); }, () => { pQuotaLoading = false; });
 }
+const freeState = () => (typeof freeData === 'undefined' ? null : freeData);
+function ensureFreeData() {
+  if (freeState() || typeof loadQuota !== 'function') return;
+  loadQuota();
+}
 function providerCatalogRow(n) {
   const p = W.providers[n];
   return (S.catalog || []).find((c) => c.id === n || (p?.catalog && c.id === p.catalog));
@@ -153,7 +158,7 @@ function providerSettings(n) {
       ${p.type !== 'cli' ? providerField(n, 'baseUrl', 'Base URL') + providerField(n, 'apiKeyEnv', 'API key env var', 'none for local') : ''}</div>
     <div class="note" style="margin-top:8px">When a model is rate-limited (or, for APIs, stalls), the next fallback model runs on the same provider before the chain moves on. A worker that runs past its time limit is stopped and the next provider takes over.</div>
     ${provModels[n] ? `<datalist id="dl-m-${esc(n)}">${provModels[n].map((m) => `<option value="${esc(m.id)}">${m.free ? 'free' : ''}</option>`).join('')}</datalist>` : ''}
-    <div class="row" style="margin-top:10px">${p.type !== 'cli' ? `<button class="btn small" data-lm="${esc(n)}">${icon('list')} ${provModels[n] ? `${provModels[n].length} models loaded` : 'Load models'}</button>` : ''}${n.startsWith('openrouter') ? `<button class="btn small" id="loadfree">${freeModels ? `${freeModels.length} free models loaded` : 'Load free models'}</button>` : ''}${p.catalog ? `<a class="btn small" href="${esc(GUIDE(p.catalog))}" target="_blank" rel="noopener">${icon('guide')} Guide</a>` : ''}${builtin ? '' : `<button class="btn small" data-del="${esc(n)}">Remove</button>`}</div>
+    <div class="row" style="margin-top:10px">${p.type !== 'cli' ? `<button class="btn small" data-lm="${esc(n)}">${icon('list')} ${provModels[n] ? `${provModels[n].length} models loaded` : 'Load models'}</button>` : ''}${n.startsWith('openrouter') ? `<button class="btn small" data-loadfree="1">${freeModels ? `${freeModels.length} free models loaded` : 'Load free models'}</button>` : ''}${p.catalog ? `<a class="btn small" href="${esc(GUIDE(p.catalog))}" target="_blank" rel="noopener">${icon('guide')} Guide</a>` : ''}${builtin ? '' : `<button class="btn small" data-del="${esc(n)}">Remove</button>`}</div>
     ${p.type === 'cli' && S.accountKinds?.includes(p.preset) ? accountsBlock(n) : ''}`;
 }
 function providerStatsHtml(st, n) {
@@ -244,8 +249,35 @@ function accountsBlock(n) {
     <div class="row" style="margin-top:10px"><input type="text" id="account-label-${esc(n)}" placeholder="Account label" style="max-width:220px"><button class="btn small" data-account-add="${esc(n)}">${icon('plus')} Add account</button></div></div>`;
 }
 
+function freeCatalogue() {
+  ensureFreeData();
+  const rows = Array.isArray(freeState()) ? freeState() : null;
+  const loadBtn = `<button class="btn small" data-loadfree="1">${freeModels ? `${freeModels.length} free models loaded` : 'Load free models'}</button>`;
+  if (!rows) return `<section class="providers-free-catalog" id="free-catalog" aria-labelledby="free-catalog-title"><div class="head" style="margin-top:8px"><h2 id="free-catalog-title" style="margin:0">Free providers you can add</h2><span class="spacer"></span>${loadBtn}<p class="sub">Every free route sanchalak can use, including ones you can add in one command.</p></div>${dsSkeleton(4)}</section>`;
+  const pick = rows.filter((r) => r.add || r.signup);
+  const head = `<div class="head" style="margin-top:8px"><h2 id="free-catalog-title" style="margin:0">Free providers you can add</h2><span class="spacer"></span>${loadBtn}<p class="sub">Every free route sanchalak can use, including ones you can add in one command.</p></div>`;
+  if (!pick.length) return `<section class="providers-free-catalog" id="free-catalog" aria-labelledby="free-catalog-title">${head}${dsEmpty({ icon: 'free', title: 'No free providers found', text: 'The catalog did not load. Run sanchalak free in a terminal to see the error.' })}</section>`;
+  const keyPill = (k) => `<span class="pill ${k === 'set' || k === 'not needed' ? 'ok' : k === 'needed' ? 'warn' : ''}">key: ${esc(k)}</span>`;
+  const table = dsTable({
+    cols: [
+      { key: 'provider', label: 'Provider' },
+      { key: 'limits', label: 'Free limits' },
+      { key: 'data', label: 'Data use' },
+      { key: 'action', label: '' },
+    ],
+    rows: pick.map((r) => ({
+      provider: `<b>${esc(r.label)}</b> <span class="note mono">${esc(r.id)}</span><div class="row" style="margin-top:4px;gap:6px">${r.category === 'directory' ? '' : keyPill(r.key)}${r.bonus ? `<span class="pill info">${esc(r.bonus)}</span>` : ''}</div>`,
+      limits: r.limits.length ? r.limits.map((l) => `<div>${esc(limitText(l))}</div>`).join('') : `<span class="note">${esc(r.free || 'not published')}</span>`,
+      data: r.category === 'directory' ? '<span class="note">check their terms</span>' : trainsPill(r.trains),
+      action: r.add ? copyIcon(r.add, 'Command copied: run it in a terminal', `Copy: ${r.add}`) : r.signup ? `<a class="btn small" href="${esc(r.signup)}" target="_blank" rel="noopener">${icon('ext')} Sign up</a>` : '',
+    })),
+  });
+  return `<section class="providers-free-catalog" id="free-catalog" aria-labelledby="free-catalog-title">${head}${table}</section>`;
+}
+
 Object.assign(views, {
   providers() {
+    if (typeof pendingPFilter === 'string') { pFilter = pendingPFilter; pendingPFilter = null; }
     const all = Object.keys(W.providers);
     const order = (n) => ({ 'local-agent': 0, 'cloud-api': 1, 'local-model': 2 }[provStatus(n).location] ?? 1);
     const shown = [...all].sort((x, y) => (W.providers[y].enabled - W.providers[x].enabled) || order(x) - order(y)); // enabled first
@@ -262,7 +294,8 @@ Object.assign(views, {
       </div>
       <div class="providers-grid">${shown.map(providerCard).join('')}</div>
       <p class="note providers-none" id="p-none" ${all.some((n) => pMatch(n)) ? 'hidden' : ''}>Nothing matches. Clear the search or try another filter.</p>
-      ${localBanner()}`;
+      ${localBanner()}
+      ${pFilter === 'free' ? freeCatalogue() : ''}`;
   },
 });
 function bindProviders() {
