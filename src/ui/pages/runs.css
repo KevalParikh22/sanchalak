@@ -1,1 +1,81 @@
 /* runs page (redesign): only tokens, ds-* components and classes prefixed runs- */
+.runs-head { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
+.runs-head h1 { margin: 0; }
+.runs-filters { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; margin: var(--s4) 0; min-width: 0; max-width: 100%; }
+.runs-filters .ds-segmented { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.runs-filters .ds-segment { flex: 0 0 auto; }
+.runs-select { width: auto; min-width: 0; max-width: 180px; }
+.runs-q { flex: 1 1 220px; min-width: 0; max-width: 360px; }
+.runs-table { max-width: 100%; min-width: 0; }
+.runs-table .ds-table tbody tr[data-run] { cursor: pointer; }
+.runs-table .ds-table tbody tr[data-run]:hover td { background: var(--panel-2); }
+.runs-task { color: var(--text); text-decoration: none; font-weight: 500; }
+.runs-task:hover { text-decoration: underline; }
+.runs-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runs-usage { margin-top: var(--s5); }
+.runs-usage > summary { cursor: pointer; }
+.runs-usage[open] > summary { margin-bottom: var(--s3); }
+
+/* with the run drawer open, keep Task, Worker, Result, Duration and When; hide Role, Cost and Plan (the Result column must stay visible) */
+.runs-narrow .ds-table th:nth-child(2), .runs-narrow .ds-table td:nth-child(2),
+.runs-narrow .ds-table th:nth-child(6), .runs-narrow .ds-table td:nth-child(6),
+.runs-narrow .ds-table th:nth-child(7), .runs-narrow .ds-table td:nth-child(7) { display: none; }
+
+/* the drawer reuses the run page's cards and tables: tighter inside it */
+#run-drawer .card { padding: var(--s3); margin-bottom: var(--s3); }
+#run-drawer details.card > summary { cursor: pointer; }
+#run-drawer table { font-size: var(--t-meta); }
+#run-drawer pre.cmd { max-height: 360px; }
+
+/* timeline, warnings, changes, verify and collapsed checks inside the drawer */
+.runs-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.runs-tl-item { display: flex; align-items: flex-start; gap: var(--s2); min-width: 0; padding-top: var(--s2); border-top: 1px solid var(--line); }
+.runs-tl-item:first-child { padding-top: 0; border-top: 0; }
+.runs-tl-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; margin-top: 2px; color: var(--muted); }
+.runs-tl-icon.is-ok { color: var(--ok); }
+.runs-tl-icon.is-bad { color: var(--bad); }
+.runs-tl-icon.is-stopped { color: var(--muted); }
+.runs-tl-main { flex: 1 1 auto; min-width: 0; }
+.runs-tl-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s1) var(--s2); min-width: 0; }
+.runs-tl-worker { font-weight: 600; color: var(--text); }
+.runs-tl-meta { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--s1); min-width: 0; overflow-wrap: anywhere; }
+.runs-tl-time { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
+.runs-tl-next { margin-top: var(--s1); overflow-wrap: anywhere; }
+.runs-warnings { list-style: none; margin: var(--s3) 0 0; padding: var(--s2) 0 0; border-top: 1px solid var(--line); display: grid; gap: var(--s1); }
+.runs-warnings li { overflow-wrap: anywhere; }
+.runs-changes { display: grid; gap: var(--s1); overflow-wrap: anywhere; }
+.runs-verify-row { display: flex; align-items: baseline; gap: var(--s2); margin-top: var(--s2); min-width: 0; }
+.runs-verify-row .pill { flex: none; }
+.runs-verify-ev { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.runs-log { margin-top: var(--s2); }
+.runs-log > summary { cursor: pointer; overflow-wrap: anywhere; }
+
+/* checks table wraps evidence inside the cell without widening the drawer or page */
+#run-drawer .runs-checks-table { display: table; width: 100%; table-layout: fixed; margin-top: var(--s2); }
+#run-drawer .runs-checks-table th:nth-child(1) { width: 34%; }
+#run-drawer .runs-checks-table th:nth-child(2) { width: 76px; }
+#run-drawer .runs-checks-table th,
+#run-drawer .runs-checks-table td { white-space: normal; overflow-wrap: anywhere; word-break: break-word; vertical-align: top; padding: var(--s2); }
+#run-drawer .runs-checks-table pre.cmd { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; }
+
+@media (max-width: 760px) {
+  /* tablet / narrow: Task, Result and When */
+  .runs-table .ds-table { display: table; width: 100%; table-layout: fixed; }
+  .runs-table .ds-table th:nth-child(2), .runs-table .ds-table td:nth-child(2),
+  .runs-table .ds-table th:nth-child(3), .runs-table .ds-table td:nth-child(3),
+  .runs-table .ds-table th:nth-child(5), .runs-table .ds-table td:nth-child(5),
+  .runs-table .ds-table th:nth-child(6), .runs-table .ds-table td:nth-child(6),
+  .runs-table .ds-table th:nth-child(7), .runs-table .ds-table td:nth-child(7) { display: none; }
+  .runs-select { max-width: 100%; flex: 1 1 140px; }
+}
+
+@media (max-width: 599px) {
+  /* phones (< 600 px): keep only Task and Result; hide Role, Worker, Duration, Cost, Plan and When */
+  .runs-table .ds-table th:nth-child(2), .runs-table .ds-table td:nth-child(2),
+  .runs-table .ds-table th:nth-child(3), .runs-table .ds-table td:nth-child(3),
+  .runs-table .ds-table th:nth-child(5), .runs-table .ds-table td:nth-child(5),
+  .runs-table .ds-table th:nth-child(6), .runs-table .ds-table td:nth-child(6),
+  .runs-table .ds-table th:nth-child(7), .runs-table .ds-table td:nth-child(7),
+  .runs-table .ds-table th:nth-child(8), .runs-table .ds-table td:nth-child(8) { display: none; }
+  .runs-q { max-width: 100%; flex: 1 1 100%; }
+}

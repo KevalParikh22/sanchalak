@@ -62,7 +62,7 @@ function renderNav() {
 const PRIMARY_ACTIONS = {
   overview: ['Run task', 'play', () => go('playground')], runs: ['Run task', 'play', () => go('playground')],
   batches: ['New batch', 'plus', () => { const el = $('#batch-plan'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); } }],
-  providers: ['Add provider', 'plus', () => $('#padd')?.click()],
+  // providers: its page header has Add provider; a second copy in the top bar is noise
 };
 function renderPrimaryAction() {
   const a = PRIMARY_ACTIONS[tab];
@@ -165,12 +165,16 @@ function render() {
   // a redraw (a live refresh) keeps the sections you opened open
   const page = `${tab}|${runOpen || ''}`, same = page === render.page; render.page = page; // only within the same page
   const was = new Map(same ? [...document.querySelectorAll('#main details > summary')].map((x) => [x.textContent, x.parentElement.open]) : []);
+  // a redraw (live refresh, a filter) keeps the caret in the text field you were typing in
+  const ae = document.activeElement, keep = ae?.id && $('#main').contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName) ? [ae.id, ae.selectionStart, ae.selectionEnd] : null;
   $('#main').innerHTML = views[tab]();
   if (was.size) document.querySelectorAll('#main details > summary').forEach((x) => { if (was.has(x.textContent)) x.parentElement.open = was.get(x.textContent); });
   // live output follows its end, unless you scrolled up in it to read
   document.querySelectorAll('#main .live-out').forEach((el, i) => { const k = `${page}|${i}`, w = render.tail?.[k]; el.scrollTop = w === undefined || w.atEnd ? el.scrollHeight : w.top;
     el.onscroll = () => { (render.tail ||= {})[k] = { atEnd: el.scrollTop + el.clientHeight >= el.scrollHeight - 8, top: el.scrollTop }; }; });
   bindCopy(); bind();
+  const again = keep && document.getElementById(keep[0]);
+  if (again && again !== document.activeElement) { again.focus({ preventScroll: true }); try { again.setSelectionRange(keep[1], keep[2]); } catch {} }
 }
 
 function bind() {

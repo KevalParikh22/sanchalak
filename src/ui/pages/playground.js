@@ -28,22 +28,26 @@ function loadPlayground() {
   api('GET', '/api/playground').then((d) => { playgroundData = d; }, (e) => { playgroundData = { plays: [] }; toast(e.message); }).finally(() => { playgroundLoading = false; if (tab === 'playground') pgRender(); });
 }
 
+// one refresh loop at a time: reopening a play (or another one) retires the loop already running
+let playPoll = 0;
 function openPlay(id) {
+  const poll = ++playPoll;
   playOpen = id; playDet = null; pgPicker = false; pgRender();
   if (!id) { loadPlayground(); return; }
   api('GET', `/api/playground/${encodeURIComponent(id)}`).then((d) => {
     if (playOpen !== id) return;
     playDet = d; if (tab === 'playground') pgRender();
     // a play takes minutes: keep checking while this page shows it
-    if (d.state !== 'done' && d.state !== 'failed') setTimeout(() => { if (playOpen === id && tab === 'playground') refreshPlay(id); }, 3000);
+    if (d.state !== 'done' && d.state !== 'failed') setTimeout(() => { if (playOpen === id && tab === 'playground') refreshPlay(id, poll); }, 3000);
   }, (e) => { toast(e.message); playOpen = null; pgRender(); });
 }
 
-function refreshPlay(id) {
+function refreshPlay(id, poll) {
+  if (poll !== playPoll) return;
   api('GET', `/api/playground/${encodeURIComponent(id)}`).then((d) => {
-    if (playOpen !== id) return;
+    if (playOpen !== id || poll !== playPoll) return;
     playDet = d; if (tab === 'playground') pgRender();
-    if (d.state !== 'done' && d.state !== 'failed') setTimeout(() => { if (playOpen === id && tab === 'playground') refreshPlay(id); }, 3000);
+    if (d.state !== 'done' && d.state !== 'failed') setTimeout(() => { if (playOpen === id && tab === 'playground') refreshPlay(id, poll); }, 3000);
   }, () => {});
 }
 

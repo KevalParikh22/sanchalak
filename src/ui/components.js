@@ -1,6 +1,8 @@
 // Shared helpers: escaping, the API, toasts, status tags, copy buttons, formatting.
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// a link from data: only http(s), so a javascript: URL in a catalog or config can never run (still pass it through esc)
+const safeUrl = (u) => (/^https?:\/\//i.test(String(u ?? '')) ? String(u) : '#');
 const clone = (x) => JSON.parse(JSON.stringify(x));
 // the browser says only "Failed to fetch" when the page can't reach its server: say what that means here
 const OFFLINE = 'Can\'t reach sanchalak ui: its server has stopped (the terminal that ran `sanchalak ui` was closed, or it was stopped). Run `sanchalak ui` again and use the new link. Nothing was saved.';
@@ -33,7 +35,10 @@ function changedPaths(a, b, pre = '') {
 }
 function provStatus(name) { return S.status.providers.find((p) => p.name === name) || { ready: false, reason: 'unknown' }; }
 // short status for tight rows; the full reason is in the title
-const shortReason = (r) => /not set/.test(r) ? 'no key' : /not installed/.test(r) ? 'not installed' : r.length > 22 ? r.slice(0, 20) + '…' : r;
+// a reason short enough for one line: the common states by name (their details are on the Providers page),
+// anything else cut at a word, never mid-word ("cooling down until F…" read as broken)
+const shortReason = (r) => /not set/.test(r) ? 'no key' : /not installed/.test(r) ? 'not installed' : /cooling down|cooldown/i.test(r) ? 'cooling down'
+  : /rate.?limit|429/i.test(r) ? 'rate limited' : r.length > 28 ? `${r.slice(0, 28).replace(/\s+\S*$/, '')}…` : r;
 // three kinds of worker, three icons: a CLI agent, a cloud API, a model served on this machine
 const LOC_LABEL = { 'local-agent': 'local agent (CLI)', 'local-model': 'local model', 'cloud-api': 'cloud API', manual: 'you, in a web chat' };
 const LOC_ICON = { 'local-agent': 'agent', 'local-model': 'server', 'cloud-api': 'cloud', manual: 'manual' };

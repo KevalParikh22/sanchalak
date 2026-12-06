@@ -1,5 +1,4 @@
-Object.assign(views, {
-  setup() {
+function renderSetupContent() {
     const p = S.presets, sec = Object.fromEntries(S.secrets.map((x) => [x.name, x.set]));
     // red only for what sanchalak needs (git, Node); optional things (an agent you don't use, a project not set up yet) stay neutral
     const pill = (ok, yes, no, level = 'bad') => ok ? `<span class="pill ok">${yes}</span>` : `<span class="pill ${level}">${no}</span>`;
@@ -35,5 +34,7 @@ Object.assign(views, {
       <div class="cmdrow"><div><b>Codex</b> <span class="note">reads MCP servers from its own config: register once for all projects</span></div>${cmd('codex mcp add sanchalak -- sanchalak mcp')}</div>
       <div class="cmdrow"><div><b>Antigravity</b> <span class="note">the same, with agy</span></div>${cmd('agy mcp add sanchalak sanchalak mcp')}</div>
       <div class="cmdrow"><div><b>VS Code</b> <span class="note">writes <span class="mono">.vscode/mcp.json</span> (also done when the project already has a .vscode folder)</span></div>${cmd('sanchalak init --vscode')}</div></div>`;
-  },
+}
+Object.assign(views, {
+  setup() { settingsTab = 'setup'; tab = 'settings'; const h = new URLSearchParams(location.hash.slice(1)); h.set('p', 'settings'); h.set('tab', 'setup'); history.replaceState(null, '', `#${h}`); document.querySelectorAll('#nav [data-tab]').forEach((b) => { const active = b.dataset.tab === 'settings'; b.classList.toggle('active', active); if (active) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); return views.settings(); },
 });

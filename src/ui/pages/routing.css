@@ -1,1 +1,421 @@
 /* routing page (redesign): only tokens, ds-* components and classes prefixed routing- */
+
+.routing-chains-card {
+  margin-bottom: var(--s4);
+}
+
+.routing-roles {
+  display: flex;
+  flex-direction: column;
+}
+
+.routing-role-row {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: var(--s3);
+  align-items: center;
+  padding: var(--s3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.routing-role-row:first-child {
+  padding-top: 0;
+}
+
+.routing-role-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.routing-role-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.routing-role-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.routing-role-title .i {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  flex: none;
+}
+
+.routing-mode.is-write {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 24%, var(--line));
+}
+
+.routing-mode.is-read {
+  background: var(--panel-2);
+  color: var(--muted);
+}
+
+.routing-chain {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.routing-arrow {
+  display: inline-flex;
+  align-items: center;
+  color: var(--faint);
+  flex: none;
+}
+
+.routing-arrow .i {
+  width: 14px;
+  height: 14px;
+}
+
+.routing-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  max-width: 100%;
+  padding: var(--s1) var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  cursor: grab;
+  user-select: none;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+
+.routing-chip:hover {
+  border-color: var(--line-strong);
+  background: var(--panel-3);
+}
+
+.routing-chip:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.routing-chip.is-dragging {
+  opacity: .45;
+  cursor: grabbing;
+}
+
+.routing-chip.is-drop-before::before,
+.routing-chip.is-drop-after::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 3px;
+  border-radius: var(--r-pill);
+  background: var(--brand);
+  pointer-events: none;
+}
+
+.routing-chip.is-drop-before::before {
+  left: -6px;
+}
+
+.routing-chip.is-drop-after::after {
+  right: -6px;
+}
+
+.routing-grip {
+  display: inline-flex;
+  color: var(--faint);
+  flex: none;
+}
+
+.routing-grip .i {
+  width: 13px;
+  height: 13px;
+}
+
+.routing-chip .kind {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--r-sm);
+}
+
+.routing-chip .kind .i {
+  width: 12px;
+  height: 12px;
+}
+
+.routing-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.routing-mv {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+  background: var(--panel);
+  color: var(--text);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.routing-mv:focus,
+.routing-mv:focus-visible {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 1px solid var(--brand);
+}
+
+.routing-mv .i {
+  width: 12px;
+  height: 12px;
+}
+
+.routing-rm {
+  padding: 2px;
+}
+
+.routing-add {
+  display: inline-flex;
+  align-items: center;
+}
+
+.routing-addsel {
+  width: auto;
+  height: auto;
+  min-height: 30px;
+  padding: var(--s1) var(--s2);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-sm);
+  background: transparent;
+  background-image: none;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.routing-addsel:hover:not(:disabled) {
+  border-color: var(--brand);
+  color: var(--text);
+  background: var(--panel-2);
+}
+
+.routing-addsel:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.routing-split {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--s4);
+  align-items: start;
+}
+
+.routing-left,
+.routing-right {
+  min-width: 0;
+}
+
+.routing-left .ds-card,
+.routing-right .ds-card {
+  margin-bottom: 0;
+}
+
+.routing-card-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+  flex-wrap: wrap;
+}
+
+.routing-lib-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.routing-lib-link:hover {
+  text-decoration: underline;
+}
+
+.routing-lib-link .i {
+  width: 14px;
+  height: 14px;
+}
+
+.routing-rules-table .ds-table {
+  table-layout: fixed;
+}
+
+.routing-rules-table .ds-table th,
+.routing-rules-table .ds-table td {
+  height: auto;
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+
+.routing-cell-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  align-items: center;
+}
+
+.routing-prov-chip {
+  max-width: 100%;
+}
+
+.routing-row-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  white-space: nowrap;
+}
+
+.routing-panel {
+  margin-top: var(--s4);
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.routing-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+}
+
+.routing-panel-head h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.routing-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: var(--s3);
+}
+
+.routing-panel-foot {
+  margin-top: var(--s3);
+}
+
+.routing-libd {
+  margin-top: var(--s4);
+}
+
+.routing-lib-bar {
+  margin-bottom: var(--s2);
+}
+
+.routing-pv-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.routing-pv-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.routing-pv-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  margin-top: var(--s4);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+
+.routing-pv-callout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: var(--s3);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--brand) 25%, transparent);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.routing-pv-note {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.routing-pv-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.routing-pv-chip.is-skipped {
+  opacity: .6;
+}
+
+@media (max-width: 1099px) {
+  .routing-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .routing-role-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s2);
+  }
+
+  .routing-rules-table .ds-table {
+    table-layout: auto;
+    min-width: 480px;
+  }
+
+  .routing-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

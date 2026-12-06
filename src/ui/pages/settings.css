@@ -1,1 +1,19 @@
-/* settings page (redesign): only tokens, ds-* components and classes prefixed settings- */
+/* settings page: only tokens, ds-* components and settings-* classes */
+.settings-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;align-items:start}
+.settings-tabs{display:flex;flex-direction:column;gap:4px;position:sticky;top:16px}
+.settings-tab{border:0;border-radius:8px;background:transparent;color:var(--text);padding:10px 12px;text-align:left;font:inherit;cursor:pointer}
+.settings-tab[aria-selected="true"]{background:var(--panel-2);color:var(--accent);font-weight:600}
+.settings-tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.settings-content{min-width:0}
+.settings-panel[hidden]{display:none}
+.settings-key-actions,.settings-key-edit{flex-wrap:nowrap;white-space:nowrap}
+.settings-key-edit .secret{min-width:80px;width:100%}
+.settings-keys-card .ds-table{table-layout:fixed;width:100%}
+.settings-keys-card .ds-table th,.settings-keys-card .ds-table td{white-space:nowrap}
+.settings-keys-card .ds-table td:nth-child(4){white-space:normal}
+.settings-keys-card .ds-table td:last-child{width:250px}
+@media(max-width:900px){.settings-layout{grid-template-columns:minmax(0,1fr);gap:12px}.settings-tabs{position:static;flex-direction:row;overflow-x:auto;white-space:nowrap;border-bottom:1px solid var(--line);scrollbar-width:thin}.settings-tab{flex:0 0 auto}.settings-content{min-width:0}}
+@media(max-width:560px){.settings-keys-card .ds-table{min-width:720px}.settings-keys-card{overflow-x:auto}.settings-key-edit .secret{max-width:140px}}
+/* narrow screens: the keys callout (with its long path) wraps inside the panel instead of running past it */
+.settings-panel, .settings-panel .callout, .settings-panel .callout > ul { min-width: 0; }
+.settings-panel .pathbox { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
