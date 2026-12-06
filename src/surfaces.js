@@ -21,6 +21,7 @@ export const ACTIONS = [
   { id: 'diff', title: 'Compact diff to review', cli: 'sanchalak diff [branch]', mcp: 'sanchalak_diff', ui: 'GET /api/run' },
   { id: 'stats', title: 'Quality numbers: first-try accept rate, alpha gate, failure causes', cli: 'sanchalak stats [--failures]', mcp: 'sanchalak_stats', ui: 'GET /api/stats' },
   { id: 'usage', title: 'Runs, tokens, cost and time per provider', cli: 'sanchalak usage', mcp: 'sanchalak_stats', ui: 'GET /api/runs' },
+  { id: 'provider-stats', title: 'One provider\'s success rate, median time, roles and recent errors', cli: 'sanchalak usage', mcp: 'sanchalak_stats', ui: 'GET /api/provider-stats' },
   // ---- the team's memory
   { id: 'lessons', title: 'Lessons: list, add, remove, promote to a rule', cli: 'sanchalak lessons [add|rm|promote]', mcp: 'sanchalak_lessons', ui: 'GET /api/lessons' },
   { id: 'rules', title: 'Project rules for every controller and worker', cli: 'sanchalak rules [new|sync]', mcp: 'sanchalak_rules', ui: 'GET /api/rules' },

@@ -13,6 +13,7 @@ import { listRuns, runDetail, recheckRuns } from '../runs.js';
 import { importAnswer, ImportError } from '../manual.js';
 import { dispatch } from '../core.js';
 import { qualityStats, failureStats, qualityTrend, dailySeries } from '../stats.js';
+import { providerStats } from '../provider-stats.js';
 import { readLessons, addLesson, removeLesson, promoteLesson, promotable, GUIDANCE } from '../lessons.js';
 import { readRules, rulesDir, allControllers } from '../controllers.js';
 import { readVerifyState, switchGuards, guardsOn, GUARD_SUPPORTED } from '../guard.js';
@@ -288,6 +289,10 @@ export function createUiServer({ cwd = process.cwd(), token = crypto.randomBytes
         case 'GET /api/quota': return send(200, { quota: quotaStatus(loadConfig(root)) });
         case 'GET /api/free': { const cfg = loadConfig(root); return send(200, { rows: freeProviders(cfg, catalogStatus(cfg)) }); }
         case 'GET /api/whatsnew': return send(200, whatsNew());
+        case 'GET /api/provider-stats': {
+          const name = String(url.searchParams.get('name') || '');
+          try { return send(200, providerStats({ root, name })); } catch (e) { return send(400, { error: e.message }); }
+        }
         case 'GET /api/stats': return send(200, { quality: qualityStats({ root }), failures: failureStats({ root }), trend: qualityTrend({ root }), daily: dailySeries({ root }) });
         case 'GET /api/lessons': return send(200, lessonsState(root));
         case 'POST /api/lessons/add': {
