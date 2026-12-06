@@ -105,7 +105,7 @@ export function syncedSkillDirs(root) {
   for (const t of ['.claude/skills', '.agents/skills']) {
     let names = [];
     try { names = fs.readdirSync(path.join(root, t)); } catch { continue; }
-    for (const n of names) if (fs.existsSync(path.join(root, t, n, '.conductor-skill'))) out.push(path.join(t, n));
+    for (const n of names) if (fs.existsSync(path.join(root, t, n, '.sanchalak-skill')) || fs.existsSync(path.join(root, t, n, '.conductor-skill'))) out.push(path.join(t, n));
   }
   return out;
 }
