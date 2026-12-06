@@ -22,7 +22,7 @@ import { detectLocal } from '../local.js';
 import { listSkills, setSkillOn, newSkill, removeSkill, saveSkill, syncSkills, globalSkillsDir, projectSkillsDir, githubSkills, installGithubSkills } from '../skills.js';
 import { ROUTE_TEMPLATES, resolveTemplate, addTemplates } from '../routing.js';
 import { usageReport } from '../usage.js';
-import { quotaStatus, freeProviders } from '../quota.js';
+import { quotaStatus, agentUsage, freeProviders } from '../quota.js';
 import { testProvider } from '../providers.js';
 import { listFreeModels, listProviderModels } from '../models.js';
 import { initProject, setupGlobal } from '../init.js';
@@ -286,7 +286,10 @@ export function createUiServer({ cwd = process.cwd(), token = crypto.randomBytes
           finally { fs.rmSync(dir, { recursive: true, force: true }); }
         }
         // V3: the same actions as the CLI and MCP (src/surfaces.js)
-        case 'GET /api/quota': return send(200, { quota: quotaStatus(loadConfig(root)) });
+        case 'GET /api/quota': {
+          const cfg = loadConfig(root);
+          return send(200, { quota: quotaStatus(cfg), agents: agentUsage(cfg) });
+        }
         case 'GET /api/free': { const cfg = loadConfig(root); return send(200, { rows: freeProviders(cfg, catalogStatus(cfg)) }); }
         case 'GET /api/whatsnew': return send(200, whatsNew());
         case 'GET /api/provider-stats': {
