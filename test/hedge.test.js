@@ -26,7 +26,7 @@ const worker = `let p='';process.stdin.on('data',d=>p+=d).on('end',()=>{const w=
   const slow=w==='T2';setTimeout(()=>{const o=args[args.indexOf('-o')+1];
   fs.mkdirSync('src',{recursive:true});fs.writeFileSync('src/'+id+'.js','export default 1;\\n');
   fs.writeFileSync(o,'## RESULT: DONE\\n## Files changed\\n- src/'+id+'.js\\n## Checks run\\n- none\\n## Acceptance\\n- [x] 1. exists — evidence: src/'+id+'.js:1\\n');
-  fs.appendFileSync(process.env.HEDGE_LOG,id+(slow?'-slow':'')+'\\n');},slow?(+process.env.SLOW_MS||20000):200);});`;
+  fs.appendFileSync(process.env.HEDGE_LOG,id+(slow?'-slow':'')+'\\n');},slow?(+process.env.SLOW_MS||60000):200);});`;
 fakeBins({ 'h-a': worker, 'h-b': worker });
 const repo = () => makeRepo({ files: { 'docs/plan/p.md': PLAN, 'src/.keep': '' } });
 const cfgFor = (dir, settings = {}) => {
@@ -45,7 +45,8 @@ test('hedging: a straggler gets a second attempt on the idle route; the first to
   const b = await runBatch(cfgFor(dir), { planPath: 'docs/plan/p.md', tasks: ['T1', 'T2'], allowUnverified: true });
   const took = Date.now() - t0;
   const t2 = b.results.find((r) => r.task === 'T2');
-  assert.ok(took < 15_000, `done in ${took} ms: did not wait for the 20 s attempt`);
+  // a wide gap (40 s limit, 60 s straggler): slow CI runners took 17 s for the hedged path
+  assert.ok(took < 40_000, `done in ${took} ms: did not wait for the 60 s attempt`);
   assert.ok(t2.summary.hedged, 'T2 was hedged');
   assert.equal(t2.summary.hedged.won, t2.summary.hedged.to, 'the hedge won');
   assert.notEqual(t2.summary.hedged.from, t2.summary.hedged.to);
