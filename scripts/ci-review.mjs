@@ -111,6 +111,7 @@ export async function main(env = process.env, { exec = execFileSync, fetch: f = 
     }
   }
   const verify = env.INPUT_VERIFY === 'false' ? null : json(['verify']);
+  console.log(`sanchalak: review ${error ? `error: ${error}` : `by ${provider}: ${verdict}, ${findings.length} finding(s)`}; verify ${verify ? verify.status || 'ERROR' : 'skipped'}${verify?.sandbox ? ` (sandbox: ${verify.sandbox})` : ''}`);
   const body = prComment({ verdict, findings, provider, verify: verify && !verify.error ? verify : verify ? { status: 'ERROR', cmd: '' } : null, error, notes });
   const summary = () => { if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, body); };
   if (fork) summary();

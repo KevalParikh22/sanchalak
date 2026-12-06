@@ -63,7 +63,7 @@ test('linkedTargets finds dependency folders linked from outside', () => {
   assert.deepEqual(linkedTargets(cwd), [fs.realpathSync(deps)]);
 });
 
-test('real bwrap: your home is unreadable, only the task folder is writable, no network, node and linked deps work', { skip: process.platform !== 'linux' || !which('bwrap') }, async () => {
+test('real bwrap: your home is unreadable, only the task folder is writable, no network, node and linked deps work', { skip: process.platform !== 'linux' || !which('bwrap') || process.env.SANCHALAK_SANDBOXED === '1' }, async () => {
   const home = tmp('sb-realhome-'), cwd = tmp('sb-task-'), deps = tmp('sb-deps-');
   const secret = path.join(home, 'secrets.env');
   fs.writeFileSync(secret, 'OPENAI_API_KEY=sk-private');
@@ -87,4 +87,11 @@ test('real bwrap: your home is unreadable, only the task folder is writable, no 
   const net = await sh(`node -e "const s=require('net').connect(80,'1.1.1.1');s.setTimeout(2000,()=>process.exit(2));s.on('connect',()=>process.exit(0));s.on('error',()=>process.exit(1))"`);
   assert.notEqual(net.code, 0, 'no network');
   assert.equal((await sh('echo $HOME')).stdout.trim(), '/tmp');
+});
+
+test('inside one of our sandboxes, no nested sandbox is attempted', () => {
+  const has = () => true;
+  assert.deepEqual(sandboxKind({ sandbox: 'auto' }, { env: { SANCHALAK_SANDBOXED: '1' }, which: has, platform: 'linux' }), { kind: null, note: 'already inside a sandbox' });
+  assert.deepEqual(sandboxKind({ sandbox: 'bwrap' }, { env: { SANCHALAK_SANDBOXED: '1' }, which: has, platform: 'linux' }).kind, null);
+  assert.ok(sandboxArgv('bwrap', { line: 'x', cwd: tmp('sb-mark-'), env: {}, path: '/usr/bin' }).args.join(' ').includes('--setenv SANCHALAK_SANDBOXED 1'));
 });
