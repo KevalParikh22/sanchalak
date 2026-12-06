@@ -191,6 +191,35 @@
   width: 100%;
 }
 
+.providers-rate-limited {
+  color: var(--warn);
+  font-weight: 500;
+}
+
+.providers-free-group {
+  margin-top: var(--s5);
+}
+
+.providers-free-group h3.sec {
+  margin: 0 0 var(--s3);
+}
+
+.providers-agent-setup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin-top: var(--s4);
+}
+
+.providers-agent-setup h3 {
+  margin: 0 0 var(--s2);
+  font-size: var(--fs-md);
+}
+
+.providers-agent-setup p {
+  margin: 0 0 var(--s1);
+}
+
 .providers-none {
   margin-top: var(--s4);
 }
