@@ -1,4 +1,6 @@
 let playgroundData = null, playgroundLoading = false, playOpen = null, playDet = null;
+// free by the Providers page's rule (config or catalogue) when it is loaded; tests load this file alone
+const pgIsFree = (n) => (typeof providerIsFree === 'function' ? providerIsFree(n) : Boolean(W.providers?.[n]?.free));
 // the task, files, providers, role and rail state live here: picking a provider or role redraws #main
 let pgProviders = [], pgInit = false, pgRole = 'build', pgPicker = false, pgFilesOpen = false, pgTask = '', pgFiles = '';
 let pgRailOpen = null;
@@ -117,7 +119,7 @@ function pgVerifyPill(status) {
 }
 
 function pgColumn(name, item) {
-  const isFree = Boolean(W.providers?.[name]?.free);
+  const isFree = pgIsFree(name);
   const header = `<header class="playground-col-head">${kindIcon(name)}<span class="mono playground-col-name">${esc(name)}</span>${isFree ? '<span class="ds-pill ds-ok">free</span>' : ''}</header>`;
   if (!item || item.state === 'queued') {
     const text = item?.state === 'queued' ? 'Queued · waiting to start…' : 'Not started · waiting for task';
@@ -201,7 +203,7 @@ Object.assign(views, {
     const chips = pgProviders.map((n) => pgChipHtml(n, true)).join('');
     const dropdownRow = (n) => {
       const chosen = pgProviders.includes(n);
-      const freeTag = W.providers[n].free ? '<span class="ds-pill ds-ok">free</span>' : '';
+      const freeTag = pgIsFree(n) ? '<span class="ds-pill ds-ok">free</span>' : '';
       const kindLabel = PG_KIND_TAG[locOf(n)];
       const kindTag = kindLabel ? `<span class="ds-pill ds-neutral">${esc(kindLabel)}</span>` : '';
       return `<label class="playground-dropdown-row${chosen ? ' is-chosen' : ''}"><input type="checkbox" class="playground-dropdown-check" data-pg-provider="${esc(n)}"${chosen ? ' checked' : ''}>${kindIcon(n)}<span class="mono playground-dropdown-name" title="${esc(n)}">${esc(n)}</span><span class="playground-dropdown-tags">${freeTag}${kindTag}</span><span class="playground-dropdown-tick" aria-hidden="true">${chosen ? icon('check') : ''}</span></label>`;
