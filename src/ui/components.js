@@ -68,3 +68,81 @@ const ago = (iso) => {
   const m = Math.round((Date.now() - new Date(iso)) / 60000);
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 };
+
+// ---------- design system (ds-*) ----------
+const DS_STATUSES = ['ok', 'warn', 'bad', 'info', 'running', 'neutral'];
+const dsStatusClass = (status) => DS_STATUSES.includes(status) ? status : 'neutral';
+function dsStatus(status, label) {
+  const s = dsStatusClass(status);
+  return `<span class="ds-pill ds-${s}"><span class="ds-dot${s === 'running' ? ' ds-pulse' : ''}" aria-hidden="true"></span>${esc(label ?? status ?? 'neutral')}</span>`;
+}
+function dsDot(status, title) { return `<span class="ds-dot ds-${dsStatusClass(status)}" role="img" aria-label="${esc(title)}"></span>`; }
+function dsSpark(values, status = 'neutral') {
+  if (!Array.isArray(values) || values.length < 2) return '';
+  const nums = values.map(Number);
+  if (nums.some((n) => !Number.isFinite(n))) return '';
+  const min = Math.min(...nums), max = Math.max(...nums), span = max - min || 1;
+  const points = nums.map((n, i) => `${(i * 96 / (nums.length - 1)).toFixed(2)},${(22 - (n - min) / span * 20).toFixed(2)}`).join(' ');
+  return `<svg class="ds-spark ds-${dsStatusClass(status)}" width="96" height="24" viewBox="0 0 96 24" aria-hidden="true"><polyline points="${points}" stroke="currentColor" fill="none" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function dsStat({ label, value, sub, spark, status = 'neutral' } = {}) {
+  return `<section class="ds-stat"><div class="ds-stat-head"><span class="ds-stat-label">${esc(label)}</span>${spark ? dsSpark(spark, status) : ''}</div><div class="ds-stat-value">${esc(value)}</div>${sub == null || sub === '' ? '' : `<div class="ds-stat-sub">${esc(sub)}</div>`}</section>`;
+}
+function dsSegmented(name, options, value) {
+  const items = Array.isArray(options) ? options : [];
+  return `<div class="ds-segmented" role="group" aria-label="${esc(name)}">${items.map((o) => {
+    if (!Array.isArray(o)) return '';
+    return `<button type="button" class="ds-segment" data-seg="${esc(name)}" data-value="${esc(o[0])}" aria-pressed="${String(o[0]) === String(value)}">${esc(o[1])}</button>`;
+  }).join('')}</div>`;
+}
+function dsChip(label, { remove, icon: iconName } = {}) {
+  return `<span class="ds-chip">${iconName ? icon(iconName) : ''}${esc(label)}${remove == null ? '' : `<button type="button" class="ds-chip-remove" data-chip-remove="${esc(remove)}" aria-label="Remove ${esc(label)}">${icon('x')}</button>`}</span>`;
+}
+function dsToggle(id, on, label) {
+  return `<label class="ds-toggle"><input type="checkbox" role="switch" id="${esc(id)}"${on ? ' checked' : ''}><span class="ds-toggle-track" aria-hidden="true"></span><span class="ds-toggle-label">${esc(label)}</span></label>`;
+}
+function dsProgress(value, max, status = 'neutral') {
+  const v = Number(value), m = Number(max), pct = Number.isFinite(v) && Number.isFinite(m) && m > 0 ? Math.max(0, Math.min(100, v / m * 100)) : 0;
+  const now = Number.isFinite(v) ? Math.max(0, Math.min(Number.isFinite(m) && m > 0 ? m : 0, v)) : 0;
+  return `<div class="ds-progress ds-${dsStatusClass(status)}" role="progressbar" aria-valuenow="${now}" aria-valuemin="0" aria-valuemax="${Number.isFinite(m) && m > 0 ? m : 0}"><span class="ds-progress-fill" style="width:${pct}%"></span></div>`;
+}
+function dsSegBar(parts) {
+  const items = Array.isArray(parts) ? parts : [];
+  return `<div class="ds-segbar" role="img">${items.filter((p) => Number(p?.n) > 0).map((p) => `<span class="ds-seg ds-${dsStatusClass(p.status)}" style="flex-grow:${Number(p.n)}" title="${esc(p.n)} ${esc(p.label)}"></span>`).join('')}</div>`;
+}
+function dsKbd(keys) { return (Array.isArray(keys) ? keys : []).map((key) => `<kbd class="ds-kbd">${esc(key)}</kbd>`).join(''); }
+function dsEmpty({ icon: iconName, title, text, action } = {}) {
+  let button = '';
+  if (action && typeof action === 'object') {
+    const attrs = Object.entries(action.attrs || {}).filter(([k]) => /^data-[a-z-]+$/.test(k)).map(([k, v]) => ` ${k}="${esc(v)}"`).join('');
+    button = `<button type="button" class="ds-button"${attrs}>${esc(action.label)}</button>`;
+  }
+  return `<div class="ds-empty">${iconName ? icon(iconName) : ''}<h3>${esc(title)}</h3><p>${esc(text)}</p>${button}</div>`;
+}
+function dsSkeleton(lines = 3) {
+  const count = Math.max(0, Math.min(50, Math.floor(Number(lines) || 0)));
+  return `<div class="ds-skeleton" aria-busy="true">${Array.from({ length: count }, () => '<span class="ds-skeleton-line"></span>').join('')}</div>`;
+}
+// body and action are HTML the caller already built.
+function dsCard({ title, action, body, cls = '' } = {}) {
+  const safeCls = /^[a-z0-9 -]*$/.test(cls) ? cls.trim() : '';
+  return `<section class="ds-card${safeCls ? ` ${safeCls}` : ''}">${title == null && action == null ? '' : `<header class="ds-card-head">${title == null ? '' : `<h3>${esc(title)}</h3>`}${action || ''}</header>`}<div class="ds-card-body">${body || ''}</div></section>`;
+}
+function dsTable({ cols, rows, empty = '' } = {}) {
+  const columns = Array.isArray(cols) ? cols : [], data = Array.isArray(rows) ? rows : [];
+  const headers = columns.map((c) => {
+    const align = ['left', 'center', 'right'].includes(c.align) ? c.align : 'left';
+    return `<th scope="col" class="ds-align-${align}${c.mono ? ' ds-mono' : ''}"${c.width == null ? '' : ` style="width:${esc(c.width)}"`}>${esc(c.label)}</th>`;
+  }).join('');
+  const body = data.length ? data.map((r) => `<tr>${columns.map((c) => {
+    const align = ['left', 'center', 'right'].includes(c.align) ? c.align : 'left';
+    return `<td class="ds-align-${align}${c.mono ? ' ds-mono' : ''}">${r?.[c.key] ?? ''}</td>`;
+  }).join('')}</tr>`).join('') : `<tr><td class="ds-table-empty" colspan="${Math.max(1, columns.length)}">${empty || ''}</td></tr>`;
+  return `<div class="ds-table-wrap"><table class="ds-table"><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+function dsDrawer({ id, title, sub, body, actions } = {}) {
+  // Invalid IDs are refused so they cannot form an unsafe aria-labelledby reference.
+  if (!/^[a-z0-9-]+$/.test(id || '')) return '';
+  return `<aside class="ds-drawer" id="${esc(id)}" role="dialog" aria-modal="true" aria-labelledby="${esc(id)}-title"><header class="ds-drawer-head"><div><h2 id="${esc(id)}-title">${esc(title)}</h2>${sub == null ? '' : `<div class="ds-drawer-sub">${sub}</div>`}</div><button type="button" class="ds-drawer-close" data-drawer-close aria-label="Close">${icon('x')}</button></header><div class="ds-drawer-body">${body || ''}</div>${actions ? `<footer class="ds-drawer-actions">${actions}</footer>` : ''}</aside>`;
+}
+function dsTip(text) { return `<span class="ds-tip" title="${esc(text)}" aria-label="${esc(text)}" tabindex="0">${icon('help')}</span>`; }
