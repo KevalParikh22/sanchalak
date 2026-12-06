@@ -69,7 +69,7 @@ test('UI navigation has nine sidebar pages and keeps the remaining page addresse
   assert.match(js, /overview: \['Run task', 'play'/);
   assert.match(js, /runs: \['Run task', 'play'/);
   assert.match(js, /batches: \['New batch', 'plus'/);
-  assert.match(js, /providers: \['Add provider', 'plus'/);
+  assert.doesNotMatch(js, /providers: \['Add provider'/, 'Providers has Add provider in its own header, not twice');
 });
 
 test('UI preferences read renamed keys with legacy fallback and write only to the new keys', () => {

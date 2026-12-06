@@ -248,7 +248,7 @@ Object.assign(views, {
   providers() {
     const all = Object.keys(W.providers);
     const order = (n) => ({ 'local-agent': 0, 'cloud-api': 1, 'local-model': 2 }[provStatus(n).location] ?? 1);
-    const shown = [...all].sort((x, y) => order(x) - order(y));
+    const shown = [...all].sort((x, y) => (W.providers[y].enabled - W.providers[x].enabled) || order(x) - order(y)); // enabled first
     return `<div class="head"><h1>Providers</h1><span class="spacer"></span>
         <button class="btn ${pAdd ? '' : 'primary'}" id="padd">${icon(pAdd ? 'x' : 'plus')} ${pAdd ? 'Close' : 'Add provider'}</button>
         <p class="sub">The workers sanchalak can hand tasks to: switch them on or off, and open a card for its model, endpoint and permissions.</p></div>

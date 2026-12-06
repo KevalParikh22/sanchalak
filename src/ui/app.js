@@ -62,7 +62,7 @@ function renderNav() {
 const PRIMARY_ACTIONS = {
   overview: ['Run task', 'play', () => go('playground')], runs: ['Run task', 'play', () => go('playground')],
   batches: ['New batch', 'plus', () => { const el = $('#batch-plan'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); } }],
-  providers: ['Add provider', 'plus', () => $('#padd')?.click()],
+  // providers: its page header has Add provider; a second copy in the top bar is noise
 };
 function renderPrimaryAction() {
   const a = PRIMARY_ACTIONS[tab];
