@@ -89,6 +89,9 @@ $('#scrim').onclick = () => setNav(false);
 // command palette (Ctrl/Cmd+K): every page in NAV and MORE_PAGES, plus these actions
 const DOCS = 'https://github.com/KevalParikh22/sanchalak/blob/main/docs/GUIDE.md';
 const ACTIONS = [
+  ['Run a task', 'play', () => go('playground')],
+  ['New batch', 'plus', () => { go('batches'); requestAnimationFrame(() => { const el = $('#batch-plan'); if (el) { el.focus(); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }); }],
+  ['Add provider', 'plus', () => { go('providers'); requestAnimationFrame(() => $('#padd')?.click()); }],
   ['Switch light / dark theme', 'sun', () => $('#theme').click()],
   ['Show notifications', 'bell', () => togglePanel(true)],
   ['Check failed runs again', 'runs', () => { go('runs'); recheck(); }],
@@ -96,23 +99,26 @@ const ACTIONS = [
 ];
 let palSel = 0, palList = [];
 function palItems(q) {
-  const all = [...NAV.flatMap(([g, items]) => items.map(([k, l]) => ({ label: l, grp: g, icon: k, run: () => go(k) }))),
-    ...MORE_PAGES.map(([k, l]) => ({ label: l, grp: 'More', icon: k, run: () => go(k) })),
-    ...ACTIONS.map(([l, i, run]) => ({ label: l, grp: 'Action', icon: i, run }))];
-  q = q.trim().toLowerCase();
-  if (!q) return all;
-  const byLabel = all.filter((x) => x.label.toLowerCase().includes(q)); // a group name ("workers") matches only when no label does
-  return byLabel.length ? byLabel : all.filter((x) => x.grp.toLowerCase().includes(q));
+  const query = q.trim().toLowerCase();
+  const pages = TABS.map(([k, l]) => ({ label: l, id: k, icon: k, section: 'Pages', shortcut: PAGE_KEYS[k], run: () => go(k) }));
+  const actions = ACTIONS.map(([label, i, run]) => ({ label, icon: i, section: 'Actions', run }));
+  const matchingRuns = query.length < 2 ? [] : (runsData?.runs || []).filter((r) => String(r.id).toLowerCase().startsWith(query) || String(r.task || '').toLowerCase().includes(query)).slice(0, 5).map((r) => ({ label: `${r.id} · ${String(r.task || '').slice(0, 60)}`, icon: 'runs', section: 'Runs', run: () => openRun(r.id) }));
+  const matched = (x) => !query || x.label.toLowerCase().includes(query);
+  const filteredPages = pages.filter(matched), filteredActions = actions.filter(matched);
+  return [...matchingRuns, ...filteredActions, ...filteredPages];
 }
+const PAGE_KEYS = { overview: 'o', runs: 'r', batches: 'b', playground: 'y', providers: 'p', routing: 't', skills: 'k', lessons: 'l', settings: 's' };
 function palRender() {
   palList = palItems($('#pal-q').value); palSel = Math.min(palSel, Math.max(0, palList.length - 1));
-  $('#pal-list').innerHTML = palList.length ? palList.map((x, i) => `<li role="option" id="pal-${i}" data-i="${i}" class="${i === palSel ? 'on' : ''}" aria-selected="${i === palSel}">${icon(x.icon)}<span>${esc(x.label)}</span><span class="hint grp">${esc(x.grp)}</span></li>`).join('')
+  const sections = ['Runs', 'Actions', 'Pages'];
+  $('#pal-list').innerHTML = palList.length ? sections.map((section) => { const rows = palList.map((x, i) => ({ x, i })).filter(({ x }) => x.section === section); return rows.length ? `<li class="pal-heading" aria-hidden="true">${section}</li>${rows.map(({ x, i }) => `<li role="option" id="pal-${i}" data-i="${i}" class="${i === palSel ? 'on' : ''}" aria-selected="${i === palSel}">${icon(x.icon)}<span>${esc(x.label)}</span>${x.shortcut ? `<span class="pal-key">${dsKbd(['G', x.shortcut])}</span>` : ''}</li>`).join('')}` : ''; }).join('')
     : '<li class="none">Nothing matches. Try a page name such as "runs" or "keys".</li>';
   $('#pal-q').setAttribute('aria-activedescendant', palList.length ? `pal-${palSel}` : '');
   $('#pal-list .on')?.scrollIntoView({ block: 'nearest' });
 }
 function palRun(i) { const x = palList[i]; if (!x) return; $('#palette').close(); x.run(); }
 function openPalette() { const d = $('#palette'); if (d.open) return; $('#pal-q').value = ''; palSel = 0; palRender(); d.showModal(); $('#pal-q').focus(); }
+$('#pal-search-icon').innerHTML = icon('search');
 $('#pal-q').oninput = () => { palSel = 0; palRender(); };
 $('#pal-q').onkeydown = (e) => {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (palList.length) { palSel = (palSel + (e.key === 'ArrowDown' ? 1 : -1) + palList.length) % palList.length; palRender(); } }
@@ -123,11 +129,35 @@ $('#pal-list').onclick = (e) => { const li = e.target.closest('[data-i]'); if (l
 $('#palette').onclick = (e) => { if (e.target === $('#palette')) $('#palette').close(); }; // a click on the backdrop
 $('#cmdk').onclick = openPalette;
 if (/Mac|iPhone|iPad/.test(navigator.platform)) $('#cmdk kbd').textContent = '⌘K';
+let gTimer;
 document.addEventListener('keydown', (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
-  else if (e.key === '/' && !typing && !document.querySelector('dialog[open]')) { e.preventDefault(); openPalette(); }
-  else if (e.key === 'Escape' && $('.app').classList.contains('nav-open')) setNav(false);
+  else if (!e.ctrlKey && !e.metaKey && e.key === '/' && !typing && !document.querySelector('dialog[open]')) { e.preventDefault(); openPalette(); }
+  else if (!typing && !document.querySelector('dialog[open]') && !e.ctrlKey && !e.metaKey) {
+    if (gTimer) { const key = e.key.toLowerCase(); clearTimeout(gTimer); gTimer = null; if (PAGE_KEYS[key]) { e.preventDefault(); go(Object.keys(PAGE_KEYS).find((k) => PAGE_KEYS[k] === key)); return; } }
+    if (e.key.toLowerCase() === 'g') gTimer = setTimeout(() => { gTimer = null; }, 1000);
+  }
+  if (e.key === 'Escape' && $('.app').classList.contains('nav-open')) setNav(false);
+});
+let drawerReturn = null, drawerClose = null;
+function openDrawer(html, { onClose } = {}) {
+  closeDrawer(); drawerReturn = document.activeElement; drawerClose = onClose;
+  $('#drawer-host').innerHTML = `<div class="drawer-scrim" data-drawer-scrim></div>${html}`;
+  $('.app').classList.add('drawer-open');
+  const drawer = $('#drawer-host .ds-drawer');
+  if (drawer) { drawer.tabIndex = -1; (drawer.querySelector('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])') || drawer).focus(); }
+}
+function closeDrawer() {
+  const host = $('#drawer-host'); if (!host.firstElementChild) return;
+  host.innerHTML = ''; $('.app').classList.remove('drawer-open'); const done = drawerClose, focus = drawerReturn; drawerClose = drawerReturn = null;
+  done?.(); focus?.focus();
+}
+$('#drawer-host').addEventListener('click', (e) => { if (e.target.closest('[data-drawer-close]') || e.target.matches('[data-drawer-scrim]')) closeDrawer(); });
+document.addEventListener('keydown', (e) => {
+  const drawer = $('#drawer-host .ds-drawer'); if (!drawer) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeDrawer(); }
+  else if (e.key === 'Tab') { const els = [...drawer.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')]; if (!els.length) { e.preventDefault(); drawer.focus(); } else if (!drawer.contains(document.activeElement)) { e.preventDefault(); (e.shiftKey ? els.at(-1) : els[0]).focus(); } else if (e.shiftKey && document.activeElement === els[0]) { e.preventDefault(); els.at(-1).focus(); } else if (!e.shiftKey && document.activeElement === els.at(-1)) { e.preventDefault(); els[0].focus(); } }
 });
 function render() {
   renderNav();
