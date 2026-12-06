@@ -124,7 +124,9 @@ $('#palette').onclick = (e) => { if (e.target === $('#palette')) $('#palette').c
 $('#cmdk').onclick = openPalette;
 if (/Mac|iPhone|iPad/.test(navigator.platform)) $('#cmdk kbd').textContent = '⌘K';
 document.addEventListener('keydown', (e) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
+  else if (e.key === '/' && !typing && !document.querySelector('dialog[open]')) { e.preventDefault(); openPalette(); }
   else if (e.key === 'Escape' && $('.app').classList.contains('nav-open')) setNav(false);
 });
 function render() {
