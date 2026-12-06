@@ -218,7 +218,7 @@ test('accounts are off unless SANCHALAK_EXPERIMENTAL=accounts', async () => {
     const helpOn = spawnSync(process.execPath, [CLI, 'help', 'all'], { cwd: home, env: { ...offEnv, SANCHALAK_EXPERIMENTAL: 'accounts' }, encoding: 'utf8' });
     assert.equal(helpOn.stdout.includes('accounts [<provider>]'), true);
 
-    const uiDir = tmpdir('conductor-ui-accounts-off-');
+    const uiDir = tmpdir('sanchalak-ui-accounts-off-');
     const ui = createUiServer({ cwd: uiDir, token: 'tok' });
     const port = await ui.listen(0);
     const call = async (method, route, body) => {

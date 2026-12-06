@@ -8,7 +8,7 @@ isolateHome();
 const { createUiServer } = await import('../src/ui/server.js');
 
 test('playground UI routes require the token and create readable plays', async () => {
-  const dir = tmpdir('conductor-ui-playground-');
+  const dir = tmpdir('sanchalak-ui-playground-');
   const spawned = [];
   const ui = createUiServer({ cwd: dir, token: 'tok', spawnFn: (...args) => { spawned.push(args); return { unref() {} }; } });
   const port = await ui.listen(0);

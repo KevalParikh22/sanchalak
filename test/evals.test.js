@@ -85,7 +85,7 @@ test('mutation scoring returns killed and planted counts, hidden tasks return ne
   const task = listEvals().find((t) => t.id === 'test-cart');
   assert.ok(task, 'test-cart task found');
   const mutantDirs = fs.readdirSync(path.join(task.dir, 'mutants')).filter((m) => fs.statSync(path.join(task.dir, 'mutants', m)).isDirectory());
-  const work = tmpdir('conductor-eval-test-cart-');
+  const work = tmpdir('sanchalak-eval-test-cart-');
   try {
     prepareEval(task, work);
     const start = await scoreEval(task, work);
@@ -104,7 +104,7 @@ test('mutation scoring returns killed and planted counts, hidden tasks return ne
   }
 
   // worker's tests fail on the correct code
-  const workFail = tmpdir('conductor-eval-fail-');
+  const workFail = tmpdir('sanchalak-eval-fail-');
   try {
     prepareEval(task, workFail);
     fs.mkdirSync(path.join(workFail, 'test'), { recursive: true });
@@ -121,7 +121,7 @@ test('mutation scoring returns killed and planted counts, hidden tasks return ne
   // hidden-score tasks return no killed/planted keys
   const hiddenTask = listEvals().find((t) => t.id === 'fix-paginate');
   assert.ok(hiddenTask, 'hidden task found');
-  const hWork = tmpdir('conductor-eval-hidden-');
+  const hWork = tmpdir('sanchalak-eval-hidden-');
   try {
     prepareEval(hiddenTask, hWork);
     const hScore = await scoreEval(hiddenTask, hWork);

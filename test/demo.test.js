@@ -112,13 +112,13 @@ test('soft-launch defaults: beta agents are marked and not turned on by setup, t
   assert.deepEqual(Object.keys(CLI_PRESETS).filter((k) => CLI_PRESETS[k].beta).sort(), ['aider', 'copilot', 'goose', 'grok', 'kimi', 'kiro']);
   assert.equal(DEFAULT_CONFIG.providers.manual.enabled, false);
   assert.equal(DEFAULT_CONFIG.settings.dailyBudgetUSD, 2);
-  const root = tmpdir('conductor-setup-');
+  const root = tmpdir('sanchalak-setup-');
   const on = enableDetected(root, { agents: [{ name: 'goose', installed: true, enabled: false, beta: true }, { name: 'codex-cli', installed: true, enabled: false }], keys: [] });
   assert.deepEqual(on, ['codex-cli']);
 });
 
 test('demo: a task that fails its checks gets a fresh attempt, and passes on the retry', async () => {
-  const counter = path.join(tmpdir('conductor-flaky-'), 'n');
+  const counter = path.join(tmpdir('sanchalak-flaky-'), 'n');
   // the same fake worker, but its first answer to T2 is wrong (truncate never cuts)
   fakeBins({
     'flaky-worker': `const c=${JSON.stringify(counter)};let p='';process.stdin.on('data',d=>p+=d).on('end',()=>{const o=args[args.indexOf('-o')+1];
