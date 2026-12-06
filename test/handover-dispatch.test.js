@@ -13,7 +13,7 @@ const { dispatch, clearCooldowns } = await import('../src/core.js');
 const { formatSummary } = await import('../src/summary.js');
 const { worktreesDir } = await import('../src/worktree.js');
 
-async function run(handover, { partialCode = 'export const partial = true;\n', status = 429, bodyText = 'rate limited', sameProvider = false } = {}) {
+async function run(handover, { partialCode = 'export const partial = true;\n', status = 429, bodyText = 'rate limited', sameProvider = false, allowDirty = false } = {}) {
   clearCooldowns();
   const originalFetch = globalThis.fetch;
   const { dir, git } = makeRepo({ files: { 'src/complete.js': 'export const complete = false;\n' } });
@@ -38,19 +38,32 @@ async function run(handover, { partialCode = 'export const partial = true;\n', s
       second: { type: 'openai', enabled: true, baseUrl: 'http://fake/v1', apiKeyEnv: '', model: 'mock' },
     };
     cfg.settings = { ...cfg.settings, autoVerify: false, chatRepair: false, contextPack: false, handover };
-    const summary = await dispatch(cfg, { role: 'build', task: 'Finish the implementation.', chain: sameProvider ? ['first'] : ['first', 'second'], noVerify: true });
+    const summary = await dispatch(cfg, { role: 'build', task: 'Finish the implementation.', ...(sameProvider ? { files: ['src/complete.js'] } : {}), ...(allowDirty ? { allowDirty: true } : {}), chain: sameProvider ? ['first'] : ['first', 'second'], noVerify: true });
     return { dir, git, summary, prompts };
   } finally { globalThis.fetch = originalFetch; }
 }
 
 test('same-provider fallback refreshes inlined files after handover', async () => {
-  const { prompts } = await run(true, { sameProvider: true });
-  assert.match(prompts[1], /# Relevant files \(current content\)[\s\S]*export const complete = 'changed';/);
+  const { summary, prompts } = await run(true, { sameProvider: true });
+  assert.equal(summary.winner, 'first');
+  assert.equal(summary.model, 'fallback');
+  const [firstInlined] = prompts[0].split('\n---\n# TASK');
+  const [secondInlined] = prompts[1].split('\n---\n# TASK');
+  assert.match(firstInlined, /# Relevant files \(current content\)[\s\S]*export const complete = false;/);
+  assert.match(secondInlined, /# Relevant files \(current content\)[\s\S]*export const complete = 'changed';/);
+  assert.doesNotMatch(secondInlined, /export const complete = false;/);
   assert.match(prompts[1], /## Continue from a previous worker/);
 
   const withoutHandover = await run(false, { sameProvider: true });
-  assert.match(withoutHandover.prompts[1], /# Relevant files \(current content\)[\s\S]*export const complete = false;/);
+  const [noHandoverInlined] = withoutHandover.prompts[1].split('\n---\n# TASK');
+  assert.match(noHandoverInlined, /# Relevant files \(current content\)[\s\S]*export const complete = false;/);
   assert.doesNotMatch(withoutHandover.prompts[1], /## Continue from a previous worker/);
+
+  const noHandoverDirty = await run(true, { sameProvider: true, allowDirty: true });
+  const [cachedInlined] = noHandoverDirty.prompts[1].split('\n---\n# TASK');
+  assert.equal(noHandoverDirty.summary.handovers, undefined);
+  assert.match(cachedInlined, /# Relevant files \(current content\)[\s\S]*export const complete = false;/);
+  assert.doesNotMatch(cachedInlined, /export const complete = 'changed';/);
 });
 
 test('a good partial edit is handed to the next chat provider', async () => {
