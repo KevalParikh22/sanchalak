@@ -60,6 +60,17 @@ nav button.active svg.i { color: var(--brand); }
 .app.side-collapsed .side-project { justify-content: center; }
 .app.side-collapsed .side-tools { justify-content: center; flex-wrap: wrap; }
 .app.side-collapsed .cmdk { justify-content: center; padding: 0; }
+#npanel {
+  position: fixed;
+  top: unset;
+  right: auto;
+  bottom: var(--s4);
+  left: calc(var(--side-w) + var(--s2));
+  z-index: 13;
+}
+.app.side-collapsed ~ #npanel {
+  left: calc(var(--side-w-collapsed) + var(--s2));
+}
 @media (max-width: 960px) {
   .app.side-collapsed { grid-template-columns: 1fr; }
   .app.side-collapsed .side { padding: var(--s3) var(--s3) var(--s4); }
@@ -71,6 +82,14 @@ nav button.active svg.i { color: var(--brand); }
   .app.side-collapsed nav button { justify-content: flex-start; padding: 0 10px; }
   .app.side-collapsed .collapse { display: none; }
   .top { height: var(--top-h); }
+  #npanel,
+  .app.side-collapsed ~ #npanel {
+    top: unset;
+    right: var(--s2);
+    bottom: var(--s2);
+    left: var(--s2);
+    width: auto;
+  }
 }
 @media (max-width: 560px) {
   .top { padding: 0 var(--s2); }
@@ -81,4 +100,43 @@ nav button.active svg.i { color: var(--brand); }
   .top-action span { display: none; }
   .savebar .sb-acts { justify-content: flex-end; }
   .savebar .scopebox { flex: 1 0 100%; }
+}
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select::picker-icon {
+    display: none;
+  }
+  select::picker(select) {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    box-shadow: var(--shadow-pop);
+    padding: var(--s2);
+  }
+  select option {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    min-height: 32px;
+    padding: 0 var(--s2);
+    border-radius: var(--r-sm);
+    color: var(--text);
+    cursor: pointer;
+  }
+  select option:hover,
+  select option:focus-visible {
+    background: var(--panel-2);
+    color: var(--text);
+  }
+  select option:checked {
+    color: var(--text);
+    font-weight: 500;
+  }
+  select option::checkmark {
+    color: var(--brand);
+  }
 }
