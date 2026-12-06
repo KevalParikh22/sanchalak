@@ -51,7 +51,7 @@ test('UI navigation has nine sidebar pages and keeps the remaining page addresse
   assert.deepEqual(ids, ['overview', 'runs', 'batches', 'playground', 'providers', 'routing', 'skills', 'lessons', 'settings']);
   const more = js.match(/const MORE_PAGES = (\[[^;]+\]);/)[1];
   const moreIds = [...more.matchAll(/\['([a-z]+)', '[^']+'\]/g)].map((m) => m[1]);
-  assert.deepEqual(moreIds, ['roles', 'quota', 'free', 'keys', 'setup']);
+  assert.deepEqual(moreIds, ['roles', 'keys', 'setup']);
   const allIds = [...ids, ...moreIds];
   const views = js.slice(js.indexOf('const views = {'));
   const icons = js.slice(js.indexOf('const ICONS = {'), js.indexOf('const icon ='));
@@ -59,6 +59,11 @@ test('UI navigation has nine sidebar pages and keeps the remaining page addresse
     assert.match(views, new RegExp(`\\n  ${id}\\(\\) \\{`), `view for ${id}`);
     assert.match(icons, new RegExp(`[\\s,]${id}: '`), `icon for ${id}`);
   }
+  // old addresses redirect to Providers with the Free tab selected
+  assert.match(js, /const PAGE_REDIRECT = \{[\s\S]*?quota:\s*\{ page: 'providers', pFilter: 'free' \}/);
+  assert.match(js, /free:\s*\{ page: 'providers', pFilter: 'free' \}/);
+  assert.doesNotMatch(views, /\n  quota\(\) \{/);
+  assert.doesNotMatch(views, /\n  free\(\) \{/);
   assert.match(js, /\(e\.ctrlKey \|\| e\.metaKey\) && e\.key\.toLowerCase\(\) === 'k'/);
   const html = fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
   assert.ok(html.indexOf('href="shell.css"') > html.indexOf('href="components.css"'));

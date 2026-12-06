@@ -257,3 +257,44 @@ test('providers.css colours come only from tokens (no raw hex)', () => {
   assert.match(providersCss, /var\(--ok\)/);
   assert.match(providersCss, /var\(--bad\)/);
 });
+
+test('Free filter shows the free catalogue section with load action and add options', () => {
+  const h = createHarness();
+  h.set('pFilter = "free"');
+  h.set("freeData = [{ id: 'groq', label: 'Groq', category: 'fast', key: 'needed', limits: [{ requests: 1000, per: 'day' }], trains: false, bonus: '', add: 'sanchalak add groq', signup: 'https://example.invalid' }]");
+  const html = h.html();
+  assert.match(html, /Free providers you can add/);
+  assert.match(html, /data-loadfree="1"/);
+  assert.match(html, /Load free models/);
+  assert.match(html, /Groq/);
+  assert.match(html, /sanchalak add groq/);
+});
+
+test('redirect map sends quota and free to providers with Free filter and views has no quota/free', () => {
+  const stateJs = fs.readFileSync(new URL('../src/ui/state.js', import.meta.url), 'utf8');
+  assert.match(stateJs, /const PAGE_REDIRECT = \{[\s\S]*?quota:\s*\{ page: 'providers', pFilter: 'free' \}/);
+  assert.match(stateJs, /free:\s*\{ page: 'providers', pFilter: 'free' \}/);
+  assert.match(stateJs, /const r = PAGE_REDIRECT\[p\]/);
+
+  // pageFromHash resolves old addresses to providers and records the free filter
+  const ctx = vm.createContext({
+    location: { hash: '#p=quota' },
+    URLSearchParams,
+    TABS: [['providers', 'Providers']],
+    PAGE_REDIRECT: { quota: { page: 'providers', pFilter: 'free' }, free: { page: 'providers', pFilter: 'free' } },
+    pFilter: 'all',
+    pendingPFilter: null,
+  });
+  vm.runInContext(`let pendingPFilter = null; let pFilter = 'all'; ${stateJs.match(/function pageFromHash\(\) \{[\s\S]*?\n\}/)[0]}`, ctx);
+  assert.equal(vm.runInContext('pageFromHash()', ctx), 'providers');
+  assert.equal(vm.runInContext('pendingPFilter', ctx), 'free');
+  ctx.location.hash = '#p=free';
+  assert.equal(vm.runInContext('pageFromHash()', ctx), 'providers');
+  assert.equal(vm.runInContext('pendingPFilter', ctx), 'free');
+
+  const quotaJs = fs.readFileSync(new URL('../src/ui/pages/quota.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(quotaJs, /Object\.assign\(views,\s*\{[\s\S]*?\bquota\s*\(/);
+  assert.doesNotMatch(quotaJs, /Object\.assign\(views,\s*\{[\s\S]*?\bfree\s*\(/);
+  assert.match(quotaJs, /function loadQuota\(\)/);
+  assert.match(quotaJs, /function bindFree\(\)/);
+});
