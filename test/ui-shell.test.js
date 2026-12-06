@@ -7,7 +7,7 @@ isolateHome();
 const { createUiServer } = await import('../src/ui/server.js');
 
 test('UI serves its stylesheet and script from a fixed list, nothing else from disk', async () => {
-  const ui = createUiServer({ cwd: tmpdir('conductor-ui-shell-'), token: 'tok' });
+  const ui = createUiServer({ cwd: tmpdir('sanchalak-ui-shell-'), token: 'tok' });
   const port = await ui.listen(0);
   const get = (p, h = {}) => fetch(`http://127.0.0.1:${port}${p}`, { headers: h });
   try {
@@ -24,7 +24,7 @@ test('UI serves its stylesheet and script from a fixed list, nothing else from d
 });
 
 test('UI quota and free endpoints return the same data as the CLI commands, behind the token', async () => {
-  const ui = createUiServer({ cwd: tmpdir('conductor-ui-quota-'), token: 'tok' });
+  const ui = createUiServer({ cwd: tmpdir('sanchalak-ui-quota-'), token: 'tok' });
   const port = await ui.listen(0);
   const call = (p, token = 'tok') => fetch(`http://127.0.0.1:${port}${p}`, { headers: { 'x-sanchalak-token': token } });
   try {

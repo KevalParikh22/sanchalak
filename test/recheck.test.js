@@ -10,7 +10,7 @@ const { recheckRuns, listRuns, runGates, readRun, formatRecheck, formatRuns } = 
 const { outcome } = await import('../src/outcome.js');
 
 test('recheck runs verify on the run\'s commit with the shared folders, updates the run and keeps the first result', async () => {
-  const { dir, git } = makeRepo({ files: { '.gitignore': 'node_modules/\n.conductor/\n' } });
+  const { dir, git } = makeRepo({ files: { '.gitignore': 'node_modules/\n.sanchalak/\n' } });
   // the task's commit, on a branch that was merged and deleted since: its commit is all that's left
   git('switch', '-qc', 'sanchalak/T1'); fs.writeFileSync(path.join(dir, 'task.js'), 'x'); git('add', '-A'); git('commit', '-qm', 'T1');
   const commit = git('rev-parse', '--short', 'HEAD').trim();

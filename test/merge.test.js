@@ -48,7 +48,7 @@ test('batch --all: runs every worker task, starts T3 after T1 and T2 are merged,
   assert.equal(fs.readFileSync(path.join(dir, 'src/T3.js'), 'utf8'), '// T3 saw T1,T2\n', 'T3 started from the merged code');
   assert.equal(git('log', '--merges', '--format=%s').trim().split('\n').length, 3);
   assert.deepEqual(listWorktrees(dir), []);
-  assert.equal(git('for-each-ref', '--format=%(refname:short)', 'refs/heads/conductor').trim(), '', 'merged branches deleted');
+  assert.equal(git('for-each-ref', '--format=%(refname:short)', 'refs/heads/sanchalak').trim(), '', 'merged branches deleted');
   assert.match(formatBatch(b), /3\/3 merged/);
   // sanchalak marked the merged tasks done in the plan, in one commit; the controller task is untouched
   const planNow = fs.readFileSync(path.join(dir, 'docs/plan/p.md'), 'utf8');

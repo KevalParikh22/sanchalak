@@ -10,7 +10,7 @@ const { accountDir, accountKey } = await import('../src/accounts.js');
 const { setCooldown } = await import('../src/cooldowns.js');
 
 test('UI manages global CLI accounts and requires confirmation before deleting a login', async () => {
-  const dir = tmpdir('conductor-ui-accounts-');
+  const dir = tmpdir('sanchalak-ui-accounts-');
   const ui = createUiServer({ cwd: dir, token: 'tok' });
   const port = await ui.listen(0);
   const call = async (method, route, body) => {
@@ -38,7 +38,7 @@ test('UI manages global CLI accounts and requires confirmation before deleting a
 
 test('UI account status shows cooldowns and the other account actions work', async () => {
   fakeBins({ codex: 'process.exit(0)' });
-  const dir = tmpdir('conductor-ui-accounts-more-');
+  const dir = tmpdir('sanchalak-ui-accounts-more-');
   const ui = createUiServer({ cwd: dir, token: 'tok' });
   const port = await ui.listen(0);
   const call = async (method, route, body) => {
@@ -68,7 +68,7 @@ test('UI account status shows cooldowns and the other account actions work', asy
 test('the served UI page has the account badge and the terminal sign-in dialog', async () => {
   const html = fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
   assert.equal(html.includes('Sign in in a terminal'), false);
-  const dir = tmpdir('conductor-ui-accounts-page-');
+  const dir = tmpdir('sanchalak-ui-accounts-page-');
   const ui = createUiServer({ cwd: dir, token: 'tok' });
   const port = await ui.listen(0);
   try {
