@@ -82,14 +82,14 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
-try { const t = localStorage.getItem('conductor-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
+try { const t = localStorage.getItem('sanchalak-theme') || localStorage.getItem('conductor-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
 const curTheme = () => document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 const themeIcon = () => { $('#theme').innerHTML = icon(curTheme() === 'dark' ? 'sun' : 'moon'); };
 themeIcon(); bellIcon();
 $('#theme').onclick = () => {
   const next = curTheme() === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = next; themeIcon();
-  try { localStorage.setItem('conductor-theme', next); } catch {}
+  try { localStorage.setItem('sanchalak-theme', next); } catch {}
 };
 
 // the browser says only "Failed to fetch" when the page can't reach its server: say what that means here
@@ -160,7 +160,7 @@ $('#bell').onclick = (e) => { e.stopPropagation(); togglePanel($('#npanel').hidd
 document.addEventListener('click', (e) => { if (!$('#npanel').hidden && !$('#npanel').contains(e.target)) togglePanel(false); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#npanel').hidden) { togglePanel(false); $('#bell').focus(); } });
 $('#discard').onclick = () => load(S);
-$('#scope').onchange = () => { if (dirty) markDirty(); try { localStorage.setItem('conductor-scope', $('#scope').value); } catch {} };
+$('#scope').onchange = () => { if (dirty) markDirty(); try { localStorage.setItem('sanchalak-scope', $('#scope').value); } catch {} };
 
 function renderNav() {
   const badge = (k) => { const b = NAV_BADGE[k]?.(); return b ? `<span class="nav-badge ${b[1]}">${esc(b[0])}</span>` : ''; };
@@ -1195,9 +1195,9 @@ function bind() {
 }
 
 (async () => {
-  try { const sc = localStorage.getItem('conductor-scope'); if (sc) $('#scope').value = sc; } catch {}
+  try { const sc = localStorage.getItem('sanchalak-scope') || localStorage.getItem('conductor-scope'); if (sc) $('#scope').value = sc; } catch {}
   if (!TOKEN) { $('#main').innerHTML = '<div class="err">Missing access token. Open the full URL printed by <span class="mono">sanchalak ui</span>.</div>'; return; }
-  try { const st = await api('GET', '/api/state'); if (!st.hasProjectConfig && !localStorage.getItem('conductor-scope')) $('#scope').value = 'global'; load(st); }
+  try { const st = await api('GET', '/api/state'); if (!st.hasProjectConfig && !(localStorage.getItem('sanchalak-scope') || localStorage.getItem('conductor-scope'))) $('#scope').value = 'global'; load(st); }
   catch (e) { $('#main').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 })();
 window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
