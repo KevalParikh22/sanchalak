@@ -22,7 +22,7 @@ test('existing providers accept safe fields only', () => {
 });
 
 test('live URL and validation enforce the format, id, and free directory rules', () => {
-  assert.equal(LIVE_URL, 'https://raw.githubusercontent.com/KevalParikh22/conductor-ai/main/data/live-catalog.json');
+  assert.equal(LIVE_URL, 'https://raw.githubusercontent.com/KevalParikh22/sanchalak/main/data/live-catalog.json');
   const catalog = { original: {} };
   for (const data of [null, {}, { format: 0 }, { format: 2 }]) {
     assert.deepEqual(validate(data, catalog).providers, {});

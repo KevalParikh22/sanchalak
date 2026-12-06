@@ -29,13 +29,13 @@
     "cli",
     "codex-cli"
   ],
-  "homepage": "https://github.com/KevalParikh22/conductor-ai#readme",
+  "homepage": "https://github.com/KevalParikh22/sanchalak#readme",
   "bugs": {
-    "url": "https://github.com/KevalParikh22/conductor-ai/issues"
+    "url": "https://github.com/KevalParikh22/sanchalak/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/KevalParikh22/conductor-ai.git"
+    "url": "git+https://github.com/KevalParikh22/sanchalak.git"
   },
   "license": "MIT",
   "type": "module",

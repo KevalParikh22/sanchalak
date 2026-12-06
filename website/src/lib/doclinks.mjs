@@ -1,8 +1,8 @@
 import path from 'node:path';
 
-const repository = 'https://github.com/KevalParikh22/conductor-ai';
+const repository = 'https://github.com/KevalParikh22/sanchalak';
 
-export default function doclinks({ base = '/conductor-ai' } = {}) {
+export default function doclinks({ base = '/sanchalak' } = {}) {
   const siteBase = `${base.replace(/\/$/, '')}/`;
 
   return (tree, file) => {

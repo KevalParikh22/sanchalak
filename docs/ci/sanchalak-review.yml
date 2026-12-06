@@ -11,7 +11,7 @@ jobs:
         with:
           fetch-depth: 0
       # Pin a release tag once one exists.
-      - uses: KevalParikh22/conductor-ai@phase2
+      - uses: KevalParikh22/sanchalak@phase2
         with:
           github-token: ${{ github.token }}
         env:

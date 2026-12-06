@@ -19,7 +19,7 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
       # Pin a release tag once one exists.
-      - uses: KevalParikh22/conductor-ai@phase2
+      - uses: KevalParikh22/sanchalak@phase2
         with:
           mode: fix
           github-token: ${{ github.token }}

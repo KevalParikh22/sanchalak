@@ -88,9 +88,9 @@ Sanchalak reads **built-in defaults → your global settings → the project's s
 - At least one worker. `kilo-free` works with no install and no key.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/KevalParikh22/conductor-ai/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/KevalParikh22/sanchalak/main/scripts/install.sh | bash
 ```
-That one line checks Node, installs Sanchalak and runs `sanchalak setup`. You can also install with `npm install -g github:KevalParikh22/conductor-ai`, then run:
+That one line checks Node, installs Sanchalak and runs `sanchalak setup`. You can also install with `npm install -g github:KevalParikh22/sanchalak`, then run:
 ```bash
 sanchalak setup
 ```
@@ -118,7 +118,7 @@ Setup does the following:
 
 | Tool | Install |
 |---|---|
-| Claude Code | `/plugin marketplace add KevalParikh22/conductor-ai`, then `/plugin install sanchalak@sanchalak`. On Claude Code 2.1.275 or later, one step: `/plugin install sanchalak --marketplace KevalParikh22/conductor-ai` |
+| Claude Code | `/plugin marketplace add KevalParikh22/sanchalak`, then `/plugin install sanchalak@sanchalak`. On Claude Code 2.1.275 or later, one step: `/plugin install sanchalak --marketplace KevalParikh22/sanchalak` |
 | Antigravity | `agy plugin install "$(npm root -g)/sanchalak"` (or the path of a clone) |
 
 Notes:
@@ -214,7 +214,7 @@ Built in: `build-test` (build, then tests with an independent review), `fix-test
 
 **Community controllers** (Copilot CLI, Goose, Kiro) are built from each tool's documentation and not yet tested against the tool itself: `sanchalak controller list` marks them. They all read `AGENTS.md`, so Sanchalak's instructions and project rules reach them; reviewer subagents and push guards come once their formats are confirmed.
 
-**Codex plugin:** `codex plugin marketplace add KevalParikh22/conductor-ai`, then install **sanchalak** from Codex's plugin directory to get the `sanchalak-*` skills in every project.
+**Codex plugin:** `codex plugin marketplace add KevalParikh22/sanchalak`, then install **sanchalak** from Codex's plugin directory to get the `sanchalak-*` skills in every project.
 
 **To switch a project's controller:**
 - CLI: `sanchalak init --controller <name>`.
@@ -385,7 +385,7 @@ tmux new-session -d -s sanchalak -c "$PWD" 'claude' \; split-window -h -c "$PWD"
 On your machine, use signed-in agents for `build` and APIs for docs, tests and questions. In the cloud, agents that aren't installed are skipped, so chains fall through to API providers by themselves.
 
 **Claude Code on the web:**
-1. Add `npm install -g github:KevalParikh22/conductor-ai` to the environment's setup script.
+1. Add `npm install -g github:KevalParikh22/sanchalak` to the environment's setup script.
 2. Provide keys as environment variables (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`…). `kilo-free` needs none.
 3. Allow those hosts in the network settings.
 4. Commit what the cloud session needs: run `sanchalak init --share`, or commit the specific files. With the default `.gitignore` block, a fresh clone doesn't have Sanchalak's files.
@@ -411,7 +411,7 @@ On your machine, use signed-in agents for `build` and APIs for docs, tests and q
 
 **Update:** install again, then refresh each project.
 ```bash
-npm install -g github:KevalParikh22/conductor-ai
+npm install -g github:KevalParikh22/sanchalak
 ```
 ```bash
 sanchalak init

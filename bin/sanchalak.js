@@ -1132,7 +1132,7 @@ async function update(o) {
   try { latest = await registryLatest(); } catch (e) { console.log(`sanchalak ${VERSION} (could not reach npm to check: ${e.message})`); return 0; }
   if (!newer(latest, VERSION)) { console.log(`sanchalak ${VERSION} is the latest version.`); return 0; }
   const command = 'npm install -g sanchalak@latest';
-  console.log(`sanchalak ${latest} is out (you have ${VERSION}). What changed: https://github.com/KevalParikh22/conductor-ai/blob/main/CHANGELOG.md`);
+  console.log(`sanchalak ${latest} is out (you have ${VERSION}). What changed: https://github.com/KevalParikh22/sanchalak/blob/main/CHANGELOG.md`);
   if (!o.yes && !(interactive() && await confirm('Install it now?', false))) { console.log(`Install it with: ${command}`); return 0; }
   const r = spawnSync('npm', ['install', '-g', 'sanchalak@latest'], { stdio: 'inherit', shell: process.platform === 'win32' }); // npm is npm.cmd there
   return r.status ?? 1;

@@ -5,7 +5,7 @@ import logoRaw from '../../public/logo.svg?raw';
 interface Props { title: string; description?: string }
 const { title, description = 'Sanchalak gives the typing to free and cheap models, tests every change and merges only what passes.' } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const repo = 'https://github.com/KevalParikh22/conductor-ai';
+const repo = 'https://github.com/KevalParikh22/sanchalak';
 const nav = [['Docs', '/docs/'], ['Free providers', '/free/'], ['Changelog', '/changelog/'], ['Blog', '/blog/']];
 const here = Astro.url.pathname;
 const current = (href: string) => (here.startsWith(`${base}${href}`) ? 'page' : undefined);

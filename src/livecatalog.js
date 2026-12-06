@@ -4,7 +4,7 @@ import path from 'node:path';
 import { CATALOG, CATEGORIES } from './catalog.js';
 import { GLOBAL_DIR, envOf, isPlainObject } from './util.js';
 
-export const LIVE_URL = 'https://raw.githubusercontent.com/KevalParikh22/conductor-ai/main/data/live-catalog.json';
+export const LIVE_URL = 'https://raw.githubusercontent.com/KevalParikh22/sanchalak/main/data/live-catalog.json';
 export const SAFE_FIELDS = ['free', 'limits', 'trains', 'bonus', 'verified', 'privacy'];
 const DAY = 24 * 60 * 60 * 1000;
 const periods = new Set(['minute', 'hour', '5h', 'day', 'week', 'month']);

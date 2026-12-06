@@ -10,15 +10,15 @@
 
 Formerly conductor-ai.
 
-[![CI](https://github.com/KevalParikh22/conductor-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/KevalParikh22/conductor-ai/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/github/package-json/v/KevalParikh22/conductor-ai?color=4f46e5&label=version)](CHANGELOG.md)
+[![CI](https://github.com/KevalParikh22/sanchalak/actions/workflows/ci.yml/badge.svg)](https://github.com/KevalParikh22/sanchalak/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/github/package-json/v/KevalParikh22/sanchalak?color=4f46e5&label=version)](CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%E2%89%A520-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-4f46e5)](package.json)
 [![MCP](https://img.shields.io/badge/MCP-server-818cf8)](docs/ARCHITECTURE.md)
-[![License](https://img.shields.io/github/license/KevalParikh22/conductor-ai?color=blue)](LICENSE)
+[![License](https://img.shields.io/github/license/KevalParikh22/sanchalak?color=blue)](LICENSE)
 [![Providers](https://img.shields.io/badge/providers-10%20agents%20%C2%B7%2045%20APIs-0ea5e9)](docs/providers/README.md)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-22c55e)](CONTRIBUTING.md)
-[![Stars](https://img.shields.io/github/stars/KevalParikh22/conductor-ai?style=flat&color=f59e0b)](https://github.com/KevalParikh22/conductor-ai/stargazers)
+[![Stars](https://img.shields.io/github/stars/KevalParikh22/sanchalak?style=flat&color=f59e0b)](https://github.com/KevalParikh22/sanchalak/stargazers)
 
 [Quick start](#-quick-start) &middot; [How it works](#-how-it-works) &middot; [Routing](docs/ROUTING.md) &middot; [Security](SECURITY.md) &middot; [Providers](docs/providers/README.md) &middot; [**Guide**](docs/GUIDE.md) &middot; [Every feature in CLI, MCP and UI](docs/SURFACES.md) &middot; [Controllers](docs/CONTROLLERS.md) &middot; [Changelog](CHANGELOG.md)
 
@@ -122,7 +122,7 @@ flowchart LR
 ### ⚡ Quick start
 
 ```bash
-npm install -g sanchalak     # Node 20+ (or the latest from GitHub: npm install -g github:KevalParikh22/conductor-ai)
+npm install -g sanchalak     # Node 20+ (or the latest from GitHub: npm install -g github:KevalParikh22/sanchalak)
 sanchalak setup                 # guided: finds your agents and keys, adds a free provider, tests
 cd my-app && sanchalak init     # rules, commands, MCP entry
 sanchalak add groq              # add any of 45 chat APIs: key, model, test, roles
@@ -132,7 +132,7 @@ Then set it up for the agent you work in (`sanchalak init --controller <name>` w
 
 | Your controller | Set up | Then, in it |
 |---|---|---|
-| **Claude Code** | `sanchalak init` (or the plugin: `/plugin install sanchalak --marketplace KevalParikh22/conductor-ai`) | `/sanchalak-plan add password reset by email`, then `/sanchalak-run docs/plan/password-reset.md` |
+| **Claude Code** | `sanchalak init` (or the plugin: `/plugin install sanchalak --marketplace KevalParikh22/sanchalak`) | `/sanchalak-plan add password reset by email`, then `/sanchalak-run docs/plan/password-reset.md` |
 | **Codex CLI** | `sanchalak init --controller codex-cli`, then once: `codex mcp add sanchalak -- sanchalak mcp`; optionally install the [Codex plugin](docs/GUIDE.md#6-controllers) for skills in every project | "Use the sanchalak-plan skill to plan password reset by email", then "use sanchalak-run on docs/plan/password-reset.md" |
 | **Antigravity CLI** | `sanchalak init --controller antigravity` (or `agy plugin install "$(npm root -g)/sanchalak"`), then once: `agy mcp add sanchalak sanchalak mcp` | the same `sanchalak-plan` and `sanchalak-run` skills |
 | **OpenCode** | `sanchalak init --controller opencode` (the MCP entry goes in `opencode.json`) | the same `sanchalak-plan` and `sanchalak-run` skills |
@@ -280,8 +280,8 @@ Exit codes: `0` ok · `2` usage or unsafe repo state · `3` every provider faile
 
 ### 🤝 Contributing · security · license
 
-- 💬 **Questions and ideas:** [Discussions](https://github.com/KevalParikh22/conductor-ai/discussions).
-- 🐛 **Bugs:** [open an issue](https://github.com/KevalParikh22/conductor-ai/issues/new/choose).
+- 💬 **Questions and ideas:** [Discussions](https://github.com/KevalParikh22/sanchalak/discussions).
+- 🐛 **Bugs:** [open an issue](https://github.com/KevalParikh22/sanchalak/issues/new/choose).
 - 🧩 **New agent or provider:** use the provider request template, or send a PR (most are one preset in `src/presets.js` or one entry in `src/catalog.js`). See [CONTRIBUTING.md](CONTRIBUTING.md).
 - 🔒 **Security problems:** report them privately as described in [SECURITY.md](SECURITY.md).
 

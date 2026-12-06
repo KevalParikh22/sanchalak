@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # sanchalak installer: checks Node, installs sanchalak globally from npm (or GitHub), runs first-time setup.
-#   curl -fsSL https://raw.githubusercontent.com/KevalParikh22/conductor-ai/main/scripts/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/KevalParikh22/sanchalak/main/scripts/install.sh | bash
 # Options (environment): CONDUCTOR_REF=<branch|tag|commit> installs that version from GitHub instead of npm.
 set -euo pipefail
 
-REPO="KevalParikh22/conductor-ai"
+REPO="KevalParikh22/sanchalak"
 REF="${CONDUCTOR_REF:-}"
 say() { printf '\033[1;35m▸\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m✗\033[0m %s\n' "$*" >&2; exit 1; }

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { CATALOG } from '../src/catalog.js';
 
 const ORIGIN = 'https://freeairouter.com';
-const USER_AGENT = 'sanchalak-directory/1 (+https://github.com/KevalParikh22/conductor-ai)';
+const USER_AGENT = 'sanchalak-directory/1 (+https://github.com/KevalParikh22/sanchalak)';
 const root = fileURLToPath(new URL('..', import.meta.url));
 
 export function parseSitemap(xml) {

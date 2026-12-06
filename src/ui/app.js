@@ -61,7 +61,7 @@ let rPreview = null; // routing preview result
 let runOpen = new URLSearchParams(location.hash.slice(1)).get('run'), runDet = null; // the run page (#p=runs&run=<id>)
 let ctrlPick = null; // controller picked in Settings but not applied yet (a project action, not part of Save)
 let rtLib = null, rtLibKey = '', rtLibOpen = null; // rule library, resolved against the current (unsaved) providers
-const ROUTING_GUIDE = 'https://github.com/KevalParikh22/conductor-ai/blob/main/docs/ROUTING.md';
+const ROUTING_GUIDE = 'https://github.com/KevalParikh22/sanchalak/blob/main/docs/ROUTING.md';
 function loadRtLib() {
   const key = JSON.stringify([Object.keys(W.providers).filter((n) => W.providers[n].enabled), (W.routes || []).map((r) => r.from)]);
   if (key === rtLibKey) return; rtLibKey = key;
@@ -77,7 +77,7 @@ function loadAccounts(force = false) {
   accountsAt = Date.now();
   api('GET', '/api/accounts').then((d) => { accountsData = d; if (tab === 'providers') render(); }, (e) => toast(e.message));
 }
-const GUIDE = (id) => `https://github.com/KevalParikh22/conductor-ai/blob/main/docs/providers/${id}.md`;
+const GUIDE = (id) => `https://github.com/KevalParikh22/sanchalak/blob/main/docs/providers/${id}.md`;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -174,7 +174,7 @@ $('#menu').onclick = () => setNav(true);
 $('#scrim').onclick = () => setNav(false);
 
 // command palette (Ctrl/Cmd+K or /): every page in NAV, plus these actions
-const DOCS = 'https://github.com/KevalParikh22/conductor-ai/blob/main/docs/GUIDE.md';
+const DOCS = 'https://github.com/KevalParikh22/sanchalak/blob/main/docs/GUIDE.md';
 const ACTIONS = [
   ['Switch light / dark theme', 'sun', () => $('#theme').click()],
   ['Show notifications', 'bell', () => togglePanel(true)],
@@ -878,7 +878,7 @@ const views = {
       <li>Everything stays on this machine: your config, API keys and run logs.</li>
       <li>sanchalak has no telemetry and no account.</li>
       <li>Prompts go only to the providers you enable. Free routes may log prompts, so keep secrets out of tasks you send them.</li></ul>
-      <p class="note" style="margin-bottom:0"><a href="https://github.com/KevalParikh22/conductor-ai/blob/main/SECURITY.md" target="_blank" rel="noopener">Security policy (SECURITY.md)</a></p></div>`;
+      <p class="note" style="margin-bottom:0"><a href="https://github.com/KevalParikh22/sanchalak/blob/main/SECURITY.md" target="_blank" rel="noopener">Security policy (SECURITY.md)</a></p></div>`;
   },
   setup() {
     const p = S.presets, sec = Object.fromEntries(S.secrets.map((x) => [x.name, x.set]));
@@ -892,7 +892,7 @@ const views = {
         ${k === S.controllerPreset ? '<span class="note">Your controller, so off as a worker (it would spend the quota sanchalak saves).</span>' : ''}
         ${v.installed ? '' : `<span class="note">Install</span>${cmd(v.install.split(/\s+\(or: /)[0])}${alt ? `<span class="note">or: <span class="mono">${esc(alt)}</span></span>` : ''}`}
         ${v.login ? `<span class="note">Sign in</span>${cmd(v.login.split(/\s+\(/)[0])}${/\s\(/.test(v.login) ? `<span class="note">${esc(v.login.slice(v.login.search(/\s\(/)).trim().replace(/^\(|\)$/g, ''))}</span>` : ''}` : ''}</div>`; };
-    return `<div class="head"><h1>Setup</h1><p class="sub">What this machine has, what to run next, and how to connect your coding agents and editors (<a href="https://github.com/KevalParikh22/conductor-ai/blob/main/docs/GUIDE.md" target="_blank" rel="noopener">full guide</a>).</p></div>
+    return `<div class="head"><h1>Setup</h1><p class="sub">What this machine has, what to run next, and how to connect your coding agents and editors (<a href="https://github.com/KevalParikh22/sanchalak/blob/main/docs/GUIDE.md" target="_blank" rel="noopener">full guide</a>).</p></div>
     <div class="card"><h2>This system</h2><table><tr><th>Check</th><th>Status</th><th>How to fix</th></tr>
       <tr><td>Node.js 20+</td><td>${pill(+S.env.node.slice(1).split('.')[0] >= 20, esc(S.env.node), esc(S.env.node) + ' (too old)')}</td><td class="note">${+S.env.node.slice(1).split('.')[0] >= 20 ? '' : 'Install Node 20 or newer (e.g. <span class="mono">nvm install 22</span>)'}</td></tr>
       <tr><td>git</td><td>${pill(S.env.git, 'installed', 'missing')}</td><td class="note">Needed for worktrees, checks and rollback</td></tr>
