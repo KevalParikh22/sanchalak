@@ -134,7 +134,9 @@ function dsTable({ cols, rows, empty = '' } = {}) {
     const align = ['left', 'center', 'right'].includes(c.align) ? c.align : 'left';
     return `<th scope="col" class="ds-align-${align}${c.mono ? ' ds-mono' : ''}"${c.width == null ? '' : ` style="width:${esc(c.width)}"`}>${esc(c.label)}</th>`;
   }).join('');
-  const body = data.length ? data.map((r) => `<tr>${columns.map((c) => {
+  // a row may carry _cls (e.g. 'is-selected') and _attrs ({ 'data-run': id }); only safe names pass
+  const rowAttrs = (r) => `${/^[a-z0-9 -]+$/.test(r?._cls || '') ? ` class="${r._cls}"` : ''}${Object.entries(r?._attrs || {}).filter(([k]) => /^data-[a-z-]+$/.test(k)).map(([k, v]) => ` ${k}="${esc(v)}"`).join('')}`;
+  const body = data.length ? data.map((r) => `<tr${rowAttrs(r)}>${columns.map((c) => {
     const align = ['left', 'center', 'right'].includes(c.align) ? c.align : 'left';
     return `<td class="ds-align-${align}${c.mono ? ' ds-mono' : ''}">${r?.[c.key] ?? ''}</td>`;
   }).join('')}</tr>`).join('') : `<tr><td class="ds-table-empty" colspan="${Math.max(1, columns.length)}">${empty || ''}</td></tr>`;
