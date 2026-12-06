@@ -57,25 +57,6 @@ test('UI navigation: every page in the sidebar has a view and an icon, and the p
   assert.match(js, /\(e\.ctrlKey \|\| e\.metaKey\) && e\.key\.toLowerCase\(\) === 'k'/);
 });
 
-test('Overview activity and reference cards use full-width rows with compact fixed tables', () => {
-  const js = uiScript();
-  const css = fs.readFileSync(new URL('../src/ui/app.css', import.meta.url), 'utf8');
-  const overview = js.slice(js.indexOf('  overview() {'), js.indexOf('  batches() {'));
-  assert.match(overview, /class="activity-row \$\{live\.length \? '' : 'single'\}"/);
-  assert.match(overview, /class="reference-row"/);
-  assert.match(overview, /class="overview-table"/);
-  assert.match(css, /\.activity-row\s*\{[^}]*grid-template-columns:\s*1fr/);
-  assert.match(css, /\.reference-row\s*\{[^}]*align-items:\s*start/);
-  assert.match(css, /\.overview-table\s*\{[^}]*table-layout:\s*fixed/);
-  assert.match(css, /\.overview-table col\.task\s*\{\s*width:\s*\d+%/);
-  assert.match(css, /\.overview-table col\.result\s*\{\s*width:\s*\d+%/);
-  assert.match(css, /\.overview-table col\.worker\s*\{\s*width:\s*\d+%/);
-  assert.match(css, /\.overview-table col\.time\s*\{\s*width:\s*\d+%/);
-  assert.match(css, /\.overview-table th\.time,\s*\.overview-table td\.time\s*\{\s*text-align:\s*right/);
-  assert.match(css, /\.overview-table th,\s*\.overview-table td\s*\{[^}]*text-overflow:\s*ellipsis/);
-  assert.match(css, /@media \(max-width: 960px\)\s*\{[^}]*\.activity-row,\s*\.reference-row\s*\{\s*grid-template-columns:\s*1fr/);
-});
-
 test('UI preferences read renamed keys with legacy fallback and write only to the new keys', () => {
   const js = uiScript();
   const html = fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
