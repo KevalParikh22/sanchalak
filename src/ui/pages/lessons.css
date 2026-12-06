@@ -1,1 +1,200 @@
 /* lessons page (redesign): only tokens, ds-* components and classes prefixed lessons- */
+.lessons-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--s4);
+  align-items: start;
+}
+
+.lessons-list-card,
+.lessons-detail-card,
+.lessons-detail-pane {
+  min-width: 0;
+}
+
+.lessons-add {
+  display: grid;
+  gap: var(--s2);
+  padding-bottom: var(--s4);
+  margin-bottom: var(--s4);
+  border-bottom: 1px solid var(--line);
+}
+
+.lessons-add-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 190px) auto;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.lessons-add-note {
+  margin: 0;
+}
+
+.lessons-list-wrap {
+  display: grid;
+  gap: var(--s3);
+}
+
+.lessons-section-label {
+  font: 500 var(--t-label) var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--muted);
+}
+
+.lessons-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+
+.lessons-item {
+  display: grid;
+  gap: var(--s2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--s3) var(--s2);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.lessons-item:hover {
+  background: var(--panel-2);
+}
+
+.lessons-item.lessons-selected {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--brand);
+}
+
+.lessons-item:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.lessons-item-text {
+  overflow-wrap: anywhere;
+}
+
+.lessons-item-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+
+.lessons-item-count {
+  margin-left: auto;
+  font-family: var(--mono);
+}
+
+.lessons-file-chips {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.lessons-file-chips .ds-chip {
+  font-family: var(--mono);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.lessons-detail-card .ds-card-head {
+  flex-wrap: wrap;
+}
+
+.lessons-detail-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+
+.lessons-detail {
+  display: grid;
+  gap: var(--s4);
+}
+
+.lessons-detail-badges {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+
+.lessons-detail-text {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.lessons-detail-meta {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.lessons-detail-meta-row {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: var(--s2);
+  align-items: baseline;
+}
+
+.lessons-meta-label {
+  font: 500 var(--t-label) var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+}
+
+.lessons-detail-body-wrap {
+  display: grid;
+  gap: var(--s2);
+}
+
+.lessons-rule-body {
+  margin: 0;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lessons-rules-note {
+  margin: 0;
+}
+
+@media (max-width: 999px) {
+  .lessons-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 699px) {
+  .lessons-add-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lessons-detail-meta-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
