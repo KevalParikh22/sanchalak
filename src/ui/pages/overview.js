@@ -204,7 +204,7 @@ function overviewActivitySection(runs) {
   const rows = ordered.map((r) => ({
     _cls: 'overview-run-row',
     _attrs: { 'data-open-run': r.id },
-    task: `<a href="#" class="overview-task-link" data-run="${esc(r.id)}"><span class="overview-run-id ds-mono">${esc(r.id)}</span><span class="overview-run-task">${esc(r.task || r.role || '')}</span></a>`,
+    task: `<a href="#" class="overview-task-link" data-run="${esc(r.id)}" title="${esc(r.id)}"><span class="overview-run-task">${esc(r.task || r.role || '')}</span></a>`,
     role: esc(r.role || '–'),
     worker: esc(r.winner || (r.state === 'running' ? '…' : '–')),
     result: runPill(r),
