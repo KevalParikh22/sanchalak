@@ -18,16 +18,16 @@ addEventListener('popstate', () => { tab = pageFromHash(); const r = new URLSear
 // the command palette and the address (#p=<id>) pick it up from this list.
 const NAV = [
   ['Work', [['overview', 'Overview'], ['runs', 'Runs'], ['batches', 'Batches'], ['playground', 'Playground']]],
-  ['Workers', [['providers', 'Providers'], ['roles', 'Roles'], ['routing', 'Routing rules'], ['quota', 'Quota'], ['free', 'Free models']]],
-  ['Knowledge', [['skills', 'Skills'], ['lessons', 'Lessons & rules']]],
-  ['Configure', [['keys', 'API keys'], ['settings', 'Settings'], ['setup', 'Setup']]],
+  ['Workers', [['providers', 'Providers'], ['routing', 'Routing']]],
+  ['Knowledge', [['skills', 'Skills'], ['lessons', 'Lessons']]],
+  ['Settings', [['settings', 'Settings']]],
 ];
-const TABS = NAV.flatMap(([, items]) => items);
+const MORE_PAGES = [['roles', 'Roles'], ['quota', 'Quota'], ['free', 'Free models'], ['keys', 'API keys'], ['setup', 'Setup']];
+const TABS = [...NAV.flatMap(([, items]) => items), ...MORE_PAGES];
 // small counts or labels beside a nav item; a function so it reflects the latest data on each render
 const NAV_BADGE = {
   runs: () => { const n = runsData?.runs?.filter((r) => r.state === 'running').length; return n ? [`${n} live`, 'warn'] : null; },
   batches: () => { const n = runsData?.runs?.filter((r) => r.state === 'running' && r.plan).length; return n ? [`${n} live`, 'warn'] : null; },
-  quota: () => ['new', ''], free: () => ['new', ''],
 };
 let S = null, W = null, tab = pageFromHash(), dirty = false, freeModels = null, runsData = null, gOpen = null, gFilter = { q: '', cat: 'all' };
 let rPreview = null; // routing preview result

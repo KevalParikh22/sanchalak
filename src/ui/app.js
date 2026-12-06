@@ -13,7 +13,7 @@ $('#theme').onclick = () => {
 $('#save').onclick = () => {
   const ch = changedPaths(W, S.effective), g = $('#scope').value === 'global';
   $('#cf-body').innerHTML = `<p>${ch.length ? `<b>${ch.length} change${ch.length === 1 ? '' : 's'}</b>` : 'Your changes'} will be saved to <b>${g ? 'global config' : 'this project'}</b>.</p>
-    <p class="note">${g ? 'Applies to every project on this machine, except where a project sets its own value.' : `Applies only to <b>${esc(baseName(S.root))}</b> and overrides global here.`} Change it with <b>Save to</b> at the top.</p>
+    <p class="note">${g ? 'Applies to every project on this machine, except where a project sets its own value.' : `Applies only to <b>${esc(baseName(S.root))}</b> and overrides global here.`} Change it with <b>Save to</b> beside the save buttons.</p>
     ${ch.length ? `<p class="note mono" style="max-height:120px;overflow:auto">${ch.slice(0, 12).map(esc).join('<br>')}${ch.length > 12 ? '<br>…' : ''}</p>` : ''}
     <p class="note mono">${esc(tilde(g ? S.paths.global : S.paths.project))}</p>`;
   $('#cf-save').textContent = g ? 'Save globally' : 'Save to this project';
@@ -54,15 +54,39 @@ $('#scope').onchange = () => { if (dirty) markDirty(); try { localStorage.setIte
 function renderNav() {
   const badge = (k) => { const b = NAV_BADGE[k]?.(); return b ? `<span class="nav-badge ${b[1]}">${esc(b[0])}</span>` : ''; };
   $('#nav').innerHTML = NAV.map(([g, items]) => `<div class="nav-group" role="group" aria-label="${esc(g)}"><div class="nav-label" aria-hidden="true">${esc(g)}</div>
-    ${items.map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? 'active' : ''}"${k === tab ? ' aria-current="page"' : ''}>${icon(k)}<span>${esc(l)}</span>${badge(k)}</button>`).join('')}</div>`).join('');
+    ${items.map(([k, l]) => `<button data-tab="${k}" aria-label="${esc(l)}" title="${esc(l)}" class="${k === tab ? 'active' : ''}"${k === tab ? ' aria-current="page"' : ''}>${icon(k)}<span>${esc(l)}</span>${badge(k)}</button>`).join('')}</div>`).join('');
   $('#nav').querySelectorAll('button').forEach((b) => b.onclick = () => go(b.dataset.tab));
+  const project = baseName(S?.root), branch = S?.status?.repo?.branch;
+  $('#side-project').innerHTML = `${icon('folder')}<span class="side-project-name" title="${esc(S?.root || '')}">${esc(project)}${branch ? ` · ${esc(branch)}` : ''}</span>`;
 }
+const PRIMARY_ACTIONS = {
+  overview: ['Run task', 'play', () => go('playground')], runs: ['Run task', 'play', () => go('playground')],
+  batches: ['New batch', 'plus', () => { const el = $('#batch-plan'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); } }],
+  providers: ['Add provider', 'plus', () => $('#padd')?.click()],
+};
+function renderPrimaryAction() {
+  const a = PRIMARY_ACTIONS[tab];
+  $('#primary-action').innerHTML = a ? `<button class="btn primary top-action">${icon(a[1])}<span>${esc(a[0])}</span></button>` : '';
+  $('#primary-action button')?.addEventListener('click', a[2]);
+}
+$('#search').innerHTML = `${icon('search')}<span>Search pages, runs and actions…</span>${dsKbd(['/'])}`;
+$('#search').onclick = openPalette;
+$('#collapse').innerHTML = icon('sidebar');
+function setCollapsed(on) {
+  $('.app').classList.toggle('side-collapsed', on);
+  $('#collapse').setAttribute('aria-pressed', String(on));
+  $('#collapse').title = on ? 'Expand sidebar' : 'Collapse sidebar';
+  $('#collapse').setAttribute('aria-label', $('#collapse').title);
+  try { localStorage.setItem('sanchalak-side', on ? '1' : '0'); } catch {}
+}
+try { setCollapsed(localStorage.getItem('sanchalak-side') === '1'); } catch { setCollapsed(false); }
+$('#collapse').onclick = () => setCollapsed(!$('.app').classList.contains('side-collapsed'));
 // narrow windows: the sidebar is a drawer
 function setNav(open) { $('.app').classList.toggle('nav-open', open); $('#scrim').hidden = !open; $('#menu').setAttribute('aria-expanded', String(open)); }
 $('#menu').onclick = () => setNav(true);
 $('#scrim').onclick = () => setNav(false);
 
-// command palette (Ctrl/Cmd+K or /): every page in NAV, plus these actions
+// command palette (Ctrl/Cmd+K): every page in NAV and MORE_PAGES, plus these actions
 const DOCS = 'https://github.com/KevalParikh22/sanchalak/blob/main/docs/GUIDE.md';
 const ACTIONS = [
   ['Switch light / dark theme', 'sun', () => $('#theme').click()],
@@ -73,6 +97,7 @@ const ACTIONS = [
 let palSel = 0, palList = [];
 function palItems(q) {
   const all = [...NAV.flatMap(([g, items]) => items.map(([k, l]) => ({ label: l, grp: g, icon: k, run: () => go(k) }))),
+    ...MORE_PAGES.map(([k, l]) => ({ label: l, grp: 'More', icon: k, run: () => go(k) })),
     ...ACTIONS.map(([l, i, run]) => ({ label: l, grp: 'Action', icon: i, run }))];
   q = q.trim().toLowerCase();
   if (!q) return all;
@@ -99,13 +124,12 @@ $('#palette').onclick = (e) => { if (e.target === $('#palette')) $('#palette').c
 $('#cmdk').onclick = openPalette;
 if (/Mac|iPhone|iPad/.test(navigator.platform)) $('#cmdk kbd').textContent = '⌘K';
 document.addEventListener('keydown', (e) => {
-  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
-  else if (e.key === '/' && !typing && !document.querySelector('dialog[open]')) { e.preventDefault(); openPalette(); }
   else if (e.key === 'Escape' && $('.app').classList.contains('nav-open')) setNav(false);
 });
 function render() {
   renderNav();
+  renderPrimaryAction();
   // a redraw (a live refresh) keeps the sections you opened open
   const page = `${tab}|${runOpen || ''}`, same = page === render.page; render.page = page; // only within the same page
   const was = new Map(same ? [...document.querySelectorAll('#main details > summary')].map((x) => [x.textContent, x.parentElement.open]) : []);
