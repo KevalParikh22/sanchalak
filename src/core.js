@@ -602,8 +602,9 @@ async function dispatchOnce(cfg, opts) {
     // V13: a model on this machine gets the small prompt (settings.localPromptProfile: false keeps the full one)
     const local = kind === 'chat' && providerLocation(c.p) === 'local-model';
     // the context (same for every attempt and repair turn) comes first, so it can be cached as a prefix (H8)
-    const context = inline ? chatContext({ small: local && settings.localPromptProfile !== false }) : { text: '', sections: {} };
-    const stable = context.text;
+    let context = inline ? chatContext({ small: local && settings.localPromptProfile !== false }) : { text: '', sections: {} };
+    let stable = context.text;
+    let contextNeedsRefresh = false;
     const thinFiles = likelyFiles();
     const likelyList = thinFiles.length ? `\nLikely relevant files (not listed in the task):\n${thinFiles.map((f) => `- ${f}`).join('\n')}\n` : '';
     const promptFor = () => {
@@ -644,7 +645,14 @@ async function dispatchOnce(cfg, opts) {
     modelsLoop: for (let mi = 0; mi < models.length; mi++) {
       const model = models[mi];
       for (let retry = false; ; retry = true) {
-        if (mi > 0 || retry) ({ chatBody, userPrompt } = promptFor());
+        if (mi > 0 || retry) {
+          if (inline && contextNeedsRefresh) {
+            context = chatContext({ small: local && settings.localPromptProfile !== false });
+            stable = context.text;
+            contextNeedsRefresh = false;
+          }
+          ({ chatBody, userPrompt } = promptFor());
+        }
         if (opts.signal?.aborted) { summary.cancelled = true; break providers; }
         emit({ type: 'try', provider: c.name, kind, model: mi ? model : undefined, limitMs: limitFor(c.p, kind).timeoutMs });
         const before = inRepo ? git.stateHash(work) : null;
@@ -830,6 +838,7 @@ async function dispatchOnce(cfg, opts) {
             const handover = prepareHandover({ work, base: useWorktree ? wtBase : headBefore, provider: c.name, reason: attempt.reason, output: res.text });
             if (handover.ok) {
               attempt.handedOver = true;
+              contextNeedsRefresh = true;
               handoverNote = `\n\n${handover.note}\n`;
               summary.handovers ||= [];
               summary.handovers.push({ provider: c.name, files: handover.files, reason: attempt.reason });

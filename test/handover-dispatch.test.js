@@ -13,7 +13,7 @@ const { dispatch, clearCooldowns } = await import('../src/core.js');
 const { formatSummary } = await import('../src/summary.js');
 const { worktreesDir } = await import('../src/worktree.js');
 
-async function run(handover, { partialCode = 'export const partial = true;\n', status = 429, bodyText = 'rate limited' } = {}) {
+async function run(handover, { partialCode = 'export const partial = true;\n', status = 429, bodyText = 'rate limited', sameProvider = false, allowDirty = false } = {}) {
   clearCooldowns();
   const originalFetch = globalThis.fetch;
   const { dir, git } = makeRepo({ files: { 'src/complete.js': 'export const complete = false;\n' } });
@@ -25,6 +25,7 @@ async function run(handover, { partialCode = 'export const partial = true;\n', s
     calls++;
     if (calls === 1) {
       fs.writeFileSync(path.join(dir, 'src/partial.js'), partialCode);
+      if (sameProvider) fs.writeFileSync(path.join(dir, 'src/complete.js'), "export const complete = 'changed';\n");
       return { status, ok: false, headers: new Headers(), text: async () => bodyText };
     }
     return { status: 200, ok: true, headers: new Headers(), text: async () => JSON.stringify({ choices: [{ message: { content: '<<<FILE src/complete.js\nexport const complete = true;\nFILE>>>\n## RESULT: DONE' } }] }) };
@@ -33,14 +34,37 @@ async function run(handover, { partialCode = 'export const partial = true;\n', s
     const cfg = loadConfig(dir);
     cfg.providers = {
       ...cfg.providers,
-      first: { type: 'openai', enabled: true, baseUrl: 'http://fake/v1', apiKeyEnv: '', model: 'mock' },
+      first: { type: 'openai', enabled: true, baseUrl: 'http://fake/v1', apiKeyEnv: '', model: 'mock', ...(sameProvider ? { fallbackModels: ['fallback'] } : {}) },
       second: { type: 'openai', enabled: true, baseUrl: 'http://fake/v1', apiKeyEnv: '', model: 'mock' },
     };
     cfg.settings = { ...cfg.settings, autoVerify: false, chatRepair: false, contextPack: false, handover };
-    const summary = await dispatch(cfg, { role: 'build', task: 'Finish the implementation.', chain: ['first', 'second'], noVerify: true });
+    const summary = await dispatch(cfg, { role: 'build', task: 'Finish the implementation.', ...(sameProvider ? { files: ['src/complete.js'] } : {}), ...(allowDirty ? { allowDirty: true } : {}), chain: sameProvider ? ['first'] : ['first', 'second'], noVerify: true });
     return { dir, git, summary, prompts };
   } finally { globalThis.fetch = originalFetch; }
 }
+
+test('same-provider fallback refreshes inlined files after handover', async () => {
+  const { summary, prompts } = await run(true, { sameProvider: true });
+  assert.equal(summary.winner, 'first');
+  assert.equal(summary.model, 'fallback');
+  const [firstInlined] = prompts[0].split('\n---\n# TASK');
+  const [secondInlined] = prompts[1].split('\n---\n# TASK');
+  assert.match(firstInlined, /# Relevant files \(current content\)[\s\S]*export const complete = false;/);
+  assert.match(secondInlined, /# Relevant files \(current content\)[\s\S]*export const complete = 'changed';/);
+  assert.doesNotMatch(secondInlined, /export const complete = false;/);
+  assert.match(prompts[1], /## Continue from a previous worker/);
+
+  const withoutHandover = await run(false, { sameProvider: true });
+  const [noHandoverInlined] = withoutHandover.prompts[1].split('\n---\n# TASK');
+  assert.match(noHandoverInlined, /# Relevant files \(current content\)[\s\S]*export const complete = false;/);
+  assert.doesNotMatch(withoutHandover.prompts[1], /## Continue from a previous worker/);
+
+  const noHandoverDirty = await run(true, { sameProvider: true, allowDirty: true });
+  const [cachedInlined] = noHandoverDirty.prompts[1].split('\n---\n# TASK');
+  assert.equal(noHandoverDirty.summary.handovers, undefined);
+  assert.match(cachedInlined, /# Relevant files \(current content\)[\s\S]*export const complete = false;/);
+  assert.doesNotMatch(cachedInlined, /export const complete = 'changed';/);
+});
 
 test('a good partial edit is handed to the next chat provider', async () => {
   const { dir, git, summary, prompts } = await run(true);
