@@ -708,12 +708,12 @@ const views = {
     const strip = list.length
       ? `<div class="card issues" role="status"><h2>Needs your attention</h2>${list.map(([lvl, text, action]) => `<div class="issue ${lvl}">${icon(lvl === 'info' ? 'info' : lvl)}<div>${text}</div>${action}</div>`).join('')}</div>`
       : `<div class="issue ok solo" role="status">${icon('ok')}<div><b>All set.</b> ${ready} worker${ready === 1 ? '' : 's'} ready, verify is <span class="mono">${esc(st.verify)}</span>.</div></div>`;
-    const runRow = (r) => `<tr><td class="nowrap">${r.state === 'running' && !r.startedAt ? esc(r.id) : `<a href="#" data-run="${esc(r.id)}">${esc(r.task || r.role)}</a>`}<div class="note">${esc(r.role)}${r.startedAt ? ` · ${esc(ago(r.startedAt))}` : ''}</div></td><td>${result(r)}</td><td>${esc(r.winner || (r.state === 'running' ? '' : '–'))}</td></tr>`;
+    const runRow = (r) => `<tr><td>${r.state === 'running' && !r.startedAt ? esc(r.id) : `<a href="#" data-run="${esc(r.id)}">${esc(r.task || r.role)}</a>`}<div class="note">${esc(r.role)}</div></td><td>${result(r)}</td><td>${esc(r.winner || (r.state === 'running' ? '' : '–'))}</td><td class="time">${esc(r.startedAt ? ago(r.startedAt) : '–')}</td></tr>`;
     const recent = runs.filter((r) => r.state !== 'running').slice(0, 5);
     const main = !runsData ? '<div class="skel t"></div>' : runs.length ? `
-      ${live.length ? `<div class="card"><h2>Running now</h2><table>${live.map(runRow).join('')}</table></div>` : ''}
+      <div class="activity-row ${live.length ? '' : 'single'}">${live.length ? `<div class="card"><h2>Running now</h2><table class="overview-table"><colgroup><col class="task"><col class="result"><col class="worker"><col class="time"></colgroup><tr><th>Task</th><th>Result</th><th>Worker</th><th class="time">Time</th></tr>${live.map(runRow).join('')}</table></div>` : ''}
       <div class="card"><div class="row" style="margin-bottom:8px"><h2 style="margin:0">Recent runs</h2><span class="spacer"></span><button class="btn small ghost" data-goto="runs">All runs →</button></div>
-        ${recent.length ? `<table><tr><th>Task</th><th>Result</th><th>Worker</th></tr>${recent.map(runRow).join('')}</table>` : '<p class="note">Nothing finished yet.</p>'}</div>`
+        ${recent.length ? `<table class="overview-table"><colgroup><col class="task"><col class="result"><col class="worker"><col class="time"></colgroup><tr><th>Task</th><th>Result</th><th>Worker</th><th class="time">Time</th></tr>${recent.map(runRow).join('')}</table>` : '<p class="note">Nothing finished yet.</p>'}</div></div>`
       : firstRun();
     return `<div class="head"><h1>Overview</h1><p class="sub">Is everything ready, what's running, and what to do next in <b title="${esc(S.root)}">${esc(baseName(S.root))}</b>.</p></div>
     ${strip}
@@ -723,13 +723,13 @@ const views = {
       <div class="card stat"><div class="l">Runs today</div><div class="n">${runsData ? today.length : '–'}</div><div class="note">${today.length ? `${todayDone} done and checked${live.length ? ` · ${live.length} running` : ''}` : live.length ? `${live.length} running` : 'none yet today'}</div></div>
       <div class="card stat"><div class="l">Branch</div><div class="n mono" style="font-size:16px">${st.repo ? esc(st.repo.branch) : 'no git'}</div><div class="note">${st.repo ? `${st.repo.dirty ? 'uncommitted changes' : 'clean'} · verify <span class="mono">${esc(st.verify || 'none')}</span>` : 'write roles need git'}</div></div>
     </div>
-    <div class="dash"><div class="dash-main">${main}</div>
-      <div class="dash-side">
+    <div class="dash"><div class="dash-main">${main}</div></div>
+    <div class="reference-row">
         <div class="card"><h2>Quick actions</h2><p class="note" style="margin-top:-4px">Your controller usually runs these for you; copy one to run it yourself.</p>
           ${QUICK.map(([what, c]) => `<div class="qa"><span>${what}</span>${cmd(c)}</div>`).join('')}</div>
         <div class="card"><div class="row" style="margin-bottom:6px"><h2 style="margin:0">Who does what</h2><span class="spacer"></span><button class="btn small ghost" data-goto="roles">Change →</button></div>
           ${Object.entries(W.roles).map(([r, chain]) => `<div class="who"><b>${esc(S.roles[r]?.label || r)}</b><div class="chainline">${chain.map((n, i) => `${i ? '<span class="arrow">→</span>' : ''}<span class="pill"><span class="dot ${provStatus(n).ready && W.providers[n]?.enabled ? 'ok' : provStatus(n).optional ? 'opt' : ''}" title="${esc(provStatus(n).reason || '')}"></span>${esc(n)}</span>`).join('') || `<span class="note">${ctl} does it</span>`}</div></div>`).join('')}</div>
-      </div></div>
+    </div>
     ${overviewExtras()}`;
   },
   batches() {

@@ -347,8 +347,17 @@ dialog::backdrop { background: rgba(10, 12, 14, .5); backdrop-filter: blur(2px);
 .issue > div { flex: 1; min-width: 0; } .issue > svg.i { width: 18px; height: 18px; flex: none; }
 .issue.bad > svg.i { color: var(--bad); } .issue.warn > svg.i { color: var(--warn); } .issue.info > svg.i { color: var(--info); } .issue.ok > svg.i { color: var(--ok); }
 .issue.solo { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--ok-soft); padding: var(--s3) var(--s4); margin-bottom: var(--s4); }
-.dash { display: grid; gap: var(--s4); grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; margin-bottom: var(--s4); }
-.dash .card { margin-bottom: var(--s4); } .dash > div > .card:last-child { margin-bottom: 0; }
+.dash { margin-bottom: var(--s4); }
+.dash .card { margin-bottom: 0; }
+.activity-row, .reference-row { display: grid; gap: var(--s4); align-items: start; margin-bottom: var(--s4); }
+.activity-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.activity-row.single { grid-template-columns: 1fr; }
+.reference-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.activity-row .card, .reference-row .card { margin: 0; }
+.overview-table { width: 100%; table-layout: fixed; }
+.overview-table col.task { width: 42%; } .overview-table col.result { width: 20%; } .overview-table col.worker { width: 24%; } .overview-table col.time { width: 14%; }
+.overview-table th, .overview-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.overview-table th.time, .overview-table td.time { text-align: right; }
 .qa { display: grid; gap: 4px; margin-bottom: var(--s3); } .qa > span { font-size: var(--fs-sm); font-weight: 500; } .qa pre.cmd { margin: 0; word-break: normal; overflow-wrap: break-word; }
 .who { display: grid; gap: 4px; padding: var(--s2) 0; border-top: 1px solid var(--line); } .who:first-of-type { border-top: 0; }
 .board { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
@@ -381,7 +390,7 @@ details.adv[open] > summary { margin-bottom: var(--s3); }
 
 /* ---------- responsive ---------- */
 @media (max-width: 960px) {
-  .dash { grid-template-columns: 1fr; }
+  .activity-row, .reference-row { grid-template-columns: 1fr; }
   .app { grid-template-columns: 1fr; }
   .side { position: fixed; inset: 0 auto 0 0; width: min(280px, 86vw); transform: translateX(-102%); transition: transform .2s var(--ease); box-shadow: var(--shadow-pop); }
   .app.nav-open .side { transform: none; }
