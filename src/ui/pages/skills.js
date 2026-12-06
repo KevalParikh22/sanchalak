@@ -82,7 +82,7 @@ function renderGhResultsHtml() {
     <div class="skills-gh-list">${skGh.found.skills.map((x) => `<label class="skills-gh-row${x.validName ? '' : ' skills-gh-bad'}"><input type="checkbox" data-skgh="${esc(x.path)}" ${skGh.pick.has(x.path) ? 'checked' : ''} ${x.validName ? '' : 'disabled'}>
       <span><b>${esc(x.name)}</b>${have.has(x.name) ? ' <span class="pill warn" title="Installing replaces your copy">replaces yours</span>' : ''}${x.license ? ` <span class="pill">${esc(x.license.length > 40 ? x.license.slice(0, 38) + '…' : x.license)}</span>` : ''}
         <span class="note skills-gh-desc" title="${esc(x.description)}">${esc(x.description || 'No description')}</span>
-        <span class="note mono skills-gh-path">${esc(x.path || '(repository root)')}${x.otherFiles ? ` · ${x.otherFiles} other file${x.otherFiles === 1 ? '' : 's'}` : ''}${x.validName ? '' : ' · name not allowed (lowercase letters, digits and dashes)'}</span></span></label>`).join('')}</div>
+        <span class="note mono skills-gh-path">${esc(x.path || '(repository root)')}${x.otherFiles ? ` · ${Number(x.otherFiles)} other file${x.otherFiles === 1 ? '' : 's'}` : ''}${x.validName ? '' : ' · name not allowed (lowercase letters, digits and dashes)'}</span></span></label>`).join('')}</div>
     <div class="callout skills-gh-warn">${icon('warn')}<div>A skill tells your agents what to do, and any scripts in its folder can run on this machine when an agent uses it. Only add skills you have read, from people you trust, and check each one's licence.</div></div>`;
 }
 

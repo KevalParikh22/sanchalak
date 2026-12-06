@@ -4,7 +4,7 @@ const gMatch = (c) => (gFilter.cat === 'all' || c.category === gFilter.cat || (g
 function gallery() {
   const card = (c) => `<div class="gcard" data-gid="${esc(c.id)}" ${gMatch(c) ? '' : 'hidden'}>
       <div class="prov-head"><b>${esc(c.label)}</b>${c.enabled ? '<span class="pill ok">on</span>' : c.added ? '<span class="pill">off</span>' : ''}<span class="spacer"></span>
-        <a class="note" href="${GUIDE(c.id)}" target="_blank" rel="noopener">guide</a></div>
+        <a class="note" href="${esc(GUIDE(c.id))}" target="_blank" rel="noopener">guide</a></div>
       <p class="note">${esc(c.about)}</p>
       ${c.free ? `<p class="note"><b>Free:</b> ${esc(c.free.replace(/^Free:\s*/i, ''))}</p>` : ''}
       ${c.privacy ? `<p class="note warn">${esc(c.privacy)}</p>` : ''}
@@ -32,12 +32,12 @@ function gallery() {
 // the add form opens in a dialog, so the card grid never reflows around it
 function addDialog(c) {
   return `<dialog id="g-dlg" class="wide" aria-labelledby="g-dlg-t"><div class="dlg-b">
-      <div class="prov-head"><h2 id="g-dlg-t" style="margin:0">${c.added ? 'Enable' : 'Add'} ${esc(c.label)}</h2><span class="spacer"></span><a class="note" href="${GUIDE(c.id)}" target="_blank" rel="noopener">guide</a></div>
+      <div class="prov-head"><h2 id="g-dlg-t" style="margin:0">${c.added ? 'Enable' : 'Add'} ${esc(c.label)}</h2><span class="spacer"></span><a class="note" href="${esc(GUIDE(c.id))}" target="_blank" rel="noopener">guide</a></div>
       <p class="note">${esc(c.about)}</p>
       ${c.free ? `<p class="note"><b>Free:</b> ${esc(c.free.replace(/^Free:\s*/i, ''))}</p>` : ''}
       ${c.privacy ? `<p class="note" style="color:var(--warn)">${esc(c.privacy)}</p>` : ''}
       <div class="fields" style="grid-template-columns:1fr">
-        ${c.apiKeyEnv && !c.keySet ? `<div><label class="f" for="g-key">${esc(c.apiKeyEnv)}${c.apiKeyOptional ? ' (optional: higher limits)' : ''} · <a href="${esc(c.keyUrl)}" target="_blank" rel="noopener">get a key</a>${c.referral ? ` <span class="note" title="This sign-up link carries a referral code from sanchalak's maintainer. Signing up without it works the same.">(referral · <a href="${esc(c.referral)}" target="_blank" rel="noopener">plain link</a>)</span>` : ''}</label><input type="text" class="secret" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other" id="g-key" placeholder="${c.apiKeyOptional ? 'optional: paste key' : 'paste key'}"></div>` : `<div class="note">${c.apiKeyEnv ? `${esc(c.apiKeyEnv)} is set.` : 'No key needed.'}</div>`}
+        ${c.apiKeyEnv && !c.keySet ? `<div><label class="f" for="g-key">${esc(c.apiKeyEnv)}${c.apiKeyOptional ? ' (optional: higher limits)' : ''} · <a href="${esc(safeUrl(c.keyUrl))}" target="_blank" rel="noopener">get a key</a>${c.referral ? ` <span class="note" title="This sign-up link carries a referral code from sanchalak's maintainer. Signing up without it works the same.">(referral · <a href="${esc(safeUrl(c.referral))}" target="_blank" rel="noopener">plain link</a>)</span>` : ''}</label><input type="text" class="secret" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other" id="g-key" placeholder="${c.apiKeyOptional ? 'optional: paste key' : 'paste key'}"></div>` : `<div class="note">${c.apiKeyEnv ? `${esc(c.apiKeyEnv)} is set.` : 'No key needed.'}</div>`}
         ${c.fields.map((f) => `<div><label class="f">${esc(f.replaceAll('_', ' ').toLowerCase())}</label><input type="text" data-gfield="${esc(f)}"></div>`).join('')}
       </div>
       <p class="note" style="margin-top:12px">Saved to ${$('#scope')?.value === 'project' ? 'this project' : 'global config'} and added to the docs, test, review and ask roles. The key goes to the secrets file, not the config.</p></div>
@@ -126,7 +126,7 @@ function providerCard(n, i) {
   const tags = [free ? 'free' : '', P_KIND[locOf(n)] || ''].filter(Boolean);
   // dsToggle keeps its own id; data-en is what bindProviders has always listened for
   const toggle = dsToggle(`p-en-${i}`, !!p.enabled, p.enabled ? 'On' : 'Off').replace('<input ', `<input data-en="${esc(n)}" `);
-  return `<article class="providers-card${p.enabled ? '' : ' is-off'}" data-pcard="${esc(n)}" tabindex="0" role="button" aria-label="Open details for ${esc(n)}" ${pMatch(n) ? '' : 'hidden'}>
+  return `<article class="providers-card${p.enabled ? '' : ' is-off'}" data-pcard="${esc(n)}" tabindex="0" aria-label="${esc(n)}: press Enter for details" ${pMatch(n) ? '' : 'hidden'}>
     <div class="providers-card-head">
       ${kindIcon(n)}
       <span class="providers-name ds-mono" title="${esc(n)}">${esc(n)}</span>
@@ -287,7 +287,7 @@ function freeCatalogue() {
       provider: `<b>${esc(r.label)}</b> <span class="note mono">${esc(r.id)}</span><div class="row" style="margin-top:4px;gap:6px">${r.category === 'directory' ? '' : keyPill(r.key)}${r.bonus ? `<span class="pill info">${esc(r.bonus)}</span>` : ''}</div>`,
       limits: r.limits.length ? r.limits.map((l) => `<div>${esc(limitText(l))}</div>`).join('') : `<span class="note">${esc(r.free || 'not published')}</span>`,
       data: r.category === 'directory' ? '<span class="note">check their terms</span>' : trainsPill(r.trains),
-      action: r.add ? copyIcon(r.add, 'Command copied: run it in a terminal', `Copy: ${r.add}`) : r.signup ? `<a class="btn small" href="${esc(r.signup)}" target="_blank" rel="noopener">${icon('ext')} Sign up</a>` : '',
+      action: r.add ? copyIcon(r.add, 'Command copied: run it in a terminal', `Copy: ${r.add}`) : r.signup ? `<a class="btn small" href="${esc(safeUrl(r.signup))}" target="_blank" rel="noopener">${icon('ext')} Sign up</a>` : '',
     })),
   });
   return `<section class="providers-free-catalog" id="free-catalog" aria-labelledby="free-catalog-title">${head}${table}</section>`;
@@ -303,7 +303,7 @@ Object.assign(views, {
         <button class="btn ${pAdd ? '' : 'primary'}" id="padd">${icon(pAdd ? 'x' : 'plus')} ${pAdd ? 'Close' : 'Add provider'}</button>
         <p class="sub">The workers sanchalak can hand tasks to: switch them on or off, and open a card for its model, endpoint and permissions.</p></div>
       <datalist id="dl-oc">${['opencode/big-pickle', 'opencode/glm-5.3-flash-free', 'opencode/deepseek-v4.1-flash-free', 'opencode/nemotron-3-ultra-free', 'opencode/mimo-v2.6-flash-free'].map((m) => `<option value="${m}">`).join('')}</datalist>
-      <datalist id="dl-or"><option value="openrouter/free">${(freeModels || []).map((m) => `<option value="${esc(m.id)}">${m.tools ? 'tools · ' : ''}${m.context || ''}</option>`).join('')}</datalist>
+      <datalist id="dl-or"><option value="openrouter/free">${(freeModels || []).map((m) => `<option value="${esc(m.id)}">${m.tools ? 'tools · ' : ''}${esc(m.context ?? '')}</option>`).join('')}</datalist>
       ${pAdd ? gallery() : ''}
       <div class="providers-toolbar">
         <label class="providers-search">${icon('search')}<input type="search" id="p-q" placeholder="Search providers…" value="${esc(pQuery)}" aria-label="Search providers"></label>

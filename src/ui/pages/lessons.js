@@ -31,7 +31,7 @@ function renderLessonListItem(l, selectedKey) {
       <span class="pill">${esc(src)}</span>
       ${l.promoted ? '<span class="pill ok">rule</span>' : ''}
       ${l.resolvedAt ? '<span class="pill" title="The provider passed this kind of work here later">resolved</span>' : ''}
-      <span class="note lessons-item-count">×${l.count || 1}</span>
+      <span class="note lessons-item-count">×${Number(l.count) || 1}</span>
     </div>
   </button>`;
 }
@@ -87,7 +87,7 @@ function renderLessonDetail(item) {
       <span class="pill">${esc(lessonKind(l))}</span>
       ${l.promoted ? dsStatus('ok', 'rule') : ''}
       ${l.resolvedAt ? '<span class="pill" title="The provider passed this kind of work here later">resolved</span>' : ''}
-      <span class="note">Seen ×${l.count || 1}</span>
+      <span class="note">Seen ×${Number(l.count) || 1}</span>
     </div>
     <p class="lessons-detail-text">${esc(l.text)}</p>
     <div class="lessons-detail-meta">

@@ -1,6 +1,8 @@
 // Shared helpers: escaping, the API, toasts, status tags, copy buttons, formatting.
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// a link from data: only http(s), so a javascript: URL in a catalog or config can never run (still pass it through esc)
+const safeUrl = (u) => (/^https?:\/\//i.test(String(u ?? '')) ? String(u) : '#');
 const clone = (x) => JSON.parse(JSON.stringify(x));
 // the browser says only "Failed to fetch" when the page can't reach its server: say what that means here
 const OFFLINE = 'Can\'t reach sanchalak ui: its server has stopped (the terminal that ran `sanchalak ui` was closed, or it was stopped). Run `sanchalak ui` again and use the new link. Nothing was saved.';

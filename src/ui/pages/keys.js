@@ -14,7 +14,7 @@ function bindKeys() {
   document.querySelectorAll('[data-editkey]').forEach((b) => b.onclick = () => { keyEditing = b.dataset.editkey; render(); document.querySelector(`[data-key="${CSS.escape(keyEditing)}"]`)?.focus(); });
   document.querySelectorAll('[data-cancelkey]').forEach((b) => b.onclick = () => { keyEditing = null; render(); });
   document.querySelectorAll('[data-savekey]').forEach((b) => b.onclick = async () => {
-    const k = b.dataset.savekey, v = document.querySelector(`[data-key="${k}"]`).value.trim(); if (!v) return toast('Paste a key first');
+    const k = b.dataset.savekey, v = document.querySelector(`[data-key="${CSS.escape(k)}"]`).value.trim(); if (!v) return toast('Paste a key first');
     try { load(await api('PUT', '/api/secrets', { updates: { [k]: v } })); keyEditing = null; toast(`${k} saved`); } catch (e) { toast(e.message); }
   });
   document.querySelectorAll('[data-delkey]').forEach((b) => b.onclick = async () => { try { load(await api('PUT', '/api/secrets', { updates: { [b.dataset.delkey]: null } })); toast('Removed'); } catch (e) { toast(e.message); } });

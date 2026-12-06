@@ -57,7 +57,7 @@ function listPlans(root) {
       return { id, title, role: field('role').split(/[|,\s]/)[0] || 'build', status: field('status'), dependsOn: field('depends on') };
     });
     return { plan: `docs/plan/${name}`, tasks };
-  });
+  }).filter((p) => p.tasks.length); // design notes and other docs in docs/plan have no tasks to run
 }
 
 /** Minimal override: only what differs from `base`. */
