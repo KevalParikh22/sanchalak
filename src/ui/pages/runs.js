@@ -69,7 +69,7 @@ Object.assign(views, {
         { key: 'dur', label: 'Duration', width: '96px', mono: true }, { key: 'cost', label: 'Cost', width: '76px', mono: true }, { key: 'plan', label: 'Plan', width: '130px', mono: true }, { key: 'when', label: 'When', width: '112px', align: 'right' }],
       rows: shown.map((r) => ({
         _cls: r.id === runOpen ? 'is-selected' : '', _attrs: { 'data-run': r.id },
-        task: `<a href="#" class="runs-task" data-run="${esc(r.id)}" title="${esc(r.id)}">${esc(r.task || r.role)}</a>${r.warnings?.length || r.fixes?.length ? `<div class="note runs-hint">${esc((r.warnings || [])[0] || `Fix: ${r.fixes[0]}`)}</div>` : ''}`,
+        task: `<a href="#" class="runs-task" data-run="${esc(r.id)}" title="${esc(r.id)}">${esc(r.task || r.role)}</a>${r.title ? `<div class="note runs-hint">${esc(r.title)}</div>` : ''}`,
         role: esc(r.role), worker: esc(r.winner || (r.state === 'running' ? '…' : '–')), result: runPill(r),
         dur: r.state === 'running' ? (r.since ? ticker(r.since) : '…') : runSecs(r.seconds), cost: money(r.cost), plan: r.plan ? esc(baseName(r.plan)) : '–',
         when: r.startedAt ? esc(ago(r.startedAt)) : '–',

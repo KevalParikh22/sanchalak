@@ -12,8 +12,28 @@ import { runVerify } from './verify.js';
 import { failureLines } from './gates.js';
 import { isAncestor, branch as currentBranch } from './git.js';
 import { withCommitCheckout, commitExists } from './worktree.js';
+import { planTaskIds } from './plancheck.js';
+import { extractTask } from './plan.js';
 
 export const runsDir = (root) => path.join(root, PROJECT_DIRNAME, 'runs');
+
+// A run's title comes from its plan task heading (`### U2: <title>`), the same way listPlans in the UI server reads it.
+// A missing or unreadable plan, or a task the plan no longer has, gives null: this never throws.
+function taskTitle(root, plan, task, cache) {
+  if (!plan || !task) return null;
+  const file = path.resolve(root, plan);
+  if (!cache.has(file)) {
+    let text = null;
+    try { text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n'); } catch { /* missing or unreadable: no title */ }
+    cache.set(file, text);
+  }
+  const text = cache.get(file);
+  if (text == null || !planTaskIds(text).includes(task)) return null;
+  const section = extractTask(text, task);
+  const head = section.split('\n', 1)[0];
+  const title = head.replace(new RegExp(`^#{2,4}\\s+${task.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[:—–-]\\s*`), '').trim();
+  return title || null;
+}
 
 // A run with no summary.json is still going, unless nothing in its folder has changed for a long time:
 // then its process was killed or crashed, and it is shown as stopped instead of running forever.
@@ -30,11 +50,12 @@ export function listRuns(root, { limit = 20 } = {}) {
   let dirs = [];
   try { dirs = fs.readdirSync(runsDir(root), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return []; }
   dirs.sort().reverse();
+  const planCache = new Map(); // each plan file is read at most once per listRuns call
   return dirs.slice(0, limit).map((id) => {
     const s = readJSON(path.join(runsDir(root), id, 'summary.json'), null);
     if (!s) {
       const l = readJSON(path.join(runsDir(root), id, 'live.json'), null); // written at each step while it runs
-      return { id, ...unfinishedState(path.join(runsDir(root), id), l?.limitMs), unfinished: true, role: l?.role || id.split('-')[2] || '?', task: l?.task || null, plan: l?.plan || null, startedAt: l?.startedAt || null, step: l?.step || null, since: l?.since || null, limitMs: l?.limitMs || 0 };
+      return { id, ...unfinishedState(path.join(runsDir(root), id), l?.limitMs), unfinished: true, role: l?.role || id.split('-')[2] || '?', task: l?.task || null, plan: l?.plan || null, title: taskTitle(root, l?.plan, l?.task, planCache), startedAt: l?.startedAt || null, step: l?.step || null, since: l?.since || null, limitMs: l?.limitMs || 0 };
     }
     const tried = s.attempts.filter((a) => !a.skipped);
     const known = s.attempts.filter((a) => a.cost != null);
@@ -43,6 +64,7 @@ export function listRuns(root, { limit = 20 } = {}) {
       state: s.outcome || outcome(s), // done | partial | out-of-scope | unverified | verify-failed | failed
       startedAt: s.startedAt || null,
       role: s.role, task: s.task, plan: s.plan,
+      title: taskTitle(root, s.plan, s.task, planCache),
       winner: s.winner, model: s.model,
       status: s.status ? s.status.replace(/^#+\s*/, '') : null,
       verify: s.verify?.status || null,
@@ -145,7 +167,7 @@ export function runDetail(root, id) {
   // a batch --merge (or your own merge) already took it: nothing left to merge or remove
   const merged = !!(wt?.commit && isAncestor(root, wt.commit));
   return {
-    id: r.id, role: s.role, task: s.task, plan: s.plan, startedAt: s.startedAt, mode: s.mode || null,
+    id: r.id, role: s.role, task: s.task, plan: s.plan, title: taskTitle(root, s.plan, s.task, new Map()), startedAt: s.startedAt, mode: s.mode || null,
     state: outcome(s), validated: gatesPass(gates), gates,
     winner: s.winner, model: s.model, status: s.status, changed: s.changed || [], warnings: s.warnings || [],
     attempts: (s.attempts || []).map((a) => ({ provider: a.provider, model: a.model, ok: a.ok, reason: a.reason, next: a.next || '', seconds: a.seconds, tokens: a.tokens || null, skipped: !!a.skipped, edits: a.edits || null })),
