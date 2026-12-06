@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { loadConfig, findProjectRoot, readScope, writeScope, scopeSave, validateConfig, GLOBAL_CONFIG, GLOBAL_SECRETS, GLOBAL_SECRETS as SECRETS, projectConfigPath, loadSecrets, writeSecrets } from '../config.js';
 import { DEFAULT_CONFIG, CLI_PRESETS, ROLES, CONTROLLERS, controllerWorker } from '../presets.js';
 import { statusData } from '../status.js';
@@ -34,6 +34,29 @@ import { UsageError } from '../core.js';
 import { startPlay, listPlays, readPlay } from '../playground.js';
 import { planTaskIds } from '../plancheck.js';
 import { extractTask } from '../plan.js';
+import { assertCleanCheckout } from '../batch.js';
+
+function listPlans(root) {
+  const dir = path.join(root, 'docs', 'plan');
+  let names = [];
+  try {
+    names = fs.readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isFile() && d.name.endsWith('.md') && d.name !== '_TEMPLATE.md')
+      .map((d) => d.name)
+      .sort();
+  } catch { /* no plans yet */ }
+  return names.map((name) => {
+    const text = fs.readFileSync(path.join(dir, name), 'utf8').replace(/\r\n?/g, '\n');
+    const tasks = planTaskIds(text).map((id) => {
+      const section = extractTask(text, id);
+      const field = (key) => (section.match(new RegExp(`\\*\\*${key}:\\*\\*\\s*(.*)`, 'i')) || [])[1]?.trim() || '';
+      const head = section.split('\n', 1)[0];
+      const title = head.replace(new RegExp(`^#{2,4}\\s+${id.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}\\s*[:—–-]\\s*`), '').trim();
+      return { id, title, role: field('role').split(/[|,\s]/)[0] || 'build', status: field('status'), dependsOn: field('depends on') };
+    });
+    return { plan: `docs/plan/${name}`, tasks };
+  });
+}
 
 /** Minimal override: only what differs from `base`. */
 export { deepDiff } from '../util.js';
@@ -150,41 +173,30 @@ export function createUiServer({ cwd = process.cwd(), token = crypto.randomBytes
       const route = `${req.method} ${url.pathname}`;
       switch (route) {
         case 'GET /api/state': return send(200, stateFor(root));
-        case 'GET /api/plans': {
-          const dir = path.join(root, 'docs', 'plan');
-          let names = [];
-          try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.md') && n !== '_TEMPLATE.md').sort(); } catch { /* no plans yet */ }
-          const plans = names.map((name) => {
-            const text = fs.readFileSync(path.join(dir, name), 'utf8');
-            const tasks = planTaskIds(text).map((id) => {
-              const section = extractTask(text, id);
-              const field = (key) => (section.match(new RegExp(`\\*\\*${key}:\\*\\*\\s*(.+)`, 'i')) || [])[1]?.trim() || '';
-              return { id, title: section.split(/\r?\n/, 1)[0].replace(/^#{2,4}\s+[^:—–-]+[:—–-]\s*/, '').trim(), role: field('role').split(/[|,\s]/)[0] || 'build', status: field('status'), dependsOn: field('depends on') };
-            });
-            return { plan: `docs/plan/${name}`, tasks };
-          });
-          return send(200, { plans });
-        }
+        case 'GET /api/plans': return send(200, { plans: listPlans(root) });
         case 'POST /api/batch': {
+          if (!body || typeof body !== 'object' || Array.isArray(body)) throw new UsageError('invalid request body');
           const cfg = loadConfig(root);
           const planName = typeof body.plan === 'string' ? body.plan : '';
-          const plansDir = path.join(root, 'docs', 'plan');
-          let names = [];
-          try { names = fs.readdirSync(plansDir).filter((n) => n.endsWith('.md') && n !== '_TEMPLATE.md'); } catch { /* no plans */ }
-          const plan = names.map((n) => `docs/plan/${n}`).find((p) => p === planName);
-          if (!plan) throw new UsageError('unknown plan');
-          if (!Array.isArray(body.tasks) || !body.tasks.length || body.tasks.some((id) => typeof id !== 'string' || !/^[A-Za-z]+\d[\w.-]*$/.test(id))) throw new UsageError('select one or more valid task ids');
-          const planText = fs.readFileSync(path.join(plansDir, path.basename(plan)), 'utf8');
-          const ids = new Set(planTaskIds(planText));
-          if (body.tasks.some((id) => !ids.has(id))) throw new UsageError('unknown task');
-          const provider = body.provider === undefined ? '' : body.provider;
-          if (provider !== '' && (typeof provider !== 'string' || !cfg.providers[provider]?.enabled)) throw new UsageError('provider must be configured and enabled');
+          const entry = listPlans(root).find((p) => p.plan === planName);
+          if (!entry) throw new UsageError('unknown plan');
+          const validIds = new Map(entry.tasks.map((t) => [t.id, t.id]));
+          if (!Array.isArray(body.tasks) || !body.tasks.length || body.tasks.some((id) => typeof id !== 'string' || !validIds.has(id))) {
+            throw new UsageError('select one or more valid tasks from the plan');
+          }
+          const taskIds = [...new Set(body.tasks)].map((id) => validIds.get(id));
+          const rawProvider = body.provider === undefined ? '' : body.provider;
+          if (rawProvider !== '' && (typeof rawProvider !== 'string' || !Object.hasOwn(cfg.providers, rawProvider) || !cfg.providers[rawProvider]?.enabled)) {
+            throw new UsageError('provider must be configured and enabled');
+          }
+          const provider = rawProvider ? Object.keys(cfg.providers).find((k) => k === rawProvider) : '';
           const concurrency = body.concurrency === undefined ? 2 : body.concurrency;
-          if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 4) throw new UsageError('concurrency must be an integer from 1 to 4');
-          const status = execFileSync('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
-          if (status) throw new UsageError(`--merge needs a clean checkout; these files have changes:\n${status.split('\n').slice(0, 10).map((l) => `  ${l}`).join('\n')}\nCommit or stash them first`);
+          if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 4) {
+            throw new UsageError('concurrency must be an integer from 1 to 4');
+          }
+          assertCleanCheckout(root);
           const cli = fileURLToPath(new URL('../../bin/sanchalak.js', import.meta.url));
-          const args = ['batch', '--plan', plan, '--tasks', [...new Set(body.tasks)].join(','), ...(provider ? ['--provider', provider] : []), '--concurrency', String(concurrency)];
+          const args = ['batch', '--plan', entry.plan, '--tasks', taskIds.join(','), ...(provider ? ['--provider', provider] : []), '--concurrency', String(concurrency)];
           const child = spawnFn(process.execPath, [cli, ...args], { cwd: root, detached: true, stdio: 'ignore' });
           child.unref?.();
           return send(200, { started: true });
