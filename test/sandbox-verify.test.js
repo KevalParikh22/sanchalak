@@ -7,7 +7,9 @@ import { tmpdir } from './helpers.js';
 
 const { runVerify } = await import('../src/verify.js');
 const { runRepro } = await import('../src/gates.js');
-const hasBwrap = process.platform === 'linux' && !!which('bwrap');
+// inside one of our sandboxes (sanchalak verifying itself) no nested sandbox is made, so these checks can't hold there
+const nested = process.env.SANCHALAK_SANDBOXED === '1';
+const hasBwrap = process.platform === 'linux' && !!which('bwrap') && !nested;
 
 test('verify reports none when sandbox is off and cannot read a planted HOME file with bwrap', { skip: !hasBwrap }, async () => {
   const home = tmpdir('sandbox-home-');
@@ -36,7 +38,7 @@ test('repro with bwrap cannot reach the network', { skip: !hasBwrap }, async () 
   assert.equal(r.sandbox, 'bwrap');
 });
 
-test('missing docker returns a failed verify and never runs the command', { skip: !!which('docker') }, async () => {
+test('missing docker returns a failed verify and never runs the command', { skip: !!which('docker') || nested }, async () => {
   const dir = tmpdir('sandbox-repo-');
   const r = await runVerify(dir, { verify: 'touch should-not-run', sandbox: 'docker' });
   assert.equal(r.status, 'FAIL');

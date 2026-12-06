@@ -17,6 +17,8 @@ export const DEFAULT_IMAGE = 'node:22-bookworm'; // has bash, unlike the alpine 
 export function sandboxKind(settings = {}, { env = process.env, which: find = which, platform = process.platform } = {}) {
   const requested = String(envOf('SANDBOX', env) || settings.sandbox || 'off').toLowerCase();
   if (requested === 'off' || requested === 'none' || requested === 'false') return { kind: null };
+  // already inside one of our sandboxes: a nested one can't be created (bwrap refuses), and the outer one still holds
+  if (env.SANCHALAK_SANDBOXED === '1') return { kind: null, note: 'already inside a sandbox' };
   if (requested === 'auto') {
     for (const kind of platform === 'linux' ? ['bwrap', 'podman', 'docker'] : ['podman', 'docker']) if (find(kind)) return { kind };
     return { kind: null, note: 'none available' };
@@ -56,7 +58,7 @@ export function sandboxArgv(kind, { line, cwd, ro = [], env = process.env, home 
     const homeBins = searchPath.split(path.delimiter).filter((d) => d && homes.some((h) => under(d, h)) && exists(d));
     for (const dir of [...new Set([...homeBins, ...extra])]) args.push('--ro-bind', dir, dir);
     args.push('--bind', cwd, cwd); // last: the task's folder is the one writable place
-    args.push('--setenv', 'HOME', '/tmp', '--chdir', cwd, '--', 'bash', '-c', line);
+    args.push('--setenv', 'HOME', '/tmp', '--setenv', 'SANCHALAK_SANDBOXED', '1', '--chdir', cwd, '--', 'bash', '-c', line);
     return { file: 'bwrap', args };
   }
   if (kind === 'docker' || kind === 'podman') {
@@ -65,7 +67,7 @@ export function sandboxArgv(kind, { line, cwd, ro = [], env = process.env, home 
     for (const dir of extra) args.push('-v', `${dir}:${dir}:ro`);
     args.push('-w', cwd);
     for (const key of Object.keys(env)) if (key !== 'HOME' && key !== 'PATH') args.push('-e', key); // value comes from our env
-    args.push('-e', 'HOME=/tmp', image, 'bash', '-c', line);
+    args.push('-e', 'HOME=/tmp', '-e', 'SANCHALAK_SANDBOXED=1', image, 'bash', '-c', line);
     return { file: kind, args };
   }
   throw new Error(`unknown sandbox kind: ${kind}`);
