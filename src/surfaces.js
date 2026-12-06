@@ -6,7 +6,7 @@
 export const ACTIONS = [
   // ---- doing work
   { id: 'run', title: 'Hand a task to a worker', cli: 'sanchalak run <role> "task" (or sanchalak <role> …)', mcp: 'sanchalak_run', ui: { na: 'work is handed out by your controller or the terminal; the UI shows the result (Runs)' }, skill: '/sanchalak-build, /sanchalak-fix…' },
-  { id: 'batch', title: 'Run plan tasks in parallel (--all --merge: the whole plan, by depends, merged)', cli: 'sanchalak batch --plan f --tasks T1,T2 | --all --merge', mcp: 'sanchalak_batch', ui: { na: 'started by the controller; the Batches page shows each task live' }, skill: '/sanchalak-run' },
+  { id: 'batch', title: 'Run plan tasks in parallel (--all --merge: the whole plan, by depends, merged)', cli: 'sanchalak batch --plan f --tasks T1,T2 | --all --merge', mcp: 'sanchalak_batch', ui: 'POST /api/batch', skill: '/sanchalak-run' },
   { id: 'retry', title: 'Have a worker fix its own task in place', cli: 'sanchalak retry <task> --note "…"', mcp: 'sanchalak_retry', ui: { na: 'needs a note about what was wrong: the run page shows the command' } },
   { id: 'replay', title: 'Run a finished task again on other workers and compare', cli: 'sanchalak replay <run> --provider a,b', mcp: { na: 'runs several workers one after another: start it yourself' }, ui: { na: 'replays a finished run: the Playground page tries a new task' } },
   { id: 'playground', title: 'Try one task on several workers and compare', cli: 'sanchalak playground "task" --provider a,b', mcp: { na: 'starts several worker runs: use the terminal' }, ui: 'POST /api/playground' },

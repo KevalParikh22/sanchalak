@@ -6,7 +6,7 @@ A dash means the action is left out of that surface on purpose, with the reason.
 | Action | CLI | MCP (controller) | UI (route) |
 |---|---|---|---|
 | Hand a task to a worker | `sanchalak run <role> "task" (or sanchalak <role> …)` | `sanchalak_run` | — *work is handed out by your controller or the terminal; the UI shows the result (Runs)* |
-| Run plan tasks in parallel (--all --merge: the whole plan, by depends, merged) | `sanchalak batch --plan f --tasks T1,T2 \| --all --merge` | `sanchalak_batch` | — *started by the controller; the Batches page shows each task live* |
+| Run plan tasks in parallel (--all --merge: the whole plan, by depends, merged) | `sanchalak batch --plan f --tasks T1,T2 \| --all --merge` | `sanchalak_batch` | `POST /api/batch` |
 | Have a worker fix its own task in place | `sanchalak retry <task> --note "…"` | `sanchalak_retry` | — *needs a note about what was wrong: the run page shows the command* |
 | Run a finished task again on other workers and compare | `sanchalak replay <run> --provider a,b` | — *runs several workers one after another: start it yourself* | — *replays a finished run: the Playground page tries a new task* |
 | Try one task on several workers and compare | `sanchalak playground "task" --provider a,b` | — *starts several worker runs: use the terminal* | `POST /api/playground` |
