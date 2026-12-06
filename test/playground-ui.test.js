@@ -275,3 +275,66 @@ test('playground.css uses only tokens and playground- prefixed classes with resp
   assert.match(playgroundCss, /@media\s*\(max-width:\s*1199px\)/);
   assert.match(playgroundCss, /@media\s*\(max-width:\s*700px\)/);
 });
+
+test('playground Add model dropdown renders Models header, count, kind/free tags, checkmarks, and hidden checkbox', () => {
+  const ctx = loadPlaygroundVm();
+  vm.runInContext(`pgInit = true; pgProviders = ['codex-cli', 'kilo-free']; pgPicker = true;`, ctx);
+  const html = vm.runInContext('views.playground()', ctx);
+
+  assert.match(html, /class="playground-dropdown"[^>]*>[\s\S]*<div class="playground-dropdown-head">[\s\S]*Models[\s\S]*2 chosen/);
+  // codex-cli: chosen, local-agent -> agent tag, checkmark present, visually hidden checkbox
+  assert.match(html, /<label class="playground-dropdown-row is-chosen">[\s\S]*class="playground-dropdown-check" data-pg-provider="codex-cli" checked[\s\S]*class="kind local-agent"[\s\S]*class="mono playground-dropdown-name"[^>]*>codex-cli<\/span>[\s\S]*class="playground-dropdown-tags"[\s\S]*>agent<\/span>[\s\S]*class="playground-dropdown-tick"[^>]*><svg/);
+  // kilo-free: chosen, free + API tags
+  assert.match(html, /<label class="playground-dropdown-row is-chosen">[\s\S]*data-pg-provider="kilo-free" checked[\s\S]*class="playground-dropdown-tags"[^>]*>[\s\S]*>free<\/span>[\s\S]*>API<\/span>/);
+  // claude-cli: not chosen, no checkmark svg inside tick slot
+  assert.match(html, /<label class="playground-dropdown-row">[\s\S]*data-pg-provider="claude-cli"[\s\S]*class="playground-dropdown-tick"[^>]*><\/span>/);
+
+  // Empty enabled providers
+  const emptyCtx = loadPlaygroundVm({ providers: { 'off-one': { enabled: false, type: 'api', free: false } } });
+  vm.runInContext(`pgInit = true; pgProviders = []; pgPicker = true;`, emptyCtx);
+  const emptyHtml = vm.runInContext('views.playground()', emptyCtx);
+  assert.match(emptyHtml, /0 chosen/);
+  assert.match(emptyHtml, /No enabled providers\./);
+});
+
+test('playground.css styles .playground-dropdown as a 280x320 menu with 36px rows, single-line tags, hidden checkbox, and thin scrollbar', () => {
+  assert.match(playgroundCss, /\.playground-dropdown\s*\{[^}]*width:\s*280px/);
+  assert.match(playgroundCss, /\.playground-dropdown\s*\{[^}]*max-height:\s*320px/);
+  assert.match(playgroundCss, /\.playground-dropdown-row\s*\{[^}]*(?:min-)?height:\s*36px/);
+  assert.match(playgroundCss, /\.playground-dropdown-tags\s*\{[^}]*white-space:\s*nowrap/);
+  assert.match(playgroundCss, /\.playground-dropdown-tags\s*\{[^}]*margin-left:\s*auto/);
+  assert.match(playgroundCss, /\.playground-dropdown-check\s*\{[^}]*position:\s*absolute/);
+  assert.match(playgroundCss, /scrollbar-width:\s*thin/);
+});
+
+test('playground typed task text survives picking a model in the Add model menu', () => {
+  const ctx = loadPlaygroundVm();
+  const taskEl = { id: 'pg-task', value: 'Compare sorting algorithms', oninput: null, onkeydown: null };
+  const checkbox = { checked: true, dataset: { pgProvider: 'claude-cli' }, onchange: null };
+  ctx.document = {
+    activeElement: checkbox,
+    getElementById(id) { return id === 'pg-task' ? taskEl : null; },
+    querySelector(sel) { return sel === '#pg-task' ? taskEl : null; },
+    querySelectorAll(sel) { return sel === '[data-pg-provider]' ? [checkbox] : []; },
+    addEventListener() {},
+  };
+  let lastHtml = '';
+  ctx.render = () => { lastHtml = vm.runInContext('views.playground()', ctx); };
+
+  vm.runInContext(`pgInit = true; pgProviders = ['codex-cli']; pgPicker = true; bindPlayground();`, ctx);
+  // Simulate user typing into #pg-task, then picking claude-cli from the dropdown
+  taskEl.oninput();
+  checkbox.onchange();
+
+  assert.deepEqual([...vm.runInContext('pgProviders', ctx)], ['codex-cli', 'claude-cli']);
+  assert.equal(vm.runInContext('pgTask', ctx), 'Compare sorting algorithms');
+  assert.match(lastHtml, /id="pg-task"[^>]*>Compare sorting algorithms<\/textarea>/);
+
+  // Also test when #pg-task value was updated in DOM without oninput firing before picking a model
+  taskEl.value = 'Unsynced DOM task text';
+  checkbox.checked = false;
+  checkbox.onchange();
+  assert.deepEqual([...vm.runInContext('pgProviders', ctx)], ['codex-cli']);
+  assert.equal(vm.runInContext('pgTask', ctx), 'Unsynced DOM task text');
+  assert.match(lastHtml, /id="pg-task"[^>]*>Unsynced DOM task text<\/textarea>/);
+});

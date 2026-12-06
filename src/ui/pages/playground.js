@@ -4,20 +4,33 @@ let pgProviders = [], pgInit = false, pgRole = 'build', pgPicker = false, pgFile
 let pgRailOpen = null;
 
 const pgIsRailOpen = () => (pgRailOpen !== null ? pgRailOpen : (typeof window === 'undefined' || window.innerWidth >= 1200));
+const PG_KIND_TAG = { 'local-agent': 'agent', 'cloud-api': 'API', 'local-model': 'local', manual: 'manual' };
 
 function pgRender() {
-  const active = typeof document !== 'undefined' ? document.activeElement : null;
+  const doc = typeof document !== 'undefined' ? document : null;
+  // Sync in-progress composer values from the DOM before redrawing so typed text survives model picks.
+  const taskEl = doc?.getElementById?.('pg-task');
+  if (taskEl && typeof taskEl.value === 'string') pgTask = taskEl.value;
+  const filesEl = doc?.getElementById?.('pg-files');
+  if (filesEl && typeof filesEl.value === 'string') pgFiles = filesEl.value;
+  const active = doc ? doc.activeElement : null;
   const activeId = active && (active.id === 'pg-task' || active.id === 'pg-files' || active.id === 'pg-picker' || active.id === 'playground-rail-toggle') ? active.id : null;
+  const activeProvider = active?.dataset?.pgProvider || null;
   const sel = active && (active.id === 'pg-task' || active.id === 'pg-files') && typeof active.selectionStart === 'number'
     ? [active.selectionStart, active.selectionEnd] : null;
   render();
-  if (activeId && typeof document !== 'undefined') {
-    const next = document.getElementById(activeId);
-    if (next) {
-      next.focus({ preventScroll: true });
-      if (sel && typeof next.setSelectionRange === 'function') {
-        try { next.setSelectionRange(sel[0], sel[1]); } catch {}
+  if (doc) {
+    if (activeId) {
+      const next = doc.getElementById?.(activeId);
+      if (next) {
+        next.focus({ preventScroll: true });
+        if (sel && typeof next.setSelectionRange === 'function') {
+          try { next.setSelectionRange(sel[0], sel[1]); } catch {}
+        }
       }
+    } else if (activeProvider) {
+      const nextProv = [...(doc.querySelectorAll?.('[data-pg-provider]') || [])].find((el) => el.dataset?.pgProvider === activeProvider);
+      nextProv?.focus?.({ preventScroll: true });
     }
   }
 }
@@ -186,8 +199,15 @@ Object.assign(views, {
       if (!pgProviders.length) pgProviders = enabled.slice(0, 2);
     }
     const chips = pgProviders.map((n) => pgChipHtml(n, true)).join('');
+    const dropdownRow = (n) => {
+      const chosen = pgProviders.includes(n);
+      const freeTag = W.providers[n].free ? '<span class="ds-pill ds-ok">free</span>' : '';
+      const kindLabel = PG_KIND_TAG[locOf(n)];
+      const kindTag = kindLabel ? `<span class="ds-pill ds-neutral">${esc(kindLabel)}</span>` : '';
+      return `<label class="playground-dropdown-row${chosen ? ' is-chosen' : ''}"><input type="checkbox" class="playground-dropdown-check" data-pg-provider="${esc(n)}"${chosen ? ' checked' : ''}>${kindIcon(n)}<span class="mono playground-dropdown-name" title="${esc(n)}">${esc(n)}</span><span class="playground-dropdown-tags">${freeTag}${kindTag}</span><span class="playground-dropdown-tick" aria-hidden="true">${chosen ? icon('check') : ''}</span></label>`;
+    };
     const dropdown = pgPicker
-      ? `<div class="playground-dropdown" role="region" aria-label="Providers">${enabled.length ? enabled.map((n) => `<label class="chk"><input type="checkbox" data-pg-provider="${esc(n)}" ${pgProviders.includes(n) ? 'checked' : ''}><span>${kindIcon(n)} ${esc(n)} ${W.providers[n].free ? '<span class="ds-pill ds-ok">free</span>' : ''}</span></label>`).join('') : '<p class="note">No enabled providers.</p>'}</div>`
+      ? `<div class="playground-dropdown" role="region" aria-label="Models"><div class="playground-dropdown-head"><span class="playground-dropdown-title">Models</span><span class="playground-dropdown-count">${pgProviders.length} chosen</span></div><div class="playground-dropdown-list">${enabled.length ? enabled.map(dropdownRow).join('') : '<p class="note playground-dropdown-empty">No enabled providers.</p>'}</div></div>`
       : '';
     const top = `<div class="playground-top"><h1>Playground</h1><div class="playground-top-right"><div class="playground-chips">${chips}</div><div class="playground-picker-wrap"><button type="button" class="btn small" id="pg-picker" aria-expanded="${pgPicker ? 'true' : 'false'}">+ Add model</button>${dropdown}</div>${pgRoleHtml()}</div></div>`;
     const colsHtml = pgProviders.length
