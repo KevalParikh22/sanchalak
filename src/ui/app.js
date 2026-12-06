@@ -135,7 +135,7 @@ document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
   else if (!e.ctrlKey && !e.metaKey && e.key === '/' && !typing && !document.querySelector('dialog[open]')) { e.preventDefault(); openPalette(); }
   else if (!typing && !document.querySelector('dialog[open]') && !e.ctrlKey && !e.metaKey) {
-    if (gTimer) { const key = e.key.toLowerCase(); clearTimeout(gTimer); gTimer = null; if (PAGE_KEYS[key]) { e.preventDefault(); go(Object.keys(PAGE_KEYS).find((k) => PAGE_KEYS[k] === key)); return; } }
+    if (gTimer) { const key = e.key.toLowerCase(); clearTimeout(gTimer); gTimer = null; const page = Object.keys(PAGE_KEYS).find((k) => PAGE_KEYS[k] === key); if (page) { e.preventDefault(); go(page); return; } }
     if (e.key.toLowerCase() === 'g') gTimer = setTimeout(() => { gTimer = null; }, 1000);
   }
   if (e.key === 'Escape' && $('.app').classList.contains('nav-open')) setNav(false);

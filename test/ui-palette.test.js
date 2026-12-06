@@ -42,3 +42,9 @@ test('drawer host and drawer lifecycle provide Escape, Tab trapping and focus re
   assert.match(source, /done\?\.\(\)/);
 });
 
+
+test('G then a letter looks the page up by its letter (PAGE_KEYS maps page → letter)', () => {
+  const js = uiScript();
+  assert.doesNotMatch(js, /PAGE_KEYS\[key\]/, 'PAGE_KEYS is keyed by page, not by letter');
+  assert.match(js, /Object\.keys\(PAGE_KEYS\)\.find\(\(k\) => PAGE_KEYS\[k\] === key\)/);
+});
