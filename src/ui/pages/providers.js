@@ -119,8 +119,9 @@ function providerAgentQuota(n) {
     ? `<div>${esc(`${runs5h} runs in 5 h · ${runsWeek} this week`)}</div>`
     : '<span class="note">No runs yet</span>';
   const limited = s.cooling || a?.lastLimited;
-  const resetsInMs = a?.lastLimited?.resetsInMs ?? (s.cooling?.until ? Date.parse(s.cooling.until) - Date.now() : 0);
-  const warn = limited ? `<div class="providers-rate-limited">${esc(`Rate-limited · resets in ${inWords(resetsInMs)}`)}</div>` : '';
+  // until is epoch ms (or an ISO date): new Date reads both; without a known reset, say only that it was limited
+  const resetsInMs = a?.lastLimited?.resetsInMs ?? (s.cooling?.until ? new Date(s.cooling.until).getTime() - Date.now() : 0);
+  const warn = limited ? `<div class="providers-rate-limited">${esc(resetsInMs > 0 ? `Rate-limited · resets in ${inWords(resetsInMs)}` : 'Rate-limited recently')}</div>` : '';
   return runs + warn;
 }
 function providerQuota(n) {
