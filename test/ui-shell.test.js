@@ -50,3 +50,14 @@ test('UI navigation: every page in the sidebar has a view and an icon, and the p
   }
   assert.match(js, /\(e\.ctrlKey \|\| e\.metaKey\) && e\.key\.toLowerCase\(\) === 'k'/);
 });
+
+test('UI preferences read renamed keys with legacy fallback and write only to the new keys', () => {
+  const js = fs.readFileSync(new URL('../src/ui/app.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
+  assert.match(js, /localStorage\.getItem\('sanchalak-theme'\)\s*\|\|\s*localStorage\.getItem\('conductor-theme'\)/);
+  assert.match(html, /localStorage\.getItem\('sanchalak-theme'\)\s*\|\|\s*localStorage\.getItem\('conductor-theme'\)/);
+  assert.match(js, /localStorage\.setItem\('sanchalak-theme'/);
+  assert.match(js, /localStorage\.getItem\('sanchalak-scope'\)\s*\|\|\s*localStorage\.getItem\('conductor-scope'\)/);
+  assert.match(js, /localStorage\.setItem\('sanchalak-scope'/);
+  assert.equal((js.match(/localStorage\.setItem\('conductor-(?:theme|scope)'/g) || []).length, 0);
+});
