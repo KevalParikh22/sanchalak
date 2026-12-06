@@ -141,3 +141,47 @@ export function qualityTrend({ root, weeks = 6, now = Date.now() } = {}) {
   }
   return out.map((w) => ({ week: (() => { const d = new Date(w.at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })(), writeTasks: w.writeTasks, firstTry: w.firstTry, rate: w.writeTasks ? Math.round((w.firstTry / w.writeTasks) * 100) : null }));
 }
+
+const WRITE_ROLES = new Set(['build', 'fix', 'test', 'docs']);
+const localDay = (t) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/**
+ * Day-by-day series for the Overview: one entry per local calendar day, oldest first, ending with today.
+ * → [{ day: 'YYYY-MM-DD', runs, done, writeTasks, firstTry, firstTryRate, tokensSaved }]
+ */
+export function dailySeries({ root, days = 7, now = Date.now() } = {}) {
+  const count = Math.max(0, Math.trunc(days));
+  const anchor = new Date(now);
+  anchor.setHours(0, 0, 0, 0);
+  const out = [];
+  const byDay = new Map();
+  for (let i = count - 1; i >= 0; i--) {
+    const d = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - i);
+    const day = localDay(d);
+    const row = { day, runs: 0, done: 0, writeTasks: 0, firstTry: 0, firstTryRate: 0, tokensSaved: 0 };
+    out.push(row);
+    byDay.set(day, row);
+  }
+  if (!count || !root) return out;
+  for (const r of listRuns(root, { limit: 2000 })) {
+    if (r.unfinished || !r.startedAt) continue;
+    const ts = Date.parse(r.startedAt);
+    if (Number.isNaN(ts)) continue;
+    const row = byDay.get(localDay(ts));
+    if (!row) continue;
+    row.runs++;
+    if (r.state === 'done') row.done++;
+    row.tokensSaved += r.tokensSaved || 0;
+    if (r.mode === 'write' || WRITE_ROLES.has(r.role)) {
+      row.writeTasks++;
+      if (r.state === 'done' && r.attempts.length === 1 && !r.handedOn && !r.continued) row.firstTry++;
+    }
+  }
+  for (const row of out) {
+    row.firstTryRate = row.writeTasks ? Math.round((row.firstTry / row.writeTasks) * 100) : 0;
+  }
+  return out;
+}
