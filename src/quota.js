@@ -61,6 +61,37 @@ export function quotaStatus(cfg, { now = Date.now(), usage = readUsage(now - WIN
   return result;
 }
 
+const LIMITED_REASON = /rate.?limit|quota/i;
+const isLimited = (e) => !!e.rateLimit || LIMITED_REASON.test(e.reason || '');
+
+/** Usage windows for each enabled coding-agent CLI: runs in the last 5 hours and 7 days, minutes last week, and the last limit hit. */
+export function agentUsage(cfg, { now = Date.now(), usage = readUsage(now - WINDOW_MS.month - 86400e3) } = {}) {
+  const result = {};
+  for (const [name, p] of Object.entries(cfg.providers || {})) {
+    if (!p.enabled || p.type !== 'cli') continue;
+    const entries = usage
+      .filter((e) => e.provider === name && e.kind !== 'saving' && Date.parse(e.ts) <= now)
+      .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+    const within = (window) => entries.filter((e) => now - Date.parse(e.ts) < window);
+    const week = within(WINDOW_MS.week);
+    const hit = entries.filter(isLimited).pop();
+    let lastLimited = null;
+    if (hit) {
+      lastLimited = { at: hit.ts };
+      // the entry's reset is measured from when it happened; only a reset still ahead of us is worth showing
+      const resetAt = hit.rateLimit?.resetsInMs != null ? Date.parse(hit.ts) + hit.rateLimit.resetsInMs : null;
+      if (resetAt != null && resetAt > now) lastLimited.resetsInMs = resetAt - now;
+    }
+    result[name] = {
+      runs5h: within(WINDOW_MS['5h']).length,
+      runsWeek: week.length,
+      minutesWeek: Math.round(week.reduce((sum, e) => sum + (e.seconds || 0), 0) / 60),
+      lastLimited,
+    };
+  }
+  return result;
+}
+
 export function headroom(cfg, name, { tokens = 0, now, usage } = {}) {
   const status = quotaStatus(cfg, { ...(now === undefined ? {} : { now }), ...(usage === undefined ? {} : { usage }) })[name];
   if (!status) return null;
