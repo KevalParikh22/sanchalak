@@ -99,6 +99,7 @@
   max-width: 100%;
   min-width: 0;
   padding-bottom: var(--s1);
+  flex: 1; /* the columns reach down to the composer */
 }
 
 .playground-col {
@@ -425,7 +426,7 @@
   }
 
   .playground-rail {
-    order: -1;
+    order: 1; /* below the comparison on narrow screens, not above the title */
   }
 
   .playground-rail.is-collapsed {
