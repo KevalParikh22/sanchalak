@@ -7,7 +7,8 @@ import { run, which, envOf } from './util.js';
 import { DEFAULT_LINKS } from './worktree.js';
 
 export const SANDBOX_KINDS = ['bwrap', 'docker', 'podman'];
-export const DEFAULT_IMAGE = 'node:22-bookworm'; // has bash, unlike the alpine images
+// has bash, unlike the alpine images; fully qualified, because podman refuses a short name without a TTY where no alias covers it
+export const DEFAULT_IMAGE = 'docker.io/library/node:22-bookworm';
 
 /**
  * Which sandbox to use → { kind: 'bwrap'|'docker'|'podman'|null, error? }.
@@ -64,6 +65,8 @@ export function sandboxArgv(kind, { line, cwd, ro = [], env = process.env, home 
   if (kind === 'docker' || kind === 'podman') {
     // mounted at the same paths, so absolute symlinks (node_modules → the main checkout) keep working
     const args = ['run', '--rm', '--network', 'none', '--user', `${uid}:${gid}`, '-v', `${cwd}:${cwd}`];
+    // rootless podman maps your uid to another one inside, so the task folder wasn't writable: keep-id keeps it yours
+    if (kind === 'podman') args.splice(2, 0, '--userns=keep-id');
     for (const dir of extra) args.push('-v', `${dir}:${dir}:ro`);
     args.push('-w', cwd);
     for (const key of Object.keys(env)) if (key !== 'HOME' && key !== 'PATH') args.push('-e', key); // value comes from our env

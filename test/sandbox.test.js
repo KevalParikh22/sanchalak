@@ -36,7 +36,7 @@ test('docker argv: no network, same-path mounts, env names only, an image with b
   const { file, args } = sandboxArgv('docker', { line: 'npm test', cwd, env: { OPENAI_API_KEY: 'sk-secret', CI: '1' }, uid: 1000, gid: 1000 });
   assert.equal(file, 'docker');
   const s = args.join(' ');
-  for (const must of ['--network none', `-v ${cwd}:${cwd}`, `-w ${cwd}`, '-e CI', 'node:22-bookworm bash -c npm test']) assert.ok(s.includes(must), must);
+  for (const must of ['--network none', `-v ${cwd}:${cwd}`, `-w ${cwd}`, '-e CI', 'docker.io/library/node:22-bookworm bash -c npm test']) assert.ok(s.includes(must), must);
   assert.ok(!s.includes('sk-secret'), 'env values never in argv');
 });
 
@@ -94,4 +94,22 @@ test('inside one of our sandboxes, no nested sandbox is attempted', () => {
   assert.deepEqual(sandboxKind({ sandbox: 'auto' }, { env: { SANCHALAK_SANDBOXED: '1' }, which: has, platform: 'linux' }), { kind: null, note: 'already inside a sandbox' });
   assert.deepEqual(sandboxKind({ sandbox: 'bwrap' }, { env: { SANCHALAK_SANDBOXED: '1' }, which: has, platform: 'linux' }).kind, null);
   assert.ok(sandboxArgv('bwrap', { line: 'x', cwd: tmp('sb-mark-'), env: {}, path: '/usr/bin' }).args.join(' ').includes('--setenv SANCHALAK_SANDBOXED 1'));
+});
+
+test('podman keeps your user id inside, so the task folder stays writable and its files stay yours; docker gets no such flag', () => {
+  const cwd = tmp('sb-podman-');
+  assert.ok(sandboxArgv('podman', { line: 'x', cwd, env: {}, uid: 1000, gid: 1000 }).args.includes('--userns=keep-id'));
+  assert.ok(!sandboxArgv('docker', { line: 'x', cwd, env: {}, uid: 1000, gid: 1000 }).args.includes('--userns=keep-id'));
+});
+
+test('real podman: writes in the task folder (owned by you), cannot read your home or reach the network', { skip: process.platform !== 'linux' || !which('podman') || process.env.SANCHALAK_SANDBOXED === '1' || !!process.env.CI }, async () => {
+  const home = tmp('sb-phome-'), cwd = tmp('sb-ptask-');
+  fs.writeFileSync(path.join(home, 'planted'), 'secret');
+  const env = { ...process.env, HOME: home };
+  const run = (line) => runSandboxed(line, { cwd, env, settings: { sandbox: 'podman' } });
+  const w = await run('node -e "require(\'fs\').writeFileSync(\'out.txt\', \'ok\')"');
+  assert.equal(w.code, 0, 'writes in the task folder');
+  assert.equal(fs.statSync(path.join(cwd, 'out.txt')).uid, process.getuid(), 'the file is yours on the host');
+  assert.notEqual((await run(`cat ${path.join(home, 'planted')}`)).code, 0, 'home is hidden');
+  assert.notEqual((await run('node -e "require(\'net\').connect(80,\'1.1.1.1\').on(\'connect\',()=>process.exit(0)).on(\'error\',()=>process.exit(1)).setTimeout(3000,()=>process.exit(1))"')).code, 0, 'no network');
 });
