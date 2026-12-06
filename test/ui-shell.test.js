@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import { isolateHome, tmpdir, uiScript } from './helpers.js';
 
 isolateHome();
@@ -86,4 +87,45 @@ test('UI preferences read renamed keys with legacy fallback and write only to th
   assert.match(js, /localStorage\.getItem\('sanchalak-scope'\)\s*\|\|\s*localStorage\.getItem\('conductor-scope'\)/);
   assert.match(js, /localStorage\.setItem\('sanchalak-scope'/);
   assert.equal((js.match(/localStorage\.setItem\('conductor-(?:theme|scope)'/g) || []).length, 0);
+});
+
+test('Setup renders This system with Coding agents link to Providers and omits the coding agents card list', () => {
+  const icons = fs.readFileSync(new URL('../src/ui/icons.js', import.meta.url), 'utf8');
+  const components = fs.readFileSync(new URL('../src/ui/components.js', import.meta.url), 'utf8');
+  const setupJs = fs.readFileSync(new URL('../src/ui/pages/setup.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(setupJs, /\bagentCard\b/);
+
+  const ctx = vm.createContext({
+    views: {},
+    localInfo: [{ id: 'ollama', label: 'Ollama', running: true }],
+    loadLocal: () => {},
+    S: {
+      version: '0.13.0',
+      controllerPreset: 'claude',
+      hasProjectConfig: true,
+      paths: { global: '/home/u/.config/sanchalak/config.json' },
+      env: { node: 'v22.0.0', git: true, conductorOnPath: true, home: '/home/u' },
+      secrets: [{ name: 'GEMINI_API_KEY', set: true }],
+      presets: {
+        claude: { label: 'Claude Code (as a worker)', installed: true, install: 'npm i -g @anthropic-ai/claude-code', login: 'claude /login', beta: false },
+        codex: { label: 'Codex CLI', installed: false, install: 'npm i -g @openai/codex (or: brew install codex)', login: 'codex login', beta: true },
+      },
+    },
+  });
+  vm.runInContext(`${icons}\n${components}\n${setupJs}`, ctx);
+
+  const html = ctx.renderSetupContent();
+  assert.doesNotMatch(html, /<h2>Coding agents<\/h2>/);
+  assert.doesNotMatch(html, /class="agents"/);
+  assert.doesNotMatch(html, /class="agent"/);
+  assert.doesNotMatch(html, /Your controller, so off as a worker/);
+  assert.match(html, /<h2>This system<\/h2>/);
+  assert.match(html, /<h2>What to do next<\/h2>/);
+  assert.match(html, /<h2>MCP and editors<\/h2>/);
+  assert.match(html, /<tr><td>Coding agents<\/td><td><span class="pill ok">1 found<\/span><\/td><td class="note"><a href="#" data-goto="providers">Manage in Providers<\/a><\/td><\/tr>/);
+
+  // Also when 0 agents are installed
+  ctx.S.presets.claude.installed = false;
+  const noneHtml = ctx.renderSetupContent();
+  assert.match(noneHtml, /<tr><td>Coding agents<\/td><td><span class="pill">none found<\/span><\/td><td class="note"><a href="#" data-goto="providers">Manage in Providers<\/a><\/td><\/tr>/);
 });

@@ -27,7 +27,7 @@ function makeEl(extra = {}) {
   };
 }
 
-function createSkillsHarness({ skillsData = null, apiImpl } = {}) {
+function createSkillsHarness({ skillsData = null, apiImpl, root = '/repo', home = '/home/u' } = {}) {
   const toasts = [];
   const apiCalls = [];
   let renderCount = 0;
@@ -48,7 +48,7 @@ function createSkillsHarness({ skillsData = null, apiImpl } = {}) {
 
   const ctx = vm.createContext({
     views: {},
-    S: { env: { home: '/home/u' } },
+    S: { root, env: { home } },
     Date,
     RegExp,
     Set,
@@ -569,6 +569,115 @@ test('Lessons list-and-detail renders empty state, list items, selection, add, p
   assert.equal(hAdd.apiCalls.at(-1).path, '/api/lessons/promote');
   await rmBtn.click();
   assert.equal(hAdd.apiCalls.at(-1).path, '/api/lessons/remove');
+});
+
+test('Skills page and edit drawer hide full paths in visible text and keep them in title attributes', () => {
+  const stripHtml = (s) => s.replace(/<[^>]*>/g, '');
+  const skills = [
+    {
+      name: 'proj-skill',
+      scope: 'project',
+      on: true,
+      description: 'Project skill',
+      when: {},
+      file: '/var/www/app/.sanchalak/skills/proj-skill/SKILL.md',
+      text: 'Project skill body',
+    },
+    {
+      name: 'global-skill',
+      scope: 'global',
+      on: true,
+      description: 'Global skill',
+      when: {},
+      file: '/home/u/.config/sanchalak/skills/global-skill/SKILL.md',
+      text: 'Global skill body',
+    },
+    {
+      name: 'karpathy-guidelines',
+      scope: 'builtin',
+      on: true,
+      description: 'Builtin skill',
+      when: {},
+      file: '/var/www/conductor-ai/defaults/skills/karpathy-guidelines/SKILL.md',
+      text: 'Builtin skill body',
+    },
+  ];
+  const h = createSkillsHarness({
+    root: '/var/www/app',
+    home: '/home/u',
+    skillsData: {
+      skills,
+      dirs: {
+        global: '/home/u/.config/sanchalak/skills',
+        project: '/var/www/app/.sanchalak/skills',
+      },
+    },
+  });
+
+  // 1. Project skill selected: Libraries line and File row use ./ and ~, full path in title only
+  const htmlProj = h.renderView();
+  assert.match(htmlProj, /Libraries: yours in <span class="mono" title="\/home\/u\/\.config\/sanchalak\/skills">~\/\.config\/sanchalak\/skills<\/span>, this project's in <span class="mono" title="\/var\/www\/app\/\.sanchalak\/skills">\.\/\.sanchalak\/skills<\/span>/);
+  assert.match(htmlProj, /<span class="mono skills-meta-file" title="\/var\/www\/app\/\.sanchalak\/skills\/proj-skill\/SKILL\.md">\.\/\.sanchalak\/skills\/proj-skill\/SKILL\.md<\/span>/);
+  assert.doesNotMatch(stripHtml(htmlProj), /\/var\/|\/home\//);
+
+  // Edit drawer subtitle for project skill
+  h.ctx.openSkillEditDrawer('proj-skill');
+  assert.match(h.drawerHtml, /<span class="mono" title="\/var\/www\/app\/\.sanchalak\/skills\/proj-skill\/SKILL\.md">\.\/\.sanchalak\/skills\/proj-skill\/SKILL\.md<\/span>/);
+  assert.doesNotMatch(stripHtml(h.drawerHtml), /\/var\/|\/home\//);
+  h.pressEsc();
+
+  // 2. Global skill selected
+  const selGlobal = makeEl({ dataset: { skselect: 'global-skill' } });
+  const selBuiltin = makeEl({ dataset: { skselect: 'karpathy-guidelines' } });
+  h.setDom({ sels: { '[data-skselect]': [selGlobal, selBuiltin] } });
+  h.bind();
+  selGlobal.click();
+  const htmlGlobal = h.renderView();
+  assert.match(htmlGlobal, /<span class="mono skills-meta-file" title="\/home\/u\/\.config\/sanchalak\/skills\/global-skill\/SKILL\.md">~\/\.config\/sanchalak\/skills\/global-skill\/SKILL\.md<\/span>/);
+  assert.doesNotMatch(stripHtml(htmlGlobal), /\/var\/|\/home\//);
+
+  h.ctx.openSkillEditDrawer('global-skill');
+  assert.match(h.drawerHtml, /<span class="mono" title="\/home\/u\/\.config\/sanchalak\/skills\/global-skill\/SKILL\.md">~\/\.config\/sanchalak\/skills\/global-skill\/SKILL\.md<\/span>/);
+  assert.doesNotMatch(stripHtml(h.drawerHtml), /\/var\/|\/home\//);
+  h.pressEsc();
+
+  // 3. Builtin skill outside root and home
+  selBuiltin.click();
+  const htmlBuiltin = h.renderView();
+  assert.match(htmlBuiltin, /<span class="mono skills-meta-file" title="\/var\/www\/conductor-ai\/defaults\/skills\/karpathy-guidelines\/SKILL\.md">defaults\/skills\/karpathy-guidelines\/SKILL\.md<\/span>/);
+  assert.doesNotMatch(stripHtml(htmlBuiltin), /\/var\/|\/home\//);
+
+  h.ctx.openSkillEditDrawer('karpathy-guidelines');
+  assert.match(h.drawerHtml, /<span class="mono" title="\/var\/www\/conductor-ai\/defaults\/skills\/karpathy-guidelines\/SKILL\.md">defaults\/skills\/karpathy-guidelines\/SKILL\.md<\/span>/);
+  assert.doesNotMatch(stripHtml(h.drawerHtml), /\/var\/|\/home\//);
+  h.pressEsc();
+
+  // 4. Project inside home uses ./ (not ~/) while sibling path in home uses ~/
+  const hInsideHome = createSkillsHarness({
+    root: '/home/u/work/proj',
+    home: '/home/u',
+    skillsData: {
+      skills: [
+        {
+          name: 'sib',
+          scope: 'global',
+          on: true,
+          description: 'Sibling',
+          when: {},
+          file: '/home/u/work/proj2/.sanchalak/skills/sib/SKILL.md',
+          text: 'sib',
+        },
+      ],
+      dirs: {
+        global: '/home/u/.config/sanchalak/skills',
+        project: '/home/u/work/proj/.sanchalak/skills',
+      },
+    },
+  });
+  const htmlInside = hInsideHome.renderView();
+  assert.match(htmlInside, /title="\/home\/u\/work\/proj\/\.sanchalak\/skills">\.\/\.sanchalak\/skills<\/span>/);
+  assert.match(htmlInside, /title="\/home\/u\/work\/proj2\/\.sanchalak\/skills\/sib\/SKILL\.md">~\/work\/proj2\/\.sanchalak\/skills\/sib\/SKILL\.md<\/span>/);
+  assert.doesNotMatch(stripHtml(htmlInside), /\/var\/|\/home\//);
 });
 
 test('Skills and Lessons scripts and stylesheets follow page isolation, token, and responsive rules', () => {
