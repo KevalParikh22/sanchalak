@@ -31,7 +31,8 @@ export const globalSkillsDir = () => path.join(GLOBAL_DIR, 'skills');
 export const projectSkillsDir = (root) => path.join(root, PROJECT_DIRNAME, 'skills');
 // where controllers load skills from; Antigravity, Codex, OpenCode and Copilot read .agents/skills
 export const TARGETS = [...new Set(Object.values(CONTROLLERS).map((c) => c.skills).filter(Boolean))]; // from the controller registry (V6)
-const MARK = '.conductor-skill'; // marks a synced copy, so sanchalak only ever removes its own
+const MARK = '.sanchalak-skill'; // marks a synced copy, so sanchalak only ever removes its own
+const LEGACY_MARK = '.conductor-skill';
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const INLINE_MAX = 6000; // characters of skill text inlined for API workers, which can't open files
 
@@ -221,7 +222,7 @@ function sameSkillCopy(src, dst) {
     let out = [];
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const rel = path.join(base, e.name);
-      if (rel === MARK) continue;
+      if (rel === MARK || rel === LEGACY_MARK) continue;
       if (e.isDirectory()) out = out.concat(entries(path.join(dir, e.name), rel));
       else if (e.isFile()) out.push(`${rel}\0${fs.readFileSync(path.join(dir, e.name)).toString('base64')}`);
     }
@@ -245,9 +246,13 @@ export function syncSkills(root) {
     const base = path.join(root, t);
     for (const s of active) {
       const dst = path.join(base, s.name);
-      const ours = fs.existsSync(path.join(dst, MARK));
+      const currentMark = path.join(dst, MARK), legacyMark = path.join(dst, LEGACY_MARK);
+      const ours = fs.existsSync(currentMark) || fs.existsSync(legacyMark);
       if (fs.existsSync(dst) && !ours) { report.skipped.push(`${t}/${s.name} (your own skill is there)`); continue; }
-      if (ours && sameSkillCopy(s.dir, dst)) continue; // an identical copy is already there: rewriting it breaks init's idempotence
+      if (ours && sameSkillCopy(s.dir, dst)) {
+        if (fs.existsSync(legacyMark)) { fs.rmSync(legacyMark); fs.writeFileSync(currentMark, `managed by sanchalak: edit ${s.file} instead, then run sanchalak skills sync\n`); }
+        continue; // an identical copy is already there: rewriting it breaks init's idempotence
+      }
       fs.rmSync(dst, { recursive: true, force: true });
       fs.cpSync(s.dir, dst, { recursive: true });
       fs.writeFileSync(path.join(dst, MARK), `managed by sanchalak: edit ${s.file} instead, then run sanchalak skills sync\n`);
@@ -256,7 +261,7 @@ export function syncSkills(root) {
     let names = [];
     try { names = fs.readdirSync(base); } catch { /* none */ }
     for (const n of names) {
-      if (!want.has(n) && fs.existsSync(path.join(base, n, MARK))) { fs.rmSync(path.join(base, n), { recursive: true, force: true }); report.removed.push(`${t}/${n}`); }
+      if (!want.has(n) && (fs.existsSync(path.join(base, n, MARK)) || fs.existsSync(path.join(base, n, LEGACY_MARK)))) { fs.rmSync(path.join(base, n), { recursive: true, force: true }); report.removed.push(`${t}/${n}`); }
     }
   }
   // keep synced copies out of git through git's local exclude file, so adding or switching a skill never changes
