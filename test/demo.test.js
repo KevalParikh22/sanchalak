@@ -6,7 +6,7 @@ import path from 'node:path';
 import { isolateHome, fakeBins, tmpdir } from './helpers.js';
 
 const home = isolateHome();
-const { runDemo, DEMO_PLAN, demoFallback, demoUsageNotice } = await import('../src/demo.js');
+const { runDemo, DEMO_PLAN, demoFallback, demoUsageNotice, makeDemoProject } = await import('../src/demo.js');
 const { checkPlan } = await import('../src/plancheck.js');
 
 // a fake worker that solves whichever demo task it is given, with a test
@@ -17,7 +17,7 @@ fakeBins({
       ? { 'src/titleCase.js': "export function titleCase(text) { if (typeof text !== 'string') throw new TypeError('text'); return text.split(' ').map((w) => w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w).join(' '); }\\n",
           'test/titleCase.test.js': "import { test } from 'node:test'; import assert from 'node:assert/strict'; import { titleCase } from '../src/titleCase.js'; test('t', () => assert.equal(titleCase('hello wORLD'), 'Hello World'));\\n" }
       : { 'src/truncate.js': "export function truncate(text, max) { if (!Number.isInteger(max) || max < 1) throw new RangeError('max'); return text.length > max ? text.slice(0, max - 1) + '…' : text; }\\n",
-          'test/truncate.test.js': "import { test } from 'node:test'; import assert from 'node:assert/strict'; import { truncate } from '../src/truncate.js'; test('t', () => assert.equal(truncate('conductor', 5), 'cond…'));\\n" };
+          'test/truncate.test.js': "import { test } from 'node:test'; import assert from 'node:assert/strict'; import { truncate } from '../src/truncate.js'; test('t', () => assert.equal(truncate('sanchalak', 5), 'sanc…'));\\n" };
     for (const [f, c] of Object.entries(files)) fs.writeFileSync(f, c);
     fs.writeFileSync(o, '## RESULT: DONE\\n## Files changed\\n' + Object.keys(files).map((f) => '- ' + f).join('\\n') + '\\n## Checks run\\n- npm test\\n## Acceptance\\n- [x] 1. ok — evidence: ' + Object.keys(files)[0] + ':1\\n- [x] 2. ok — evidence: ' + Object.keys(files)[0] + ':1\\n- [x] 3. ok — evidence: ' + Object.keys(files)[0] + ':1\\n## Notes\\n- none\\n');});`,
 });
@@ -25,6 +25,16 @@ fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ version: 1, pr
 
 test('the demo plan is ready to hand out', () => {
   assert.ok(checkPlan(DEMO_PLAN, { verifyCmd: 'npm test' }).every((r) => !r.problems.length));
+  assert.match(DEMO_PLAN, /truncate\('sanchalak', 5\).*'sanc…'/);
+});
+
+test('the generated demo project uses the sanchalak name', () => {
+  const dir = makeDemoProject(tmpdir('sanchalak-demo-project-'));
+  try {
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).name, 'sanchalak-demo');
+    assert.match(fs.readFileSync(path.join(dir, 'src', 'index.js'), 'utf8'), /name = 'sanchalak-demo'/);
+    assert.match(fs.readFileSync(path.join(dir, 'test', 'index.test.js'), 'utf8'), /'sanchalak-demo'/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('demo: both tasks run in parallel, pass every check, merge, the tests pass, and the project is removed', async () => {
@@ -118,7 +128,7 @@ test('demo: a task that fails its checks gets a fresh attempt, and passes on the
         ? { 'src/titleCase.js': "export function titleCase(text) { if (typeof text !== 'string') throw new TypeError('text'); return text.split(' ').map((w) => w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w).join(' '); }\\n",
             'test/titleCase.test.js': "import { test } from 'node:test'; import assert from 'node:assert/strict'; import { titleCase } from '../src/titleCase.js'; test('t', () => assert.equal(titleCase('hello wORLD'), 'Hello World'));\\n" }
         : { 'src/truncate.js': n===1 ? "export function truncate(text) { return text; }\\n" : "export function truncate(text, max) { if (!Number.isInteger(max) || max < 1) throw new RangeError('max'); return text.length > max ? text.slice(0, max - 1) + '…' : text; }\\n",
-            'test/truncate.test.js': "import { test } from 'node:test'; import assert from 'node:assert/strict'; import { truncate } from '../src/truncate.js'; test('t', () => assert.equal(truncate('conductor', 5), 'cond…'));\\n" };
+            'test/truncate.test.js': "import { test } from 'node:test'; import assert from 'node:assert/strict'; import { truncate } from '../src/truncate.js'; test('t', () => assert.equal(truncate('sanchalak', 5), 'sanc…'));\\n" };
       for (const [f, c] of Object.entries(files)) fs.writeFileSync(f, c);
       fs.writeFileSync(o, '## RESULT: DONE\\n## Files changed\\n' + Object.keys(files).map((f) => '- ' + f).join('\\n') + '\\n## Checks run\\n- npm test\\n## Acceptance\\n- [x] 1. ok — evidence: ' + Object.keys(files)[0] + ':1\\n- [x] 2. ok — evidence: ' + Object.keys(files)[0] + ':1\\n- [x] 3. ok — evidence: ' + Object.keys(files)[0] + ':1\\n## Notes\\n- none\\n');});`,
   });

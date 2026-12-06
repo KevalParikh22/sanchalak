@@ -37,7 +37,7 @@ test('manifests: names, version from package.json, both MCP files run sanchalak 
   assert.deepEqual(mk.plugins.map((p) => [p.name, p.source]), [['sanchalak', './']]);
   for (const f of ['.mcp.json', 'mcp_config.json']) assert.deepEqual(json(f).mcpServers['sanchalak'], { command: 'sanchalak', args: ['mcp'] }, f);
   const claudeHook = json('hooks/hooks.json').hooks.SessionStart[0].hooks[0].command;
-  assert.equal(json('hooks.json')['conductor-check'].SessionStart[0].command, claudeHook, 'Claude and Antigravity hooks run the same check');
+  assert.equal(json('hooks.json')['sanchalak-check'].SessionStart[0].command, claudeHook, 'Claude and Antigravity hooks run the same check');
   for (const f of ['skills', 'hooks', 'hooks.json', '.claude-plugin', '.antigravity-plugin', '.mcp.json', 'mcp_config.json', 'assets']) assert.ok(pkg.files.includes(f), `package.json files includes ${f}`);
 });
 

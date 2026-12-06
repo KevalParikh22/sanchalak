@@ -40,7 +40,7 @@ export const DEMO_PLAN = `# Plan: text helpers (sanchalak demo)
 - **role:** build
 - **files:** \`src/truncate.js\`, \`test/truncate.test.js\`
 - **acceptance:**
-  - [ ] \`truncate('conductor', 5)\` returns \`'cond…'\`
+  - [ ] \`truncate('sanchalak', 5)\` returns \`'sanc…'\`
   - [ ] \`truncate('abc', 5)\` returns \`'abc'\`
   - [ ] \`truncate('abc', 0)\` throws RangeError
 - **verify:** \`npm test\`
@@ -54,9 +54,9 @@ export function makeDemoProject(parent = os.tmpdir()) {
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'test'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'docs', 'plan'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'conductor-demo', private: true, type: 'module', scripts: { test: 'node --test' } }, null, 2) + '\n');
-  fs.writeFileSync(path.join(dir, 'src', 'index.js'), "// the demo's helpers land next to this file\nexport const name = 'conductor-demo';\n");
-  fs.writeFileSync(path.join(dir, 'test', 'index.test.js'), "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { name } from '../src/index.js';\n\ntest('the project loads', () => assert.equal(name, 'conductor-demo'));\n");
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'sanchalak-demo', private: true, type: 'module', scripts: { test: 'node --test' } }, null, 2) + '\n');
+  fs.writeFileSync(path.join(dir, 'src', 'index.js'), "// the demo's helpers land next to this file\nexport const name = 'sanchalak-demo';\n");
+  fs.writeFileSync(path.join(dir, 'test', 'index.test.js'), "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { name } from '../src/index.js';\n\ntest('the project loads', () => assert.equal(name, 'sanchalak-demo'));\n");
   fs.writeFileSync(path.join(dir, 'docs', 'plan', 'demo.md'), DEMO_PLAN);
   git(dir, 'init', '-q', '-b', 'main');
   git(dir, 'config', 'user.email', 'demo@sanchalak.local'); git(dir, 'config', 'user.name', 'sanchalak demo');

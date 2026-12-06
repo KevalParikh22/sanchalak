@@ -510,7 +510,7 @@ async function main() {
       const r = await runAdd(findProjectRoot(), id, { model: o.model, baseUrl: o['base-url'], fields, yes: o.yes, scope: o.project ? 'project' : 'global' });
       console.log(`\n✓ ${r.name} added${r.provider.model ? ` (model ${r.provider.model})` : ''}${r.roles.length ? `, now in: ${r.roles.join(', ')}` : ''}.`);
       if (o.yes || !interactive() || await confirm('Test it now (sends a one-word prompt)?')) {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conductor-add-'));
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sanchalak-add-'));
         const t = await testProvider(r.name, r.provider, findProjectRoot(), dir);
         fs.rmSync(dir, { recursive: true, force: true });
         console.log(t.ok ? `✓ ${r.name} answered.` : `✗ ${r.name}: ${t.reason}${t.sample ? `: ${t.sample.replace(/\s+/g, ' ').slice(0, 120)}` : ''}\n  See docs/providers/${id}.md → Troubleshooting.`);

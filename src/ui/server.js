@@ -217,7 +217,7 @@ export function createUiServer({ cwd = process.cwd(), token = crypto.randomBytes
           const cfg = loadConfig(root);
           const p = body.provider || cfg.providers[body.name];
           if (!p) return send(404, { error: 'unknown provider' });
-          const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conductor-test-'));
+          const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sanchalak-test-'));
           try { return send(200, await testProvider(body.name, { ...p, enabled: true }, root, dir)); }
           finally { fs.rmSync(dir, { recursive: true, force: true }); }
         }
