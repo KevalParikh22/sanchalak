@@ -10,6 +10,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Probe bwrap (test only)
+        run: |
+          command -v bwrap || echo "bwrap not installed"
+          bwrap --ro-bind / / --dev /dev --proc /proc true && echo "bwrap works" || echo "bwrap fails: exit $?"
+          cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || true
+      - name: Plain tests (test only)
+        run: npm test 2>&1 | tail -5
       # Pin a release tag once one exists.
       - uses: KevalParikh22/sanchalak@phase2
         with:
