@@ -86,7 +86,7 @@ test('the proof works in a worktree too, and leaves nothing behind', async () =>
   const { dir, git } = repo(plan());
   const s = await run(dir, ['fx-good'], { worktree: true });
   assert.deepEqual([s.repro.proof, s.outcome], ['proved', 'done']);
-  assert.ok(!git('worktree', 'list').includes('conductor-repro-'), 'the temporary checkout is removed');
+  assert.ok(!git('worktree', 'list').includes('sanchalak-repro-'), 'the temporary checkout is removed');
 });
 
 test('a failed fix is handed on with what is missing', async () => {

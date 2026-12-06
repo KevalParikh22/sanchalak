@@ -314,7 +314,7 @@ export async function proveRegression(root, work, baseRef, testFiles, settings, 
  * temporary checkout that is always removed. → { status: PASS | FAIL | error, why? }
  */
 export async function verifyOnBase(root, work, baseRef, files, settings, logFile) {
-  const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'conductor-repro-')); // never next to the user's project
+  const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'sanchalak-repro-')); // never next to the user's project
   fs.rmSync(tmp, { recursive: true, force: true });
   const gitc = (...a) => execFileSync('git', a, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
   try {

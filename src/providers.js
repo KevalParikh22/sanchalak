@@ -466,7 +466,7 @@ export function runProvider(name, p, opts) {
  * report the line it prints. Catches headless permission refusals (agy denied_actions) before real work does.
  */
 export async function testPermissions(name, p, runDir, { allowCommands = [] } = {}) {
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'conductor-perm-'));
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'sanchalak-perm-'));
   try {
     fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'perm-check', private: true, scripts: { test: 'node -e "console.log(\'PERM\'+\'OK-\'+(40+2))"' } }));
     const res = await runProvider(name, { ...p }, {
