@@ -90,7 +90,14 @@ export function batchProgress(tasks, { stream = process.stderr, now = () => Date
       if (!r) return;
       if (!tty) {
         // not a terminal: the plain lines batch has always printed
-        const m = { start: `starting (first choice: ${e.provider})`, wait: `waiting for ${e.provider} (one task at a time on it)…`, try: `trying ${e.provider}…`, fail: `${e.provider} failed: ${e.reason}`, ok: `${e.provider} finished`, verify: 'running verify…', base: 'checking the starting commit…', escalate: `verify failed: handing ${e.from}'s work to ${e.provider}…`, repair: `${e.provider} sent no files: asking once more…`, hedge: `${e.from} ${String(e.from).includes(' and ') ? 'are' : 'is'} slow: second attempt on ${e.provider}…`, 'hedge-won': `${e.provider} won`, 'race-won': `${e.provider} won the race`, done: 'done' }[e.type];
+        const rv = e.review !== undefined ? e.review : (e.reviewer || e.skipped ? e : null);
+        const who = rv?.reviewer || (rv?.reviewers?.length ? rv.reviewers.map((x) => x.name).join(', ') : null);
+        const m = {
+          start: `starting (first choice: ${e.provider})`, wait: `waiting for ${e.provider} (one task at a time on it)…`, try: `trying ${e.provider}…`, fail: `${e.provider} failed: ${e.reason}`, ok: `${e.provider} finished`, verify: 'running verify…', base: 'checking the starting commit…',
+          review: 'independent review (the batch waits for it)…',
+          reviewed: rv?.skipped ? `review skipped: ${rv.skipped}` : who ? `review: ${who} · ${(rv.findings || []).length} finding(s)` : null,
+          escalate: `verify failed: handing ${e.from}'s work to ${e.provider}…`, repair: `${e.provider} sent no files: asking once more…`, hedge: `${e.from} ${String(e.from).includes(' and ') ? 'are' : 'is'} slow: second attempt on ${e.provider}…`, 'hedge-won': `${e.provider} won`, 'race-won': `${e.provider} won the race`, done: 'done',
+        }[e.type];
         if (m) stream.write(`sanchalak [${e.task}]: ${m}\n`);
         return;
       }
@@ -103,7 +110,9 @@ export function batchProgress(tasks, { stream = process.stderr, now = () => Date
       else if (e.type === 'fail' && /cancel/i.test(e.reason || '')) r.state = `${e.provider} stopped: other won`;
       else if (e.type === 'fail') r.state = `${e.provider} failed: ${e.reason}`;
       else if (e.type === 'ok') r.state = `${e.provider} finished`;
-      else if (e.type === 'done') { r.end = now(); r.ok = e.outcome ? e.outcome === 'done' : true; r.state = e.outcome || 'done'; }
+      else if (e.type === 'done') { r.end = now(); r.ok = e.outcome ? e.outcome === 'done' : true; r.doneState = e.outcome || 'done'; r.state = r.doneState; r.limit = 0; }
+      else if (e.type === 'review') { r.state = 'reviewing'; r.end = null; r.limit = 0; }
+      else if (e.type === 'reviewed') { if (r.state === 'reviewing') r.state = r.doneState || 'reviewed'; if (r.doneState && r.end == null) r.end = now(); }
       else { const t = stepText(e); if (t) r.state = t; }
       if (!timer) { timer = setInterval(render, 150); timer.unref?.(); }
       render();

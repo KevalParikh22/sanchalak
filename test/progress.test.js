@@ -1,8 +1,15 @@
 // CLI live progress: a status line for a run and a live table for a batch on a terminal; the plain lines when piped.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import { isolateHome, makeRepo, fakeBins } from './helpers.js';
 
+isolateHome();
 const { runProgress, batchProgress, clock } = await import('../src/progress.js');
+const { runBatch } = await import('../src/batch.js');
+const { clearCooldowns } = await import('../src/core.js');
+const { loadConfig } = await import('../src/config.js');
 const stream = (tty) => { const s = { isTTY: tty, columns: 100, out: '', write(x) { s.out += x; } }; return s; };
 const plain = (t) => t.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
 
@@ -111,4 +118,106 @@ test('a batch row after a failure names the provider that took over', () => {
   b.event({ task: 'T3', type: 'try', provider: 'opencode' });
   b.stop();
   assert.match(plain(s.out.split('\x1b[1F').at(-1)).trim(), /opencode is working +opencode/);
+});
+
+test('a batch when piped: review and reviewed lines after done', () => {
+  const s = stream(false);
+  const b = batchProgress(['T1', 'T2', 'T3'], { stream: s });
+  b.event({ task: 'T1', type: 'done', outcome: 'done' });
+  b.event({ task: 'T1', type: 'review' });
+  b.event({ task: 'T1', type: 'reviewed', review: { reviewer: 'codex-cli', findings: [{}, {}] } });
+  b.event({ task: 'T2', type: 'done', outcome: 'done' });
+  b.event({ task: 'T2', type: 'review' });
+  b.event({ task: 'T2', type: 'reviewed', review: { reviewer: 'judge' } });
+  b.event({ task: 'T3', type: 'done', outcome: 'done' });
+  b.event({ task: 'T3', type: 'review' });
+  b.event({ task: 'T3', type: 'reviewed', review: { skipped: 'every reviewer failed' } });
+  b.event({ task: 'T3', type: 'reviewed', review: null });
+  b.stop();
+  assert.equal(s.out, [
+    'sanchalak [T1]: done',
+    'sanchalak [T1]: independent review (the batch waits for it)…',
+    'sanchalak [T1]: review: codex-cli · 2 finding(s)',
+    'sanchalak [T2]: done',
+    'sanchalak [T2]: independent review (the batch waits for it)…',
+    'sanchalak [T2]: review: judge · 0 finding(s)',
+    'sanchalak [T3]: done',
+    'sanchalak [T3]: independent review (the batch waits for it)…',
+    'sanchalak [T3]: review skipped: every reviewer failed',
+  ].join('\n') + '\n');
+});
+
+test('a batch on a terminal: a task under review shows reviewing, then returns to done', () => {
+  const s = stream(true); let t = 0;
+  const b = batchProgress(['T1'], { stream: s, now: () => t });
+  b.event({ task: 'T1', type: 'try', provider: 'opencode', limitMs: 600_000 });
+  t = 45_000; b.event({ task: 'T1', type: 'done', outcome: 'done' });
+  t = 46_000; b.event({ task: 'T1', type: 'review' });
+  const underReview = plain(s.out.split('\x1b[1F').at(-1)).trim();
+  assert.match(underReview, /^. T1 +reviewing +opencode +0:46$/);
+  t = 55_000; b.event({ task: 'T1', type: 'reviewed', review: { reviewer: 'judge', findings: [] } });
+  b.stop();
+  const afterReview = plain(s.out.split('\x1b[1F').at(-1)).trim();
+  assert.match(afterReview, /^✓ T1 +done +opencode +0:55$/);
+});
+
+test('runBatch emits review and reviewed events when a deferred review runs or is skipped', async () => {
+  const PLAN = `# Plan
+## Open questions
+- [x] none
+## Tasks
+### T1: login check
+- **role:** build
+- **files:** \`src/auth/login.js\`
+- **acceptance:**
+  - [ ] \`check('a', 'a')\` returns true
+`;
+  const REPORT = '## RESULT: DONE\\n## Files changed\\n- src/auth/login.js\\n## Checks run\\n- npm test\\n## Acceptance\\n- [x] 1. check — evidence: src/auth/login.js:2\\n';
+  fakeBins({ 'prog-rv-worker': `let p='';process.stdin.on('data',d=>p+=d).on('end',()=>{const o=args[args.indexOf('-o')+1];fs.mkdirSync('src/auth',{recursive:true});fs.writeFileSync('src/auth/login.js','// login\\nexport const check = (a, b) => a === b;\\n');fs.writeFileSync(o,'${REPORT}');});` });
+  const server = http.createServer((req, res) => {
+    let b = '';
+    req.on('data', (d) => b += d).on('end', () => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ model: 'm', choices: [{ message: { content: '## Findings\n1. [severity: low] `src/auth/login.js:2`: note\n## VERDICT: APPROVE\n' } }] }));
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  try {
+    const setup = (reviewerModel) => {
+      clearCooldowns();
+      const { dir } = makeRepo({ files: { 'docs/plan/p.md': PLAN, 'package.json': JSON.stringify({ name: 'r', type: 'module', scripts: { test: 'node --test' } }) } });
+      const cfg = loadConfig(dir);
+      cfg.providers.worker = { type: 'cli', preset: 'codex', enabled: true, bin: 'prog-rv-worker' };
+      cfg.providers.judge = { type: 'openai', enabled: true, baseUrl: `http://127.0.0.1:${port}/v1`, apiKeyEnv: '', model: reviewerModel };
+      cfg.roles = { ...cfg.roles, build: ['worker'] };
+      cfg.settings = { ...cfg.settings, reviewers: ['judge'] };
+      return cfg;
+    };
+
+    const s1 = stream(false);
+    const b1 = batchProgress(['T1'], { stream: s1 });
+    await runBatch(setup('google/gemini-x'), { planPath: 'docs/plan/p.md', tasks: ['T1'], onEvent: (e) => b1.event(e) });
+    b1.stop();
+    const lines1 = s1.out.trim().split('\n');
+    const doneIdx = lines1.indexOf('sanchalak [T1]: done');
+    assert.ok(doneIdx >= 0);
+    assert.deepEqual(lines1.slice(doneIdx + 1), [
+      'sanchalak [T1]: independent review (the batch waits for it)…',
+      'sanchalak [T1]: review: judge · 1 finding(s)',
+    ]);
+
+    const s2 = stream(false);
+    const b2 = batchProgress(['T1'], { stream: s2 });
+    await runBatch(setup('openai/gpt-x'), { planPath: 'docs/plan/p.md', tasks: ['T1'], onEvent: (e) => b2.event(e) });
+    b2.stop();
+    const lines2 = s2.out.trim().split('\n');
+    const doneIdx2 = lines2.indexOf('sanchalak [T1]: done');
+    assert.ok(doneIdx2 >= 0);
+    assert.equal(lines2[doneIdx2 + 1], 'sanchalak [T1]: independent review (the batch waits for it)…');
+    assert.match(lines2[doneIdx2 + 2], /^sanchalak \[T1\]: review skipped: no ready reviewer from another model family than openai$/);
+    assert.equal(lines2.length, doneIdx2 + 3);
+  } finally {
+    server.close();
+  }
 });

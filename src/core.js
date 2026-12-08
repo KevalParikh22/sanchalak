@@ -7,7 +7,7 @@ import { providerReadiness, providerKind, readOnlyEnforced, PROJECT_DIRNAME, pro
 import { runProvider } from './providers.js';
 import * as git from './git.js';
 import { runVerify } from './verify.js';
-import { baseVerify, scopeCheck, newFailures, syntaxErrors, missingContract, failureBrief, runRepro, proveRegression, verifyOnBase, TEST_FILE, unexported } from './gates.js';
+import { baseVerify, scopeCheck, newFailures, syntaxErrors, missingContract, definedAtCommit, failureBrief, runRepro, proveRegression, verifyOnBase, TEST_FILE, unexported } from './gates.js';
 import { checkTask, taskAcceptance, acceptancePrompt, readAcceptance, planWarnings, warningsForTask } from './plancheck.js';
 import { detectVerify } from './verify.js';
 import { repoMap, contextPack } from './context.js';
@@ -24,6 +24,7 @@ import { compactDiff } from './diffview.js';
 import { snapshot as snapshotLocal } from './localfiles.js';
 import { skillsForTask } from './skills.js';
 import { createWorktree, openWorktree, commitWorktree, removeWorktree, readWorktreeMeta, writeWorktreeMeta } from './worktree.js';
+import os from 'node:os';
 import { writeJSON, timestamp, rel, untilText, run as runCmd, GLOBAL_DIR, readJSON } from './util.js';
 import { stepText } from './progress.js';
 import { budgetBlock, estimateCost, recordUsage, recordSaving, CHARS_PER_TOKEN } from './usage.js';
@@ -496,7 +497,7 @@ async function dispatchOnce(cfg, opts) {
   fs.writeFileSync(path.join(runDir, 'task.md'), body);
   // what the run is doing now, for the Runs page while summary.json doesn't exist yet (it's written at the end)
   const liveFile = path.join(runDir, 'live.json'), liveStart = new Date().toISOString();
-  live = (e) => { const step = stepText(e); if (step) try { writeJSON(liveFile, { role, task: opts.taskId || null, plan: opts.planPath || null, startedAt: liveStart, step, since: new Date().toISOString(), limitMs: e.type === 'try' ? e.limitMs || 0 : 0 }); } catch { /* the page shows "running" */ } };
+  live = (e) => { const step = stepText(e); if (step) try { writeJSON(liveFile, { role, task: opts.taskId || null, plan: opts.planPath || null, startedAt: liveStart, step, since: new Date().toISOString(), limitMs: e.type === 'try' ? e.limitMs || 0 : 0, pid: process.pid, host: os.hostname() }); } catch { /* the page shows "running" */ } };
   live({ type: 'start' });
 
   const summary = {
@@ -736,7 +737,12 @@ async function dispatchOnce(cfg, opts) {
         if (res.ok && mode === 'write' && inRepo) {
           const edited = git.changedFiles(work).filter((f) => !preDirty.has(f));
           const syntax = settings.syntaxCheck === false ? [] : timed('guard', () => syntaxErrors(work, edited));
-          const missing = settings.contractCheck === false || !section ? [] : missingContract(work, section);
+          let missing = settings.contractCheck === false || !section ? [] : missingContract(work, section);
+          const removed = missing.length ? definedAtCommit(work, useWorktree ? wtBase : headBefore, missing) : [];
+          if (removed.length) {
+            missing = missing.filter((name) => !removed.includes(name));
+            summary.warnings.push(`${c.name} removed ${removed.join(', ')}, which the task names: check that was intended`);
+          }
           // the export check: names the acceptance checks call, or the plan says to export, need a NAMED export (JS/TS)
           const noExport = settings.contractCheck === false || !section || !['build', 'fix'].includes(role) ? []
             : unexported(work, `${notesForFiles(extractSection(planText, 'Design notes'), taskFiles(section).flatMap(expandBraces))}\n${section}`, taskFiles(section).flatMap(expandBraces), parseChecks(criteria).map((x) => x.expr)).filter((n) => !missing.includes(n));
