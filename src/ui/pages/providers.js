@@ -1,47 +1,30 @@
 const GCATS = [['all', 'All'], ['free', 'Free'], ['aggregator', 'Gateways'], ['frontier', 'Model makers'], ['fast', 'Fast hosts'], ['cloud', 'Cloud'], ['local', 'Local']];
+let gStep = 1, gKeyDraft = '', gFieldDraft = {}, gAddError = '', gTest = null, gTestRunning = false;
 const gMatch = (c) => (gFilter.cat === 'all' || c.category === gFilter.cat || (gFilter.cat === 'free' && !!c.free))
   && (!gFilter.q || `${c.id} ${c.label} ${c.about} ${c.free || ''}`.toLowerCase().includes(gFilter.q.toLowerCase()));
-function gallery() {
-  const card = (c) => `<div class="gcard" data-gid="${esc(c.id)}" ${gMatch(c) ? '' : 'hidden'}>
-      <div class="prov-head"><b>${esc(c.label)}</b>${c.enabled ? '<span class="pill ok">on</span>' : c.added ? '<span class="pill">off</span>' : ''}<span class="spacer"></span>
-        <a class="note" href="${esc(GUIDE(c.id))}" target="_blank" rel="noopener">guide</a></div>
-      <p class="note">${esc(c.about)}</p>
-      ${c.free ? `<p class="note"><b>Free:</b> ${esc(c.free.replace(/^Free:\s*/i, ''))}</p>` : ''}
-      ${c.privacy ? `<p class="note warn">${esc(c.privacy)}</p>` : ''}
-      <div class="row" style="margin-top:auto;padding-top:4px">${c.enabled ? '<span class="note">On: see Your providers.</span>' : `<button class="btn small" data-gadd="${esc(c.id)}">${c.added ? 'Enable' : 'Add'}</button>`}</div>
-    </div>`;
-  // added first, then what runs on this machine, then everything else: one heading each instead of one long grid
-  const secs = [['added', 'Added', 'already in your config', (c) => c.added],
-    ['local', 'Local models', 'run on this machine; nothing leaves it', (c) => !c.added && c.category === 'local'],
-    ['catalog', 'Catalog', 'cloud APIs, gateways and model makers', (c) => !c.added && c.category !== 'local']];
-  const open = gOpen && S.catalog.find((c) => c.id === gOpen);
-  return `<div class="card"><h2>Add a provider <span class="note">${S.catalog.length} available, ${S.catalog.filter((c) => c.free).length} with a free tier</span></h2>
-    <div class="row" style="gap:10px;flex-wrap:wrap"><input type="search" id="g-q" placeholder="Search: groq, coding, free…" value="${esc(gFilter.q)}" style="max-width:280px" aria-label="Search providers">
+function addDialog() {
+  const c = gOpen && S.catalog.find((x) => x.id === gOpen);
+  const steps = ['Pick', 'Set up', 'Test'];
+  const stepHeader = `<nav class="providers-add-steps" aria-label="Provider setup"><span class="note">1 Pick · 2 Set up · 3 Test</span>${steps.map((label, i) => `<button type="button" class="btn small ${gStep === i + 1 ? 'primary' : ''}" data-gstep="${i + 1}" ${i + 1 >= gStep ? 'disabled' : ''}>${i + 1} ${label}</button>`).join('')}</nav>`;
+  let body;
+  if (gStep === 1) body = `<h2>Add a provider <span class="note">${S.catalog.length} available, ${S.catalog.filter((x) => x.free).length} with a free tier</span></h2>
+      <div class="row" style="gap:10px;flex-wrap:wrap"><input type="search" id="g-q" placeholder="Search: groq, coding, free…" value="${esc(gFilter.q)}" style="max-width:280px" aria-label="Search providers">
       <div class="chips">${GCATS.map(([k, l]) => `<button class="chip ${gFilter.cat === k ? 'on' : ''}" data-gcat="${k}" aria-pressed="${gFilter.cat === k}">${l}</button>`).join('')}</div><span class="note" id="g-count">${S.catalog.filter(gMatch).length} shown</span></div>
-    ${secs.map(([k, l, d, f]) => { const list = S.catalog.filter(f); return list.length ? `<div class="galsec" data-gsec="${k}" ${list.some(gMatch) ? '' : 'hidden'}><h3 class="sec">${l} <span class="note">${d}</span></h3><div class="gal">${list.map(card).join('')}</div></div>` : ''; }).join('')}
-    <p class="note" id="g-none" style="margin-top:12px" ${S.catalog.some(gMatch) ? 'hidden' : ''}>Nothing matches. Any OpenAI-compatible endpoint works: add it as a custom provider below.</p>
-    <details class="more" style="margin-top:16px"><summary>${icon('plus')} Custom provider (any OpenAI-compatible endpoint or another CLI agent)</summary>
-      <div class="fields"><div><label class="f" for="np-name">Name</label><input type="text" id="np-name" placeholder="e.g. company-gateway"></div>
-      <div><label class="f" for="np-type">Type</label><select id="np-type"><option value="openai">OpenAI-compatible API</option><option value="anthropic">Anthropic API</option><option value="cli">CLI agent</option></select></div>
-      <div><label class="f" for="np-base">Base URL / CLI preset</label><input type="text" id="np-base" placeholder="https://api.example.com/v1  or  codex, grok, aider…"></div>
-      <div><label class="f" for="np-key">API key env var</label><input type="text" id="np-key" placeholder="EXAMPLE_API_KEY"></div>
-      <div><label class="f" for="np-model">Model</label><input type="text" id="np-model"></div></div>
-      <div class="row" style="margin-top:10px"><button class="btn" id="np-add">Add</button></div></details></div>
-    ${open ? addDialog(open) : ''}`;
-}
-// the add form opens in a dialog, so the card grid never reflows around it
-function addDialog(c) {
-  return `<dialog id="g-dlg" class="wide" aria-labelledby="g-dlg-t"><div class="dlg-b">
-      <div class="prov-head"><h2 id="g-dlg-t" style="margin:0">${c.added ? 'Enable' : 'Add'} ${esc(c.label)}</h2><span class="spacer"></span><a class="note" href="${esc(GUIDE(c.id))}" target="_blank" rel="noopener">guide</a></div>
+      <div class="providers-add-grid">${S.catalog.map((x) => `<article class="gcard" data-gid="${esc(x.id)}" ${gMatch(x) ? '' : 'hidden'}><div class="prov-head"><b>${esc(x.label)}</b><span class="spacer"></span><a class="note" href="${esc(GUIDE(x.id))}" target="_blank" rel="noopener">guide</a></div><p class="note">${esc(x.about)}</p>${x.free ? `<p class="note"><b>Free:</b> ${esc(x.free.replace(/^Free:\s*/i, ''))}</p>` : ''}${x.privacy ? `<p class="note warn">${esc(x.privacy)}</p>` : ''}<button class="btn small" data-gadd="${esc(x.id)}">${x.added ? 'Enable' : 'Choose'}</button></article>`).join('')}</div>
+      <p class="note" id="g-none" ${S.catalog.some(gMatch) ? 'hidden' : ''}>Nothing matches.</p>`;
+  else if (gStep === 2 && c) body = `<div class="prov-head"><h2 id="g-dlg-t" style="margin:0">${c.added ? 'Enable' : 'Add'} ${esc(c.label)}</h2><span class="spacer"></span><a class="note" href="${esc(GUIDE(c.id))}" target="_blank" rel="noopener">guide</a></div>
       <p class="note">${esc(c.about)}</p>
       ${c.free ? `<p class="note"><b>Free:</b> ${esc(c.free.replace(/^Free:\s*/i, ''))}</p>` : ''}
       ${c.privacy ? `<p class="note" style="color:var(--warn)">${esc(c.privacy)}</p>` : ''}
       <div class="fields" style="grid-template-columns:1fr">
-        ${c.apiKeyEnv && !c.keySet ? `<div><label class="f" for="g-key">${esc(c.apiKeyEnv)}${c.apiKeyOptional ? ' (optional: higher limits)' : ''} · <a href="${esc(safeUrl(c.keyUrl))}" target="_blank" rel="noopener">get a key</a>${c.referral ? ` <span class="note" title="This sign-up link carries a referral code from sanchalak's maintainer. Signing up without it works the same.">(referral · <a href="${esc(safeUrl(c.referral))}" target="_blank" rel="noopener">plain link</a>)</span>` : ''}</label><input type="text" class="secret" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other" id="g-key" placeholder="${c.apiKeyOptional ? 'optional: paste key' : 'paste key'}"></div>` : `<div class="note">${c.apiKeyEnv ? `${esc(c.apiKeyEnv)} is set.` : 'No key needed.'}</div>`}
-        ${c.fields.map((f) => `<div><label class="f">${esc(f.replaceAll('_', ' ').toLowerCase())}</label><input type="text" data-gfield="${esc(f)}"></div>`).join('')}
+        ${c.apiKeyEnv && !c.keySet ? `<div><label class="f" for="g-key">${esc(c.apiKeyEnv)}${c.apiKeyOptional ? ' (optional: higher limits)' : ''} · <a href="${esc(safeUrl(c.keyUrl))}" target="_blank" rel="noopener">get a key</a>${c.referral ? ` <span class="note" title="This sign-up link carries a referral code from sanchalak's maintainer. Signing up without it works the same.">(referral · <a href="${esc(safeUrl(c.referral))}" target="_blank" rel="noopener">plain link</a>)</span>` : ''}</label><input type="text" class="secret" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other" id="g-key" value="${esc(gKeyDraft)}" placeholder="${c.apiKeyOptional ? 'optional: paste key' : 'paste key'}"></div>` : `<div class="note">${c.apiKeyEnv ? `${esc(c.apiKeyEnv)} is set.` : 'No key needed.'}</div>`}
+        ${c.fields.map((f) => `<div><label class="f">${esc(f.replaceAll('_', ' ').toLowerCase())}</label><input type="text" data-gfield="${esc(f)}" value="${esc(gFieldDraft[f] || '')}"></div>`).join('')}
       </div>
       <p class="note" style="margin-top:12px">Saved to ${$('#scope')?.value === 'project' ? 'this project' : 'global config'} and added to the docs, test, review and ask roles. The key goes to the secrets file, not the config.</p></div>
-    <div class="dlg-f"><button class="btn" data-gclose>Cancel</button><button class="btn primary" data-gsave="${esc(c.id)}">Add and enable</button></div></dialog>`;
+    `;
+  else body = `<h2 id="g-dlg-t">Test ${esc(gTest?.name || '')}</h2><p role="status">${gTestRunning ? 'Testing connection…' : dsStatus(gTest?.ok ? 'ok' : 'bad', gTest?.ok ? 'Connected' : 'Test failed')} ${esc(gTest?.message || '')}</p>${!gTestRunning && !gTest?.ok ? `<button class="btn" data-gsettings>Open its settings</button>` : ''}<button class="btn" data-gagain ${gTestRunning ? 'disabled' : ''}>Test again</button><button class="btn primary" data-gdone>Done</button>`;
+  const footer = gStep === 1 ? '<button class="btn" data-gclose>Cancel</button>' : gStep === 2 ? `<p class="note providers-add-error" role="alert">${esc(gAddError)}</p><button class="btn" data-gback>Back</button><button class="btn primary" data-gsave="${esc(c.id)}">Add and enable</button>` : '';
+  return `<dialog id="g-dlg" class="wide" aria-labelledby="g-dlg-t"><div class="dlg-b">${stepHeader}${body}</div><div class="dlg-f">${footer}</div></dialog>`;
 }
 // local model servers found on this machine: one line each, with Enable when there is a chat model
 function localBanner() {
@@ -346,7 +329,7 @@ Object.assign(views, {
         <p class="sub">The workers sanchalak can hand tasks to: switch them on or off, and open a card for its model, endpoint and permissions.</p></div>
       <datalist id="dl-oc">${['opencode/big-pickle', 'opencode/glm-5.3-flash-free', 'opencode/deepseek-v4.1-flash-free', 'opencode/nemotron-3-ultra-free', 'opencode/mimo-v2.6-flash-free'].map((m) => `<option value="${m}">`).join('')}</datalist>
       <datalist id="dl-or"><option value="openrouter/free">${(freeModels || []).map((m) => `<option value="${esc(m.id)}">${m.tools ? 'tools · ' : ''}${esc(m.context ?? '')}</option>`).join('')}</datalist>
-      ${pAdd ? gallery() : ''}
+      ${pAdd ? addDialog() : ''}
       <div class="providers-toolbar">
         <label class="providers-search">${icon('search')}<input type="search" id="p-q" placeholder="Search providers…" value="${esc(pQuery)}" aria-label="Search providers"></label>
         ${dsSegmented('prov-filter', PFILTERS, pFilter)}
@@ -459,29 +442,46 @@ function bindProviderRows() {
     [labels[+i], labels[j]] = [labels[j], labels[+i]];
     try { accountApply(await api('POST', '/api/accounts/order', { provider, labels }), 'Order updated'); } catch (e) { toast(e.message); }
   });
-  const pa = $('#padd'); if (pa) pa.onclick = () => { pAdd = !pAdd; gOpen = null; render(); if (pAdd) $('#g-q')?.focus(); };
-  // the search and the category chip combine; neither resets the other
+  const pa = $('#padd'); if (pa) pa.onclick = () => {
+    pAdd = !pAdd; gOpen = null; gStep = 1; gKeyDraft = ''; gFieldDraft = {}; gAddError = ''; gTest = null; render();
+  };
   const gq = $('#g-q'); if (gq) gq.oninput = () => { gFilter.q = gq.value; applyGalleryFilter(); };
-  document.querySelectorAll('[data-gcat]').forEach((b) => b.onclick = () => { gFilter.cat = b.dataset.gcat; applyGalleryFilter(); });
-  document.querySelectorAll('[data-gadd]').forEach((b) => b.onclick = () => { gOpen = b.dataset.gadd; render(); });
+  document.querySelectorAll('[data-gcat]').forEach((b) => b.onclick = () => { gFilter.cat = b.dataset.gcat; render(); $('#g-q')?.focus(); });
+  document.querySelectorAll('[data-gadd]').forEach((b) => b.onclick = () => { gOpen = b.dataset.gadd; gStep = 2; render(); });
+  document.querySelectorAll('[data-gstep]').forEach((b) => b.onclick = () => { gStep = Number(b.dataset.gstep); render(); });
+  const key = $('#g-key'); if (key) key.oninput = () => { gKeyDraft = key.value; };
+  document.querySelectorAll('[data-gfield]').forEach((i) => i.oninput = () => { gFieldDraft[i.dataset.gfield] = i.value; });
   const gd = $('#g-dlg');
   if (gd) {
     if (!gd.open) gd.showModal();
-    (gd.querySelector('#g-key') || gd.querySelector('[data-gfield]') || gd.querySelector('[data-gsave]')).focus();
-    // Esc or Cancel; a re-render also removes the dialog, and then there is nothing to close
-    gd.onclose = () => { if (gOpen && gd.isConnected) { gOpen = null; render(); } };
+    gd.onclose = () => { if (pAdd && gd.isConnected) { pAdd = false; gOpen = null; render(); } };
+    (gd.querySelector('#g-key') || gd.querySelector('[data-gadd]') || gd.querySelector('[data-gsave]') || gd.querySelector('[data-gdone]'))?.focus();
   }
-  document.querySelectorAll('[data-gclose]').forEach((b) => b.onclick = () => { gOpen = null; render(); });
+  document.querySelectorAll('[data-gclose]').forEach((b) => b.onclick = () => { pAdd = false; gOpen = null; render(); });
+  document.querySelectorAll('[data-gback]').forEach((b) => b.onclick = () => { gStep = 1; render(); });
   document.querySelectorAll('[data-gsave]').forEach((b) => b.onclick = async () => {
     if (dirty) return toast('Save or discard your other changes first');
-    const fields = {}; document.querySelectorAll('[data-gfield]').forEach((i) => { fields[i.dataset.gfield] = i.value.trim(); });
+    const fields = { ...gFieldDraft };
     b.disabled = true; b.textContent = 'Adding…';
     try {
-      const r = await api('POST', '/api/providers/add', { id: b.dataset.gsave, key: $('#g-key')?.value.trim() || undefined, fields, scope: $('#scope').value });
-      gOpen = null; load(r);
-      toast(`${r.added.name} added${r.added.model ? ` (${r.added.model})` : ''}. ${r.added.warning || 'Use Test on its card.'}`);
-    } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Add and enable'; }
+      const r = await api('POST', '/api/providers/add', { id: b.dataset.gsave, key: gKeyDraft.trim() || undefined, fields, scope: $('#scope').value });
+      const name = r.added.name;
+      gKeyDraft = ''; gFieldDraft = {}; gAddError = ''; gTest = { name, ok: false, message: '' }; gStep = 3;
+      load(r); runProviderAddTest();
+    } catch (e) { gAddError = e.message; render(); }
   });
+  const runProviderAddTest = async () => {
+    if (!gTest || gTestRunning) return;
+    gTestRunning = true; gTest = { ...gTest, message: '' }; render();
+    try {
+      const r = await api('POST', '/api/test', { name: gTest.name, provider: W.providers[gTest.name] });
+      gTest = { ...gTest, ok: !!r.ok, message: r.message || r.reason || r.sample || (r.ok ? 'Provider responded.' : 'Provider was added, but the test failed.') };
+    } catch (e) { gTest = { ...gTest, ok: false, message: e.message }; }
+    finally { gTestRunning = false; render(); }
+  };
+  document.querySelectorAll('[data-gagain]').forEach((b) => b.onclick = runProviderAddTest);
+  document.querySelectorAll('[data-gdone]').forEach((b) => b.onclick = () => { pAdd = false; gOpen = null; gStep = 1; gTest = null; render(); });
+  document.querySelectorAll('[data-gsettings]').forEach((b) => b.onclick = () => { const n = gTest.name; pAdd = false; gOpen = null; render(); openProviderDrawer(n); });
   document.querySelectorAll('[data-lm]').forEach((b) => b.onclick = async () => {
     const n = b.dataset.lm;
     b.disabled = true; b.textContent = 'Loading…';

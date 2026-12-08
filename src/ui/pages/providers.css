@@ -395,6 +395,41 @@
   overflow-wrap: anywhere;
 }
 
+.providers-add-steps,
+.providers-add-grid {
+  display: flex;
+  gap: var(--s2);
+}
+
+.providers-add-steps {
+  margin-bottom: var(--s3);
+}
+
+.providers-add-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--s3);
+  max-height: min(58vh, 560px);
+  overflow: auto;
+  padding: var(--s1);
+}
+
+.providers-add-grid .gcard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.providers-add-error {
+  flex: 1;
+  color: var(--bad);
+}
+
 @media (max-width: 699px) {
   .providers-search {
     max-width: none;
