@@ -7,7 +7,7 @@ import { providerReadiness, providerKind, readOnlyEnforced, PROJECT_DIRNAME, pro
 import { runProvider } from './providers.js';
 import * as git from './git.js';
 import { runVerify } from './verify.js';
-import { baseVerify, scopeCheck, newFailures, syntaxErrors, missingContract, failureBrief, runRepro, proveRegression, verifyOnBase, TEST_FILE, unexported } from './gates.js';
+import { baseVerify, scopeCheck, newFailures, syntaxErrors, missingContract, definedAtCommit, failureBrief, runRepro, proveRegression, verifyOnBase, TEST_FILE, unexported } from './gates.js';
 import { checkTask, taskAcceptance, acceptancePrompt, readAcceptance, planWarnings, warningsForTask } from './plancheck.js';
 import { detectVerify } from './verify.js';
 import { repoMap, contextPack } from './context.js';
@@ -736,7 +736,12 @@ async function dispatchOnce(cfg, opts) {
         if (res.ok && mode === 'write' && inRepo) {
           const edited = git.changedFiles(work).filter((f) => !preDirty.has(f));
           const syntax = settings.syntaxCheck === false ? [] : timed('guard', () => syntaxErrors(work, edited));
-          const missing = settings.contractCheck === false || !section ? [] : missingContract(work, section);
+          let missing = settings.contractCheck === false || !section ? [] : missingContract(work, section);
+          const removed = missing.length ? definedAtCommit(work, useWorktree ? wtBase : headBefore, missing) : [];
+          if (removed.length) {
+            missing = missing.filter((name) => !removed.includes(name));
+            summary.warnings.push(`${c.name} removed ${removed.join(', ')}, which the task names: check that was intended`);
+          }
           // the export check: names the acceptance checks call, or the plan says to export, need a NAMED export (JS/TS)
           const noExport = settings.contractCheck === false || !section || !['build', 'fix'].includes(role) ? []
             : unexported(work, `${notesForFiles(extractSection(planText, 'Design notes'), taskFiles(section).flatMap(expandBraces))}\n${section}`, taskFiles(section).flatMap(expandBraces), parseChecks(criteria).map((x) => x.expr)).filter((n) => !missing.includes(n));

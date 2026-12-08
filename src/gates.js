@@ -144,7 +144,9 @@ function packageType(work, f) {
 // names a task may mention that are never the project's own: language built-ins and test helpers
 const NOT_CONTRACT = new Set(['require', 'import', 'describe', 'test', 'it', 'expect', 'assert', 'beforeEach', 'afterEach', 'print', 'len', 'range',
   'str', 'int', 'dict', 'list', 'set', 'map', 'isset', 'count', 'array', 'strlen', 'json_encode', 'json_decode', 'echo', 'super', 'this', 'self',
-  'typeof', 'await', 'async', 'return', 'function', 'new', 'throw', 'catch', 'if', 'for', 'while', 'switch', 'fetch', 'console']);
+  'typeof', 'await', 'async', 'return', 'function', 'new', 'throw', 'catch', 'if', 'for', 'while', 'switch', 'fetch', 'console',
+  'var', 'calc', 'clamp', 'rgb', 'rgba', 'hsl', 'hsla', 'url', 'attr', 'env', 'minmax', 'repeat', 'translate', 'translateX', 'translateY',
+  'rotate', 'scale', 'blur', 'saturate', 'color-mix', 'linear-gradient', 'radial-gradient']);
 
 /** Functions and classes the task itself names in code spans: `toQuery(...)`, `new LRUCache(2)`, `class Cart`. */
 // Functions Node's own modules export (execFileSync, readFileSync, createHash…): a task that says "run it with
@@ -180,7 +182,7 @@ export function contractNames(section) {
   const names = new Set();
   for (const [, span] of String(section || '').matchAll(/`([^`\n]+)`/g)) {
     // a call is name( with nothing between: "PARTIAL (pair: still failing)" is text, not a call
-    for (const m of span.matchAll(/(?<![\w$.])(?:new\s+|class\s+)?([A-Za-z_$][\w$]*)\(/g)) names.add(m[1]);
+    for (const m of span.matchAll(/(?<![\w$.-])(?:new\s+|class\s+)?([A-Za-z_$][\w$]*)\(/g)) names.add(m[1]);
     for (const m of span.matchAll(/(?:class|new)\s+([A-Z][\w$]*)/g)) names.add(m[1]);
   }
   const methods = builtInMethods();
@@ -194,6 +196,25 @@ function definedIn(text, name) {
     new RegExp(`^[ \\t]*(?:(?:public|private|protected|static|async|get|set|override)\\s+)*${n}\\s*\\([^)\\n]*\\)\\s*(?::[^{\\n]*)?\\{`, 'm').test(text) ||
     new RegExp(`export\\s*\\{[^}]*\\b${n}\\b`).test(text) ||
     new RegExp(`(?:^|[\\s,{])${n}\\s*[:=]\\s*(?:async\\s*)?(?:\\(|function|[A-Za-z_$][\\w$]*\\s*=>)`, 'm').test(text);
+}
+
+/** Names with a definition in the specified commit, even if the current worker removed them. */
+export function definedAtCommit(work, commit, names) {
+  const found = new Set();
+  for (const name of names || []) {
+    let files = [];
+    try {
+      files = execFileSync('git', ['grep', '-l', '-w', '-e', name, commit, '--'], { cwd: work, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 32 << 20 })
+        .toString().split('\n').filter(Boolean).map((f) => f.replace(new RegExp(`^${esc(commit)}:`), ''))
+        .filter((f) => /\.(m?js|cjs|jsx|tsx?|py|php|go|rb|java|kt|rs|cs|swift)$/i.test(f) && !/(^|\/)(node_modules|vendor|dist|build)\//.test(f));
+    } catch { continue; }
+    for (const file of files) {
+      let text;
+      try { text = execFileSync('git', ['show', `${commit}:${file}`], { cwd: work, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 2 << 20 }).toString(); } catch { continue; }
+      if (definedIn(text, name)) { found.add(name); break; }
+    }
+  }
+  return [...found];
 }
 
 /**
