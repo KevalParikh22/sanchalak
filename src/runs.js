@@ -1,6 +1,7 @@
 // Run history: every dispatch leaves .sanchalak/runs/<stamp>-<role>[-task]/summary.json in the project.
 // `sanchalak runs` and the UI's Runs page read them back.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { PROJECT_DIRNAME } from './config.js';
 import { readJSON } from './util.js';
@@ -39,9 +40,15 @@ function taskTitle(root, plan, task, cache) {
 // then its process was killed or crashed, and it is shown as stopped instead of running forever.
 // A live run rewrites live.json at each step and its worker's .live.log as it prints.
 export const STALE_MS = 2 * 60 * 60 * 1000;
-function unfinishedState(dir, limitMs = 0, now = Date.now()) {
+function unfinishedState(dir, limitMs = 0, now = Date.now(), live = null) {
   let last = 0;
   try { last = fs.statSync(dir).mtimeMs; for (const f of fs.readdirSync(dir)) last = Math.max(last, fs.statSync(path.join(dir, f)).mtimeMs); } catch { /* gone: treat as stopped */ }
+  // a run that recorded its pid is stopped as soon as that process is gone on this host (ESRCH);
+  // a live pid, or one from another host / that can't be told apart, keeps the idle rule as backstop
+  if (live && Number.isInteger(live.pid) && live.pid > 0 && live.host === os.hostname()) {
+    try { process.kill(live.pid, 0); }
+    catch (e) { if (e && e.code === 'ESRCH') return { state: 'stopped', lastActivity: now ? new Date(now).toISOString() : null }; }
+  }
   return now - last > Math.max(STALE_MS, 2 * limitMs) ? { state: 'stopped', lastActivity: last ? new Date(last).toISOString() : null } : { state: 'running' };
 }
 
@@ -55,7 +62,7 @@ export function listRuns(root, { limit = 20 } = {}) {
     const s = readJSON(path.join(runsDir(root), id, 'summary.json'), null);
     if (!s) {
       const l = readJSON(path.join(runsDir(root), id, 'live.json'), null); // written at each step while it runs
-      return { id, ...unfinishedState(path.join(runsDir(root), id), l?.limitMs), unfinished: true, role: l?.role || id.split('-')[2] || '?', task: l?.task || null, plan: l?.plan || null, title: taskTitle(root, l?.plan, l?.task, planCache), startedAt: l?.startedAt || null, step: l?.step || null, since: l?.since || null, limitMs: l?.limitMs || 0 };
+      return { id, ...unfinishedState(path.join(runsDir(root), id), l?.limitMs, Date.now(), l), unfinished: true, role: l?.role || id.split('-')[2] || '?', task: l?.task || null, plan: l?.plan || null, title: taskTitle(root, l?.plan, l?.task, planCache), startedAt: l?.startedAt || null, step: l?.step || null, since: l?.since || null, limitMs: l?.limitMs || 0 };
     }
     const tried = s.attempts.filter((a) => !a.skipped);
     const known = s.attempts.filter((a) => a.cost != null);
@@ -155,7 +162,7 @@ export function runDetail(root, id) {
     const dir = id && !/[\\/]/.test(id) ? path.join(runsDir(root), id) : null;
     if (!dir || !fs.existsSync(dir)) return null;
     const l = readJSON(path.join(dir, 'live.json'), {});
-    return { id, ...unfinishedState(dir, l.limitMs), unfinished: true, role: l.role || id.split('-')[2] || '?', task: l.task || null, plan: l.plan || null, startedAt: l.startedAt || null, step: l.step || null, since: l.since || null, limitMs: l.limitMs || 0, output: liveOutput(dir) };
+    return { id, ...unfinishedState(dir, l.limitMs, Date.now(), l), unfinished: true, role: l.role || id.split('-')[2] || '?', task: l.task || null, plan: l.plan || null, startedAt: l.startedAt || null, step: l.step || null, since: l.since || null, limitMs: l.limitMs || 0, output: liveOutput(dir) };
   }
   const s = r.summary;
   const gates = runGates(s);
