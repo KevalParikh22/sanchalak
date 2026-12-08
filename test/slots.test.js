@@ -4,12 +4,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sanchalak-slots-'));
 process.env.SANCHALAK_HOME = home;
 const { withSlot } = await import('../src/cooldowns.js');
-const entry = fileURLToPath(new URL('../src/cooldowns.js', import.meta.url));
+// a file:// URL, not a path: import() of a bare Windows path (D:\…) fails
+const entry = new URL('../src/cooldowns.js', import.meta.url).href;
 const slotDir = (name) => path.join(home, 'slots', name.replace(/[^a-zA-Z0-9._-]/g, ''));
 const waitFor = async (file) => {
   for (let i = 0; i < 500; i++) { // up to 5 s: a child node process starts slowly when the whole suite runs
