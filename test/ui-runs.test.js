@@ -152,4 +152,304 @@ test('Runs at 375 px: status tabs scroll sideways, below 600 px keeps only Task 
   for (const n of [2, 3, 5, 6, 7, 8]) assert.ok(smallBlock.includes(`nth-child(${n})`), `column ${n} hidden below 600 px`);
   assert.ok(!smallBlock.includes('nth-child(1)') && !smallBlock.includes('nth-child(4)'), 'Task (1) and Result (4) stay visible');
   assert.match(css, /\.runs-checks-table[\s\S]*overflow-wrap:\s*anywhere/);
+  assert.match(smallBlock, /\.runs-saved-menu\s*\{[^}]*left:\s*0;\s*right:\s*0/);
+  assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b(?![-\w])/i, 'only tokens, no raw colours');
+  for (const m of css.matchAll(/\.([a-z][a-z0-9-]*)/g)) {
+    const cls = m[1];
+    assert.ok(cls.startsWith('runs-') || cls.startsWith('ds-') || ['card', 'cmd', 'pill', 'is-ok', 'is-bad', 'is-stopped'].includes(cls), `runs.css class .${cls} must start with runs- or ds-`);
+  }
+});
+
+function createFakeStorage(initial = {}) {
+  const store = new Map(Object.entries(initial));
+  return {
+    store,
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: (k) => { store.delete(k); },
+  };
+}
+
+function makeEl(extra = {}) {
+  return {
+    value: '',
+    textContent: '',
+    innerHTML: '',
+    dataset: {},
+    focused: false,
+    click() { return this.onclick?.({ stopPropagation() {}, preventDefault() {} }); },
+    focus() { this.focused = true; },
+    ...extra,
+  };
+}
+
+function createRunsHarness({ storage = createFakeStorage(), runs = [{ id: 'r1', role: 'build', winner: 'codex-cli', state: 'done', task: 'Alpha' }] } = {}) {
+  const toasts = [];
+  const docListeners = {};
+  let byId = new Map();
+  let bySel = new Map();
+  let renderCount = 0;
+
+  const icons = read('icons.js');
+  const components = read('components.js');
+  const overview = read('pages/overview.js');
+
+  const ctx = vm.createContext({
+    views: {},
+    tab: 'runs',
+    runOpen: null,
+    runDet: null,
+    recheckBusy: null,
+    runsData: { runs, usage: { days: 7, rows: [], today: 0 }, budget: null },
+    localStorage: storage,
+    ticker: (s) => `<span>${s}</span>`,
+    ago: () => '1m ago',
+    baseName: (p) => String(p || '').split('/').pop(),
+    runPill: () => '<span class="pill">done</span>',
+    fetchRun: () => {},
+    loadRuns: () => {},
+    openRun: () => {},
+    recheck: () => {},
+    toast: (m) => { toasts.push(m); },
+    render: () => { renderCount++; },
+    setInterval: () => 0,
+    document: {
+      querySelector: (sel) => (sel.startsWith('#') ? byId.get(sel.slice(1)) || null : null),
+      querySelectorAll: (sel) => bySel.get(sel) || [],
+      addEventListener: (type, fn) => { (docListeners[type] ||= []).push(fn); },
+    },
+  });
+  vm.runInContext(`${icons}\n${components}\n${overview.slice(0, overview.indexOf('function ensureOverviewQuota'))}\n${js}\nthis.runsFilter = runsFilter;`, ctx);
+  ctx.toast = (m) => { toasts.push(m); };
+  return {
+    ctx,
+    storage,
+    toasts,
+    get renderCount() { return renderCount; },
+    setDom({ ids = {}, sels = {} } = {}) {
+      byId = new Map(Object.entries(ids));
+      bySel = new Map(Object.entries(sels));
+    },
+    emitDoc(type, event) {
+      for (const fn of docListeners[type] || []) fn(event);
+    },
+    renderView: () => ctx.views.runs(),
+    bind: () => ctx.bindRuns(),
+  };
+}
+
+test('Runs saved filters: save, apply, replace by name, remove, 20 limit, validation, and corrupted storage', () => {
+  const storage = createFakeStorage();
+  const h1 = createRunsHarness({ storage });
+
+  // Missing storage reads as empty
+  assert.deepEqual(JSON.parse(JSON.stringify(h1.ctx.loadSavedRunFilters())), []);
+
+  // Corrupted / non-array / malformed entries read safely
+  for (const bad of ['{broken json', '{}', '123', '"str"', 'null', 'true']) {
+    storage.setItem('sanchalak-run-filters', bad);
+    assert.deepEqual(JSON.parse(JSON.stringify(h1.ctx.loadSavedRunFilters())), [], `bad value: ${bad}`);
+  }
+  storage.setItem('sanchalak-run-filters', JSON.stringify([
+    null,
+    'nope',
+    { name: '', filter: { state: 'done' } },
+    { name: '   ', filter: { state: 'done' } },
+    { name: 42, filter: { state: 'done' } },
+    { name: 'no-filter', filter: null },
+    { name: 'arr-filter', filter: [] },
+    {
+      name: 'checked-entry',
+      filter: { state: 'bogus', role: 123, worker: 'codex', plan: null, q: 'auth', extra: 'drop-me' },
+    },
+  ]));
+  assert.deepEqual(JSON.parse(JSON.stringify(h1.ctx.loadSavedRunFilters())), [
+    { name: 'checked-entry', filter: { state: 'all', role: '', worker: 'codex', plan: '', q: 'auth' } },
+  ]);
+
+  // Empty or whitespace names refused
+  storage.setItem('sanchalak-run-filters', '[]');
+  assert.equal(h1.ctx.saveRunFilter('', { state: 'failed' }), false);
+  assert.equal(h1.ctx.saveRunFilter('   ', { state: 'failed' }), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(h1.ctx.loadSavedRunFilters())), []);
+
+  // Save current filters and verify persistence across reload (new vm context with same storage)
+  Object.assign(h1.ctx.runsFilter, { state: 'failed', role: 'build', worker: 'codex-cli', plan: 'docs/plan/p.md', q: 'timeout' });
+  assert.equal(h1.ctx.saveRunFilter('  Broken builds  '), true);
+
+  const h2 = createRunsHarness({ storage });
+  const reloaded = JSON.parse(JSON.stringify(h2.ctx.loadSavedRunFilters()));
+  assert.deepEqual(reloaded, [
+    { name: 'Broken builds', filter: { state: 'failed', role: 'build', worker: 'codex-cli', plan: 'docs/plan/p.md', q: 'timeout' } },
+  ]);
+
+  // Apply sets runsFilter (including resetting keys back to defaults for another saved filter)
+  assert.equal(h2.ctx.saveRunFilter('Just running', { state: 'running' }), true);
+  h2.ctx.applyRunFilter(h2.ctx.loadSavedRunFilters()[0].filter);
+  assert.deepEqual(JSON.parse(JSON.stringify(h2.ctx.runsFilter)), { state: 'failed', role: 'build', worker: 'codex-cli', plan: 'docs/plan/p.md', q: 'timeout' });
+  h2.ctx.applyRunFilter(h2.ctx.loadSavedRunFilters()[1].filter);
+  assert.deepEqual(JSON.parse(JSON.stringify(h2.ctx.runsFilter)), { state: 'running', role: '', worker: '', plan: '', q: '' });
+
+  // Same name replaces instead of duplicating
+  assert.equal(h2.ctx.saveRunFilter('Broken builds', { state: 'done', q: 'fixed' }), true);
+  const afterReplace = JSON.parse(JSON.stringify(h2.ctx.loadSavedRunFilters()));
+  assert.equal(afterReplace.length, 2);
+  assert.deepEqual(afterReplace[0], { name: 'Broken builds', filter: { state: 'done', role: '', worker: '', plan: '', q: 'fixed' } });
+
+  // Remove deletes the matching filter
+  h2.ctx.removeRunFilter('Broken builds');
+  assert.deepEqual(JSON.parse(JSON.stringify(h2.ctx.loadSavedRunFilters())).map((x) => x.name), ['Just running']);
+
+  // Enforces max 20 limit on save and on load
+  storage.setItem('sanchalak-run-filters', '[]');
+  for (let i = 1; i <= 25; i++) {
+    assert.equal(h2.ctx.saveRunFilter(`Set ${i}`, { state: 'done', q: String(i) }), true);
+  }
+  const capped = JSON.parse(JSON.stringify(h2.ctx.loadSavedRunFilters()));
+  assert.equal(capped.length, 20);
+  assert.equal(capped[0].name, 'Set 6');
+  assert.equal(capped[19].name, 'Set 25');
+
+  // Replacing existing name at limit 20 preserves count 20
+  assert.equal(h2.ctx.saveRunFilter('Set 10', { state: 'failed', q: 'updated' }), true);
+  const replacedAtCap = JSON.parse(JSON.stringify(h2.ctx.loadSavedRunFilters()));
+  assert.equal(replacedAtCap.length, 20);
+  assert.equal(replacedAtCap.find((x) => x.name === 'Set 10').filter.q, 'updated');
+});
+
+test('Runs saved filters menu: built-ins, inline save, Esc, outside click, escaping, and keyboard nav', () => {
+  assert.doesNotMatch(js, /\b(?:window\.)?prompt\s*\(\s*['"`]/, 'uses inline input, never window.prompt');
+  const storage = createFakeStorage();
+  const h = createRunsHarness({ storage });
+  h.ctx.saveRunFilter('My <xss> filter', { state: 'done', role: 'fix', worker: '', plan: '', q: 'abc' });
+
+  // Closed state: button in title row with bookmark icon, menu hidden
+  const closedHtml = h.renderView();
+  assert.match(closedHtml, /<div class="head runs-head">[\s\S]*id="runs-saved-btn"[\s\S]*aria-expanded="false"[\s\S]*Saved filters/);
+  assert.match(closedHtml, /M17 3a2 2 0 0 1 2 2v15/, 'renders bookmark icon');
+  assert.doesNotMatch(closedHtml, /id="runs-saved-menu"/);
+
+  // Open via button click
+  const savedBtn = makeEl();
+  h.setDom({ ids: { 'runs-saved-btn': savedBtn } });
+  h.bind();
+  savedBtn.click();
+
+  const openHtml = h.renderView();
+  assert.match(openHtml, /id="runs-saved-menu"/);
+  assert.match(openHtml, /aria-expanded="true"/);
+
+  // Built-ins always on top and not removable, Failed this week has no-date note, saved item has remove button, escaped name, and Save current filters… at bottom
+  const iReview = openHtml.indexOf('Needs review');
+  const iFailedWeek = openHtml.indexOf('Failed this week');
+  const iSaved = openHtml.indexOf('My &lt;xss&gt; filter');
+  const iSaveOpen = openHtml.indexOf('Save current filters…');
+  assert.ok(iReview >= 0 && iFailedWeek > iReview && iSaved > iFailedWeek && iSaveOpen > iSaved, 'order: built-ins -> saved -> Save current filters…');
+  assert.doesNotMatch(openHtml, /<xss>/);
+  assert.match(openHtml, /Failed this week[\s\S]*no date filter/);
+  const builtinSection = openHtml.slice(iReview, iSaved);
+  assert.doesNotMatch(builtinSection, /data-runs-rm-filter/, 'built-ins have no remove button');
+  assert.match(openHtml, /data-runs-rm-filter="My &lt;xss&gt; filter"/);
+
+  // Apply built-in "Needs review"
+  const builtin0 = makeEl({ dataset: { runsBuiltin: '0' } });
+  const builtin1 = makeEl({ dataset: { runsBuiltin: '1' } });
+  h.setDom({ sels: { '[data-runs-builtin]': [builtin0, builtin1] } });
+  h.bind();
+  builtin0.click();
+  assert.equal(h.ctx.runsFilter.state, 'review');
+
+  // Reopen and apply "Failed this week"
+  savedBtn.click();
+  h.bind();
+  builtin1.click();
+  assert.equal(h.ctx.runsFilter.state, 'failed');
+
+  // Reopen, click "Save current filters…" -> renders inline form (no browser prompt)
+  savedBtn.click();
+  const saveOpenBtn = makeEl();
+  h.setDom({ ids: { 'runs-save-open': saveOpenBtn } });
+  h.bind();
+  saveOpenBtn.click();
+
+  const formHtml = h.renderView();
+  assert.match(formHtml, /id="runs-save-form"/);
+  assert.match(formHtml, /id="runs-save-name"/);
+  assert.match(formHtml, /id="runs-save-submit"/);
+
+  // Empty name refused via inline submit
+  const saveInput = makeEl({ value: '   ' });
+  const saveForm = makeEl();
+  const saveSubmit = makeEl();
+  h.setDom({ ids: { 'runs-save-name': saveInput, 'runs-save-form': saveForm, 'runs-save-submit': saveSubmit } });
+  h.bind();
+  saveSubmit.click();
+  assert.equal(h.toasts.at(-1), 'Enter a filter name');
+  assert.equal(saveInput.focused, true);
+  assert.equal(h.ctx.loadSavedRunFilters().length, 1);
+
+  // Valid name saves current filters via Enter in inline input
+  saveInput.value = 'Failed runs';
+  saveInput.oninput();
+  saveInput.onkeydown({ key: 'Enter', preventDefault() {} });
+  const savedAfter = JSON.parse(JSON.stringify(h.ctx.loadSavedRunFilters()));
+  assert.equal(savedAfter.length, 2);
+  assert.equal(savedAfter[1].name, 'Failed runs');
+  assert.equal(savedAfter[1].filter.state, 'failed');
+
+  // Keyboard navigation inside menu: ArrowDown, ArrowUp, Home, End, ArrowRight -> remove button, ArrowLeft -> item
+  const item0 = makeEl({ dataset: { runsBuiltin: '0' }, closest: () => null });
+  const rmBtn = makeEl({ dataset: { runsRmFilter: 'Failed runs' } });
+  const rowEl = { querySelector: (sel) => (sel === '.runs-saved-rm' ? rmBtn : item1) };
+  const item1 = makeEl({ dataset: { runsApply: 'Failed runs' }, closest: () => rowEl });
+  rmBtn.closest = () => rowEl;
+  const menuEl = makeEl();
+  h.setDom({
+    ids: { 'runs-saved-btn': savedBtn, 'runs-saved-menu': menuEl },
+    sels: { '#runs-saved-menu [role="menuitem"]': [item0, item1] },
+  });
+  h.bind();
+
+  menuEl.onkeydown({ key: 'ArrowDown', target: item0, preventDefault() {} });
+  assert.equal(item1.focused, true);
+  item0.focused = false;
+  menuEl.onkeydown({ key: 'ArrowUp', target: item1, preventDefault() {} });
+  assert.equal(item0.focused, true);
+  item1.focused = false;
+  menuEl.onkeydown({ key: 'End', target: item0, preventDefault() {} });
+  assert.equal(item1.focused, true);
+  item0.focused = false;
+  menuEl.onkeydown({ key: 'Home', target: item1, preventDefault() {} });
+  assert.equal(item0.focused, true);
+  menuEl.onkeydown({ key: 'ArrowRight', target: item1, preventDefault() {} });
+  assert.equal(rmBtn.focused, true);
+  item1.focused = false;
+  menuEl.onkeydown({ key: 'ArrowLeft', target: rmBtn, preventDefault() {} });
+  assert.equal(item1.focused, true);
+
+  // Removing via remove button deletes from storage and keeps menu open
+  const rmTarget = makeEl({ dataset: { runsRmFilter: 'Failed runs' } });
+  h.setDom({ sels: { '[data-runs-rm-filter]': [rmTarget] } });
+  h.bind();
+  rmTarget.click();
+  assert.deepEqual(JSON.parse(JSON.stringify(h.ctx.loadSavedRunFilters())).map((x) => x.name), ['My <xss> filter']);
+  assert.match(h.renderView(), /id="runs-saved-menu"/);
+
+  // Escape closes menu and returns focus to button
+  savedBtn.focused = false;
+  let stopped = false;
+  h.emitDoc('keydown', { key: 'Escape', preventDefault() {}, stopImmediatePropagation() { stopped = true; } });
+  assert.equal(stopped, true);
+  assert.doesNotMatch(h.renderView(), /id="runs-saved-menu"/);
+  h.setDom({ ids: { 'runs-saved-btn': savedBtn } });
+  h.bind();
+  assert.equal(savedBtn.focused, true);
+
+  // Reopen via ArrowDown on trigger button, then click inside does not close, click outside closes
+  savedBtn.onkeydown({ key: 'ArrowDown', preventDefault() {} });
+  assert.match(h.renderView(), /id="runs-saved-menu"/);
+  h.emitDoc('click', { target: { closest: (sel) => (sel === '.runs-saved-wrap' ? {} : null) } });
+  assert.match(h.renderView(), /id="runs-saved-menu"/);
+  h.emitDoc('click', { target: { closest: () => null } });
+  assert.doesNotMatch(h.renderView(), /id="runs-saved-menu"/);
 });
