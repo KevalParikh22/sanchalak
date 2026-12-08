@@ -70,7 +70,7 @@ export function prBody({ failure, changed, notes, verify }) {
   return `Sanchalak tried to fix this failed CI run. Review it before merging: a model wrote it, and only your verify command checked it.\n\n### Failure\n${failure}\n\n### Changed files\n${changed || 'No changed files reported.'}\n\n### Verification\n${verify || 'Not run.'}\n\n### Notes\n${notes || 'None.'}\n`;
 }
 
-async function main(env = process.env, { exec = execFileSync, fetch: f = globalThis.fetch } = {}) {
+async function main(env = process.env, { exec = execFileSync, fetch: f = globalThis.fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const summary = (text) => { if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`); console.log(text); };
   let event;
   try { event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8')); }
@@ -83,10 +83,16 @@ async function main(env = process.env, { exec = execFileSync, fetch: f = globalT
   const token = env.INPUT_GITHUB_TOKEN || env.GITHUB_TOKEN;
   if (!token) { summary('CI fix skipped: no GITHUB_TOKEN'); return 1; }
   const headers = { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' };
+  // a network blip or a GitHub 5xx is retried (3 tries): one left a pushed fix branch with no pull request
   const api = async (url, opts = {}) => {
-    const res = await f(`${API}${url}`, { ...opts, headers: { ...headers, ...(opts.body ? { 'content-type': 'application/json' } : {}) } });
-    if (!res.ok) throw new Error(`${opts.method || 'GET'} ${url} answered ${res.status}`);
-    return res;
+    for (let attempt = 1; ; attempt++) {
+      let res;
+      try { res = await f(`${API}${url}`, { ...opts, headers: { ...headers, ...(opts.body ? { 'content-type': 'application/json' } : {}) } }); }
+      catch (e) { if (attempt < 3) { await wait(attempt * 2500); continue; } throw e; }
+      if (res.status >= 500 && attempt < 3) { await wait(attempt * 2500); continue; }
+      if (!res.ok) throw new Error(`${opts.method || 'GET'} ${url} answered ${res.status}`);
+      return res;
+    }
   };
   try {
     const owner = repo.split('/')[0];
@@ -122,13 +128,22 @@ async function main(env = process.env, { exec = execFileSync, fetch: f = globalT
     if (!changed.length) { summary(`CI fix: no change was made${fix.error ? ` (${fix.error})` : ''}; no pull request.`); return 0; }
     const verify = json(['verify']);
     if (verify.status !== 'PASS') { summary(`CI fix: the change does not pass verify (${verify.status || verify.error || 'no result'}${verify.cmd ? `, ${verify.cmd}` : ''}); nothing pushed, no pull request.`); return 1; }
-    git(['add', '-A', '--', '.', ':(exclude).sanchalak']);
+    // add all, then unstage our run folder: naming .sanchalak in the add itself fails when it is gitignored (sanchalak init does that)
+    git(['add', '-A']);
+    git(['reset', '-q', '--', '.sanchalak']);
     git(['-c', 'user.name=sanchalak', '-c', 'user.email=sanchalak@users.noreply.github.com', 'commit', '-q', '-m', `sanchalak: fix CI failure in ${run.name} (run ${run.id})`]);
     git(['push', 'origin', `HEAD:refs/heads/${branch}`]); // the new branch only, never --force, never an existing branch
     let notes = '';
     try { notes = (fs.readFileSync(path.resolve(work, fix.report), 'utf8').match(/^#+\s*Notes\b[^\n]*\n([\s\S]*?)(?=^#+\s|$(?![\s\S]))/m) || [])[1]?.trim().slice(0, 3000) || ''; } catch { /* no report */ }
-    const pr = await (await api(`/repos/${repo}/pulls`, { method: 'POST', body: JSON.stringify({ title: `Fix CI failure in ${run.name} on ${run.head_branch}`, head: branch, base: run.head_branch,
-      body: prBody({ failure, changed: changed.map((c) => `- \`${c}\``).join('\n'), notes, verify: `\`${verify.cmd || 'verify'}\`: ${verify.status}${verify.sandbox && verify.sandbox !== 'none' ? ` (sandbox: ${verify.sandbox})` : ''}` }) }) })).json();
+    let pr;
+    try {
+      pr = await (await api(`/repos/${repo}/pulls`, { method: 'POST', body: JSON.stringify({ title: `Fix CI failure in ${run.name} on ${run.head_branch}`, head: branch, base: run.head_branch,
+        body: prBody({ failure, changed: changed.map((c) => `- \`${c}\``).join('\n'), notes, verify: `\`${verify.cmd || 'verify'}\`: ${verify.status}${verify.sandbox && verify.sandbox !== 'none' ? ` (sandbox: ${verify.sandbox})` : ''}` }) }) })).json();
+    } catch (e) {
+      // the fix is pushed and passed verify: say where it is, so nobody has to find it
+      summary(`CI fix: the fix is pushed to branch ${branch}, but opening the pull request failed (${e.message}). Open it by hand: https://github.com/${repo}/compare/${encodeURIComponent(run.head_branch)}...${encodeURIComponent(branch)}?expand=1`);
+      return 1;
+    }
     summary(`CI fix: pull request opened: ${pr.html_url}`);
     return 0;
   } catch (e) { summary(`CI fix failed: ${e.message}`); return 1; }

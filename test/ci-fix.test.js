@@ -72,8 +72,10 @@ test('main on a passing fix pushes only the fix ref and opens a PR into the fail
   assert.ok(!body.body.includes('.sanchalak'), 'run files are never part of the fix');
   assert.match(body.body, /off-by-one in paginate/);
   assert.match(body.body, /`npm test`: PASS \(sandbox: bwrap\)/);
-  const add = gitCalls.find((a) => a[0] === 'add');
-  assert.ok(add.includes(':(exclude).sanchalak'));
+  // add everything, then unstage the run folder (naming it in the add fails when it is gitignored)
+  assert.deepEqual(gitCalls.find((a) => a[0] === 'add'), ['add', '-A']);
+  assert.deepEqual(gitCalls.find((a) => a[0] === 'reset'), ['reset', '-q', '--', '.sanchalak']);
+  assert.ok(gitCalls.findIndex((a) => a[0] === 'reset') > gitCalls.findIndex((a) => a[0] === 'add'), 'unstaged after the add');
   assert.ok(gitCalls.find((a) => a.includes('commit')).includes('user.name=sanchalak'), 'a commit identity: runners have none');
 });
 
@@ -116,4 +118,31 @@ test("fixFiles: the breaking commit's files, then the failing tests, as reposito
   assert.deepEqual(fixFiles({ failure, changed: ['src/evalstats.js'] }), ['src/evalstats.js', 'test/evals.test.js', 'test/b.test.js']);
   assert.deepEqual(fixFiles({ failure, changed: [], exists: (f) => f !== 'test/b.test.js' }), ['test/evals.test.js']);
   assert.equal(fixFiles({ failure: '', changed: Array.from({ length: 12 }, (_, i) => `src/f${i}.js`) }).length, 8);
+});
+
+test('a network blip on GitHub is retried; if the pull request still cannot be opened, the pushed branch is named', async () => {
+  const run = async (postFails) => {
+    const dir = tmp(), eventPath = path.join(dir, 'event.json'), summary = path.join(dir, 'summary.md');
+    fs.writeFileSync(eventPath, JSON.stringify(event()));
+    fs.writeFileSync(path.join(dir, 'report.md'), '## RESULT: DONE\n');
+    const exec = (cmd, args) => cmd === 'git' ? (args[0] === 'status' ? ' M src/a.js\n' : '')
+      : args.includes('verify') ? JSON.stringify({ status: 'PASS', cmd: 'npm test' }) : JSON.stringify({ winner: 'kilo-free', report: 'report.md' });
+    let posts = 0;
+    const fetch = async (url, options = {}) => {
+      if (url.includes('/pulls?state=open')) return { ok: true, json: async () => [] };
+      if (url.includes('/jobs?')) return { ok: true, json: async () => ({ jobs: [] }) };
+      if (options.method === 'POST') { posts++; if (posts <= postFails) throw new TypeError('fetch failed'); return { ok: true, json: async () => ({ html_url: 'https://github.com/o/r/pull/9' }) }; }
+      throw new Error(`unexpected fetch ${url}`);
+    };
+    const code = await main({ GITHUB_EVENT_PATH: eventPath, GITHUB_REPOSITORY: 'o/r', GITHUB_TOKEN: 't', GITHUB_WORKSPACE: dir, RUNNER_TEMP: dir, GITHUB_STEP_SUMMARY: summary }, { exec, fetch, wait: async () => {} });
+    return { code, posts, text: fs.readFileSync(summary, 'utf8') };
+  };
+  const blip = await run(1);
+  assert.equal(blip.code, 0);
+  assert.equal(blip.posts, 2, 'one retry');
+  assert.match(blip.text, /pull request opened: https:\/\/github\.com\/o\/r\/pull\/9/);
+  const down = await run(9);
+  assert.equal(down.code, 1);
+  assert.equal(down.posts, 3, 'three tries, then it stops');
+  assert.match(down.text, /fix is pushed to branch sanchalak\/ci-fix-42[\s\S]*compare\/feature\.\.\.sanchalak%2Fci-fix-42/);
 });
