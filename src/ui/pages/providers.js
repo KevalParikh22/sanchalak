@@ -11,7 +11,14 @@ function addDialog() {
       <div class="row" style="gap:10px;flex-wrap:wrap"><input type="search" id="g-q" placeholder="Search: groq, coding, free…" value="${esc(gFilter.q)}" style="max-width:280px" aria-label="Search providers">
       <div class="chips">${GCATS.map(([k, l]) => `<button class="chip ${gFilter.cat === k ? 'on' : ''}" data-gcat="${k}" aria-pressed="${gFilter.cat === k}">${l}</button>`).join('')}</div><span class="note" id="g-count">${S.catalog.filter(gMatch).length} shown</span></div>
       <div class="providers-add-grid">${S.catalog.map((x) => `<article class="gcard" data-gid="${esc(x.id)}" ${gMatch(x) ? '' : 'hidden'}><div class="prov-head"><b>${esc(x.label)}</b><span class="spacer"></span><a class="note" href="${esc(GUIDE(x.id))}" target="_blank" rel="noopener">guide</a></div><p class="note">${esc(x.about)}</p>${x.free ? `<p class="note"><b>Free:</b> ${esc(x.free.replace(/^Free:\s*/i, ''))}</p>` : ''}${x.privacy ? `<p class="note warn">${esc(x.privacy)}</p>` : ''}<button class="btn small" data-gadd="${esc(x.id)}">${x.added ? 'Enable' : 'Choose'}</button></article>`).join('')}</div>
-      <p class="note" id="g-none" ${S.catalog.some(gMatch) ? 'hidden' : ''}>Nothing matches.</p>`;
+      <p class="note" id="g-none" ${S.catalog.some(gMatch) ? 'hidden' : ''}>Nothing matches. Any OpenAI-compatible endpoint works: add it as a custom provider below.</p>
+      <details class="more providers-add-custom"><summary>${icon('plus')} Custom provider (any OpenAI-compatible endpoint or another CLI agent)</summary>
+        <div class="fields"><div><label class="f" for="np-name">Name</label><input type="text" id="np-name" placeholder="e.g. company-gateway"></div>
+        <div><label class="f" for="np-type">Type</label><select id="np-type"><option value="openai">OpenAI-compatible API</option><option value="anthropic">Anthropic API</option><option value="cli">CLI agent</option></select></div>
+        <div><label class="f" for="np-base">Base URL / CLI preset</label><input type="text" id="np-base" placeholder="https://api.example.com/v1  or  codex, grok, aider…"></div>
+        <div><label class="f" for="np-key">API key env var</label><input type="text" id="np-key" placeholder="EXAMPLE_API_KEY"></div>
+        <div><label class="f" for="np-model">Model</label><input type="text" id="np-model"></div></div>
+        <div class="row" style="margin-top:10px"><button class="btn" id="np-add">Add</button></div></details>`;
   else if (gStep === 2 && c) body = `<div class="prov-head"><h2 id="g-dlg-t" style="margin:0">${c.added ? 'Enable' : 'Add'} ${esc(c.label)}</h2><span class="spacer"></span><a class="note" href="${esc(GUIDE(c.id))}" target="_blank" rel="noopener">guide</a></div>
       <p class="note">${esc(c.about)}</p>
       ${c.free ? `<p class="note"><b>Free:</b> ${esc(c.free.replace(/^Free:\s*/i, ''))}</p>` : ''}

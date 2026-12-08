@@ -477,3 +477,8 @@ test('redirect map sends quota and free to providers with Free filter and views 
   assert.match(quotaJs, /function loadQuota\(\)/);
   assert.match(quotaJs, /function bindFree\(\)/);
 });
+
+test('Add provider step 1 keeps the custom provider form (any OpenAI-compatible endpoint or CLI agent)', () => {
+  const js = fs.readFileSync(new URL('../src/ui/pages/providers.js', import.meta.url), 'utf8');
+  for (const id of ['np-name', 'np-type', 'np-base', 'np-key', 'np-model', 'np-add']) assert.ok(js.includes(`id="${id}"`), id);
+});
