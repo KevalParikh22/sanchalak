@@ -1,5 +1,6 @@
 // Rate-limit cooldowns (shared across projects) and per-provider parallel slots (moved out of core.js unchanged, V12).
 import path from 'node:path';
+import fs from 'node:fs';
 import { GLOBAL_DIR, readJSON, writeJSON } from './util.js';
 
 // ---------------- cooldowns (shared across projects) ----------------
@@ -26,10 +27,56 @@ export const modelKey = (name, model) => `${name}@${model || '(default)'}`;
 
 // V8: a provider with maxParallel (agy: 1) runs that many calls at once in this process; the rest wait their turn
 const slots = new Map();
+const STALE_SLOT_MS = 6 * 60 * 60 * 1000;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function staleSlot(file) {
+  try {
+    const stat = fs.statSync(file);
+    if (Date.now() - stat.mtimeMs > STALE_SLOT_MS) return true;
+    const [pidText] = fs.readFileSync(file, 'utf8').trim().split(/\s+/);
+    const pid = Number(pidText);
+    if (!Number.isSafeInteger(pid) || pid <= 0) return true;
+    try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; }
+  } catch (e) { return e.code === 'ENOENT'; }
+}
+
+async function takeFileSlot(name, limit, onWait) {
+  const safeName = String(name).replace(/[^a-zA-Z0-9._-]/g, '');
+  const dir = path.join(GLOBAL_DIR, 'slots', safeName);
+  fs.mkdirSync(dir, { recursive: true });
+  let waiting = false;
+  while (true) {
+    for (let i = 0; i < limit; i++) {
+      const file = path.join(dir, `slot-${i}`);
+      try {
+        fs.writeFileSync(file, `${process.pid} ${Date.now()}`, { flag: 'wx' });
+        return file;
+      } catch (e) {
+        if (e.code !== 'EEXIST') throw e;
+        if (staleSlot(file)) {
+          try { fs.unlinkSync(file); } catch (removeError) { if (removeError.code !== 'ENOENT') throw removeError; }
+          continue;
+        }
+      }
+    }
+    if (!waiting) { onWait?.(); waiting = true; }
+    await sleep(1000);
+  }
+}
+
 export async function withSlot(name, limit, fn, onWait) {
   if (!(limit > 0)) return fn();
   const s = slots.get(name) || { busy: 0, queue: [] };
   slots.set(name, s);
-  if (s.busy >= limit) { onWait?.(); await new Promise((resolve) => s.queue.push(resolve)); } else s.busy++;
-  try { return await fn(); } finally { const nextUp = s.queue.shift(); if (nextUp) nextUp(); else s.busy--; }
+  let notified = false;
+  if (s.busy >= limit) { onWait?.(); notified = true; await new Promise((resolve) => s.queue.push(resolve)); } else s.busy++;
+  let file;
+  try {
+    file = await takeFileSlot(name, limit, () => { if (!notified) { onWait?.(); notified = true; } });
+    return await fn();
+  } finally {
+    if (file) { try { fs.unlinkSync(file); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
+    const nextUp = s.queue.shift(); if (nextUp) nextUp(); else s.busy--;
+  }
 }
