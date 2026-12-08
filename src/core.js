@@ -24,6 +24,7 @@ import { compactDiff } from './diffview.js';
 import { snapshot as snapshotLocal } from './localfiles.js';
 import { skillsForTask } from './skills.js';
 import { createWorktree, openWorktree, commitWorktree, removeWorktree, readWorktreeMeta, writeWorktreeMeta } from './worktree.js';
+import os from 'node:os';
 import { writeJSON, timestamp, rel, untilText, run as runCmd, GLOBAL_DIR, readJSON } from './util.js';
 import { stepText } from './progress.js';
 import { budgetBlock, estimateCost, recordUsage, recordSaving, CHARS_PER_TOKEN } from './usage.js';
@@ -496,7 +497,7 @@ async function dispatchOnce(cfg, opts) {
   fs.writeFileSync(path.join(runDir, 'task.md'), body);
   // what the run is doing now, for the Runs page while summary.json doesn't exist yet (it's written at the end)
   const liveFile = path.join(runDir, 'live.json'), liveStart = new Date().toISOString();
-  live = (e) => { const step = stepText(e); if (step) try { writeJSON(liveFile, { role, task: opts.taskId || null, plan: opts.planPath || null, startedAt: liveStart, step, since: new Date().toISOString(), limitMs: e.type === 'try' ? e.limitMs || 0 : 0 }); } catch { /* the page shows "running" */ } };
+  live = (e) => { const step = stepText(e); if (step) try { writeJSON(liveFile, { role, task: opts.taskId || null, plan: opts.planPath || null, startedAt: liveStart, step, since: new Date().toISOString(), limitMs: e.type === 'try' ? e.limitMs || 0 : 0, pid: process.pid, host: os.hostname() }); } catch { /* the page shows "running" */ } };
   live({ type: 'start' });
 
   const summary = {
