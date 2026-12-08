@@ -47,7 +47,7 @@ function unfinishedState(dir, limitMs = 0, now = Date.now(), live = null) {
   // a live pid, or one from another host / that can't be told apart, keeps the idle rule as backstop
   if (live && Number.isInteger(live.pid) && live.pid > 0 && live.host === os.hostname()) {
     try { process.kill(live.pid, 0); }
-    catch (e) { if (e && e.code === 'ESRCH') return { state: 'stopped', lastActivity: now ? new Date(now).toISOString() : null }; }
+    catch (e) { if (e && e.code === 'ESRCH') return { state: 'stopped', lastActivity: last ? new Date(last).toISOString() : null }; }
   }
   return now - last > Math.max(STALE_MS, 2 * limitMs) ? { state: 'stopped', lastActivity: last ? new Date(last).toISOString() : null } : { state: 'running' };
 }
