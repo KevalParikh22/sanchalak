@@ -1,7 +1,40 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import { isolateHome, tmpdir, fakeBins, uiSource, uiScripts, uiScript } from './helpers.js';
+
+const stateJs = fs.readFileSync(new URL('../src/ui/state.js', import.meta.url), 'utf8');
+/** One function's source from state.js, matched by the braces, so a vm test runs the real loader. */
+function functionSource(name) {
+  const start = stateJs.indexOf(`function ${name}(`);
+  if (start < 0) throw new Error(`${name} is not in state.js`);
+  let depth = 0;
+  for (let i = stateJs.indexOf('{', start); i < stateJs.length; i++) {
+    if (stateJs[i] === '{') depth++;
+    else if (stateJs[i] === '}' && --depth === 0) return stateJs.slice(start, i + 1);
+  }
+  throw new Error(`${name} has no closing brace`);
+}
+/** loadAccounts on the page's globals: S, api and toast are fakes; accountsData starts empty. */
+function accountsHarness({ S: state, api }) {
+  const calls = [], toasts = [];
+  const ctx = vm.createContext({
+    S: state,
+    tab: 'providers',
+    Date,
+    render: () => {},
+    toast: (m) => toasts.push(m),
+    api: (...args) => { calls.push(args); return api(...args); },
+  });
+  vm.runInContext(`let accountsData = null, accountsAt = 0;\n${functionSource('loadAccounts')}`, ctx);
+  return {
+    calls,
+    toasts,
+    run: (force = false) => vm.runInContext(`loadAccounts(${force})`, ctx),
+    accountsData: () => JSON.parse(vm.runInContext('JSON.stringify(accountsData)', ctx)),
+  };
+}
 
 process.env.SANCHALAK_EXPERIMENTAL = 'accounts';
 const home = isolateHome();
@@ -85,4 +118,35 @@ test('the served UI page has the account badge and the terminal sign-in dialog',
     assert.match(page, /<dialog id="account-signin"[\s\S]*sanchalak never sees your password or token[\s\S]*<\/dialog>/);
     assert.ok(script.includes('cmd(`sanchalak accounts login ${provider} ${label}`)'));
   } finally { ui.server.closeAllConnections?.(); ui.server.close(); }
+});
+
+test('accounts off: loadAccounts makes no request and shows no toast, even when forced', async () => {
+  for (const state of [{}, { accountKinds: [] }, null]) {
+    const h = accountsHarness({ S: state, api: async () => { throw new Error('not available'); } });
+    await h.run();
+    await h.run(true);
+    assert.deepEqual(h.calls, [], `no /api/accounts request for ${JSON.stringify(state)}`);
+    assert.deepEqual(h.toasts, [], `no toast for ${JSON.stringify(state)}`);
+    assert.equal(h.accountsData(), null);
+  }
+});
+
+test('accounts on: loadAccounts asks /api/accounts and keeps its data without a toast', async () => {
+  const data = { providers: { 'codex-cli': [{ label: 'default', state: 'ready', enabled: true }] } };
+  const h = accountsHarness({ S: { accountKinds: ['codex-cli'] }, api: async () => data });
+  await h.run();
+  assert.deepEqual(h.calls, [['GET', '/api/accounts']]);
+  assert.deepEqual(h.toasts, []);
+  assert.deepEqual(h.accountsData(), data);
+});
+
+test('a 404 while the page is open clears the accounts data without a toast, other errors still toast', async () => {
+  const gone = accountsHarness({ S: { accountKinds: ['codex-cli'] }, api: async () => { throw new Error('not available'); } });
+  await gone.run();
+  assert.deepEqual(gone.toasts, [], 'a switched-off feature is not an error to show');
+  assert.deepEqual(gone.accountsData(), { providers: {} });
+
+  const broken = accountsHarness({ S: { accountKinds: ['codex-cli'] }, api: async () => { throw new Error('db is locked'); } });
+  await broken.run();
+  assert.deepEqual(broken.toasts, ['db is locked']);
 });
