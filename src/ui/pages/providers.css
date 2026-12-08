@@ -436,3 +436,9 @@
     flex-basis: 100%;
   }
 }
+
+/* Add provider dialog: wide enough for a 3-column catalogue; the steps in one row (the buttons are the stepper, so the text line is not repeated) */
+#g-dlg { width: min(960px, calc(100vw - 32px)); }
+.providers-add-steps { flex-direction: row; flex: none; justify-content: flex-start; align-items: center; flex-wrap: wrap; } /* the global nav rule (sidebar) makes navs a column */
+.providers-add-steps > .note { display: none; }
+.providers-add-steps .btn { width: auto; flex: 0 0 auto; }
