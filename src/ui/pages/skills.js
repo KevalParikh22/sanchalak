@@ -7,6 +7,33 @@ const SKILL_SCOPE = {
   project: ['this project', 'Only this project'],
 };
 
+function shortSkillPath(p) {
+  const raw = String(p || '');
+  if (!raw) return '';
+  const norm = raw.replace(/\\/g, '/');
+  const root = typeof S !== 'undefined' && S?.root ? String(S.root).replace(/[\\/]+$/, '') : '';
+  if (root) {
+    const rootNorm = root.replace(/\\/g, '/');
+    if (norm === rootNorm) return '.';
+    if (norm.startsWith(rootNorm + '/')) return `./${norm.slice(rootNorm.length + 1)}`;
+  }
+  const home = typeof S !== 'undefined' && S?.env?.home ? String(S.env.home).replace(/[\\/]+$/, '') : '';
+  if (home) {
+    const homeNorm = home.replace(/\\/g, '/');
+    if (norm === homeNorm) return '~';
+    if (norm.startsWith(homeNorm + '/')) {
+      return typeof tilde === 'function' && S.env.home === home ? tilde(raw) : `~${norm.slice(homeNorm.length)}`;
+    }
+  }
+  const builtin = norm.match(/(?:^|\/)(defaults\/skills\/.+)$/);
+  if (builtin) return builtin[1];
+  if (/^(?:\/|[A-Za-z]:\/)/.test(norm)) {
+    const parts = norm.split('/').filter(Boolean);
+    return parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : (parts.at(-1) || norm);
+  }
+  return raw;
+}
+
 function skillWhen(w = {}) {
   const parts = [
     w.roles && `roles <span class="mono">${esc(w.roles)}</span>`,
@@ -45,7 +72,8 @@ function renderSkillListItem(s, selectedName) {
 function renderSkillDetail(s) {
   if (!s) return '';
   const [scopeLabel, scopeWhy] = SKILL_SCOPE[s.scope] || [s.scope, ''];
-  const fileText = typeof tilde === 'function' ? tilde(s.file || '') : (s.file || '');
+  const fullFile = s.file || '';
+  const fileText = shortSkillPath(fullFile);
   const actions = `<div class="skills-detail-acts">
     <button type="button" class="btn small primary" data-skedit="${esc(s.name)}">${s.scope === 'builtin' ? 'View' : 'Edit'}</button>
     ${s.scope === 'builtin' ? '' : (skRm === s.name
@@ -62,7 +90,7 @@ function renderSkillDetail(s) {
     <p class="skills-detail-desc">${esc(s.description || 'No description')}</p>
     <div class="skills-detail-meta">
       <div class="skills-meta-row"><span class="skills-meta-label">When it applies</span><span>${skillWhen(s.when)}</span></div>
-      <div class="skills-meta-row"><span class="skills-meta-label">File</span><span class="mono skills-meta-file">${esc(fileText)}</span></div>
+      <div class="skills-meta-row"><span class="skills-meta-label">File</span><span class="mono skills-meta-file"${fullFile ? ` title="${esc(fullFile)}"` : ''}>${esc(fileText)}</span></div>
     </div>
     <div class="skills-detail-text-wrap">
       <div class="skills-meta-label">SKILL.md</div>
@@ -120,7 +148,8 @@ function openSkillEditDrawer(name) {
   skOpen = name;
   skNew = false;
   skGh = null;
-  const fileText = typeof tilde === 'function' ? tilde(s.file || '') : (s.file || '');
+  const fullFile = s.file || '';
+  const fileText = shortSkillPath(fullFile);
   const body = `<div class="skills-drawer-form">
     <textarea class="skills-editor" id="sk-text-${esc(s.name)}" rows="18" spellcheck="false" ${s.scope === 'builtin' ? 'readonly' : ''} aria-label="SKILL.md of ${esc(s.name)}">${esc(skDraft[s.name] ?? s.text)}</textarea>
     ${s.scope === 'builtin' ? `<p class="note">Built in, so read-only. To change it, create a skill named <span class="mono">${esc(s.name)}</span> in your library: yours overrides this one.</p>` : ''}
@@ -131,7 +160,7 @@ function openSkillEditDrawer(name) {
   openDrawer(dsDrawer({
     id: 'sk-edit-drawer',
     title: s.scope === 'builtin' ? s.name : `Edit ${s.name}`,
-    sub: `<span class="mono">${esc(fileText)}</span>`,
+    sub: `<span class="mono"${fullFile ? ` title="${esc(fullFile)}"` : ''}>${esc(fileText)}</span>`,
     body,
     actions,
   }), { onClose: () => { skOpen = null; } });
@@ -291,9 +320,11 @@ Object.assign(views, {
       <p class="sub">One skill library for your controller and every worker. Skills that are on are copied into <span class="mono">.claude/skills</span> and <span class="mono">.agents/skills</span> for agents, and API workers get the text of the ones that match their task.</p></div>`;
     if (!skillsData) { loadSkills(); return head + dsSkeleton(4); }
     const list = skillsData.skills || [];
-    const globalDir = typeof tilde === 'function' ? tilde(skillsData.dirs?.global || '') : (skillsData.dirs?.global || '');
-    const projectDir = typeof tilde === 'function' ? tilde(skillsData.dirs?.project || '') : (skillsData.dirs?.project || '');
-    const dirsNote = `<p class="note skills-dirs">Libraries: yours in <span class="mono">${esc(globalDir)}</span>, this project's in <span class="mono">${esc(projectDir)}</span>. The same from the terminal: <span class="mono">sanchalak skills</span>.</p>`;
+    const rawGlobalDir = skillsData.dirs?.global || '';
+    const rawProjectDir = skillsData.dirs?.project || '';
+    const globalDir = shortSkillPath(rawGlobalDir);
+    const projectDir = shortSkillPath(rawProjectDir);
+    const dirsNote = `<p class="note skills-dirs">Libraries: yours in <span class="mono"${rawGlobalDir ? ` title="${esc(rawGlobalDir)}"` : ''}>${esc(globalDir)}</span>, this project's in <span class="mono"${rawProjectDir ? ` title="${esc(rawProjectDir)}"` : ''}>${esc(projectDir)}</span>. The same from the terminal: <span class="mono">sanchalak skills</span>.</p>`;
     if (!list.length) {
       skSelected = null;
       const empty = dsEmpty({

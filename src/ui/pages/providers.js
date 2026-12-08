@@ -72,8 +72,9 @@ const quotaState = () => (typeof quotaData === 'undefined' ? null : quotaData);
 function loadProviderQuota() {
   if (pQuotaLoading || quotaState() || typeof quotaData === 'undefined') return;
   pQuotaLoading = true;
-  api('GET', '/api/quota').then((d) => { quotaData = d.quota; pQuotaLoading = false; if (tab === 'providers') { render(); if (pDrawer) openProviderDrawer(pDrawer); } }, () => { pQuotaLoading = false; });
+  api('GET', '/api/quota').then((d) => { quotaData = d.quota; if (typeof agentData !== 'undefined') agentData = d.agents || {}; pQuotaLoading = false; if (tab === 'providers') { render(); if (pDrawer) openProviderDrawer(pDrawer); } }, () => { pQuotaLoading = false; });
 }
+const agentState = () => (typeof agentData === 'undefined' ? null : agentData);
 const freeState = () => (typeof freeData === 'undefined' ? null : freeData);
 function ensureFreeData() {
   if (freeState() || typeof loadQuota !== 'function') return;
@@ -109,8 +110,23 @@ function applyProviderFilter() {
   const none = $('#p-none'); if (none) none.hidden = Object.keys(W.providers).some((n) => pMatch(n));
   const count = $('#p-count'); if (count) count.textContent = `${Object.keys(W.providers).filter((n) => pMatch(n)).length} shown`;
 }
+// coding agents publish no plan limits: what sanchalak counts locally is all there is to show
+function providerAgentQuota(n) {
+  const s = provStatus(n), a = agentState()?.[n];
+  if (!agentState()) loadProviderQuota();
+  const runs5h = a?.runs5h || 0, runsWeek = a?.runsWeek || 0;
+  const runs = runs5h || runsWeek
+    ? `<div>${esc(`${runs5h} runs in 5 h · ${runsWeek} this week`)}</div>`
+    : '<span class="note">No runs yet</span>';
+  const limited = s.cooling || a?.lastLimited;
+  // until is epoch ms (or an ISO date): new Date reads both; without a known reset, say only that it was limited
+  const resetsInMs = a?.lastLimited?.resetsInMs ?? (s.cooling?.until ? new Date(s.cooling.until).getTime() - Date.now() : 0);
+  const warn = limited ? `<div class="providers-rate-limited">${esc(resetsInMs > 0 ? `Rate-limited · resets in ${inWords(resetsInMs)}` : 'Rate-limited recently')}</div>` : '';
+  return runs + warn;
+}
 function providerQuota(n) {
   if (locOf(n) === 'local-model') return '<span class="note">Unlimited local</span>';
+  if (W.providers[n]?.type === 'cli') return providerAgentQuota(n);
   const q = quotaState()?.[n];
   if (!q) { loadProviderQuota(); return '<span class="note">No daily limit</span>'; }
   const limit = (q.limits || []).find((l) => l.per === 'day' && (l.requests || l.tokens));
@@ -203,13 +219,24 @@ function providerLimitsHtml(n) {
   return `<section class="providers-limits"><div class="providers-limits-head"><h3>Free limits</h3>${trainsPill(q.trains)}${q.bonus ? `<span class="pill info">${esc(`bonus: ${q.bonus}`)}</span>` : ''}</div>
     <ul class="providers-limit-list">${q.limits.map((l) => row(l, 'requests') + row(l, 'tokens')).join('')}</ul></section>`;
 }
+// the same commands Setup shows on an agent card: install while it is missing, then sign in
+function providerAgentSetup(n) {
+  const p = W.providers[n];
+  if (p?.type !== 'cli') return '';
+  const preset = (S.presets || {})[p.preset] || {};
+  const alt = /\(or: /.test(preset.install || '') ? preset.install.split(/\(or: /)[1].replace(/\)$/, '') : '';
+  return `<section class="providers-agent-setup"><h3>Install and sign in</h3>
+    <p class="note">Plan limits aren't published; sanchalak counts its own use and moves on when an agent is rate-limited.</p>
+    ${preset.installed || !preset.install ? '' : `<span class="note">Install</span>${cmd(preset.install.split(/\s+\(or: /)[0])}${alt ? `<span class="note">or: <span class="mono">${esc(alt)}</span></span>` : ''}`}
+    ${preset.login ? `<span class="note">Sign in</span>${cmd(preset.login.split(/\s+\(/)[0])}${/\s\(/.test(preset.login) ? `<span class="note">${esc(preset.login.slice(preset.login.search(/\s\(/)).trim().replace(/^\(|\)$/g, ''))}</span>` : ''}` : ''}</section>`;
+}
 function providerDrawerHtml(n) {
   const x = statusOf(n), why = x.why && x.why !== 'Ready' && x.why !== x.label ? `<p class="note">${esc(x.why)}</p>` : '';
   return dsDrawer({
     id: 'provider-drawer',
     title: n,
     sub: `<span title="${esc(x.why)}">${dsStatus(x.cls || 'neutral', x.label)}</span>`,
-    body: `${why}<div id="provider-stats">${dsSkeleton(4)}</div>${providerLimitsHtml(n)}<div class="providers-settings"><h3>Settings</h3>${providerSettings(n)}</div>`,
+    body: `${why}<div id="provider-stats">${dsSkeleton(4)}</div>${providerLimitsHtml(n)}${providerAgentSetup(n)}<div class="providers-settings"><h3>Settings</h3>${providerSettings(n)}</div>`,
     actions: `<div class="providers-actions"><button type="button" class="btn primary small" data-test="${esc(n)}">${icon('test')} Test connection</button><div class="note" id="test-${esc(n)}" role="status"></div></div>`,
   });
 }
@@ -239,6 +266,7 @@ function openProviderDrawer(n) {
   bindProviders();
   bindProviderRows();
   if (typeof bindFree === 'function') bindFree();
+  if (typeof bindCopy === 'function') bindCopy();
   loadDrawerAccounts(n);
   refreshProviderStats(n);
 }
@@ -271,26 +299,40 @@ function freeCatalogue() {
   ensureFreeData();
   const rows = Array.isArray(freeState()) ? freeState() : null;
   const loadBtn = `<button class="btn small" data-loadfree="1">${freeModels ? `${freeModels.length} free models loaded` : 'Load free models'}</button>`;
-  if (!rows) return `<section class="providers-free-catalog" id="free-catalog" aria-labelledby="free-catalog-title"><div class="head" style="margin-top:8px"><h2 id="free-catalog-title" style="margin:0">Free providers you can add</h2><span class="spacer"></span>${loadBtn}<p class="sub">Every free route sanchalak can use, including ones you can add in one command.</p></div>${dsSkeleton(4)}</section>`;
-  const pick = rows.filter((r) => r.add || r.signup);
   const head = `<div class="head" style="margin-top:8px"><h2 id="free-catalog-title" style="margin:0">Free providers you can add</h2><span class="spacer"></span>${loadBtn}<p class="sub">Every free route sanchalak can use, including ones you can add in one command.</p></div>`;
-  if (!pick.length) return `<section class="providers-free-catalog" id="free-catalog" aria-labelledby="free-catalog-title">${head}${dsEmpty({ icon: 'free', title: 'No free providers found', text: 'The catalog did not load. Run sanchalak free in a terminal to see the error.' })}</section>`;
+  if (!rows) return `<section class="providers-free-catalog" id="free-catalog" aria-labelledby="free-catalog-title">${head}${dsSkeleton(4)}</section>`;
+  // the old Free models page's four groups: what is on, what one command adds, what runs here, and checked-by-hand signups
+  const groups = [
+    ['In use', rows.filter((r) => r.enabled && r.category !== 'local' && r.category !== 'directory')],
+    ['Ready to add', rows.filter((r) => !r.enabled && r.add && r.category !== 'local' && r.category !== 'directory')],
+    ['Run on this machine', rows.filter((r) => r.category === 'local')],
+    ['More free providers (sign up first)', rows.filter((r) => r.category === 'directory')],
+  ].filter(([, list]) => list.length);
+  if (!groups.length) return `<section class="providers-free-catalog" id="free-catalog" aria-labelledby="free-catalog-title">${head}${dsEmpty({ icon: 'free', title: 'No free providers found', text: 'The catalog did not load. Run sanchalak free in a terminal to see the error.' })}</section>`;
   const keyPill = (k) => `<span class="pill ${k === 'set' || k === 'not needed' ? 'ok' : k === 'needed' ? 'warn' : ''}">key: ${esc(k)}</span>`;
-  const table = dsTable({
+  const table = (list) => dsTable({
     cols: [
       { key: 'provider', label: 'Provider' },
       { key: 'limits', label: 'Free limits' },
       { key: 'data', label: 'Data use' },
       { key: 'action', label: '' },
     ],
-    rows: pick.map((r) => ({
-      provider: `<b>${esc(r.label)}</b> <span class="note mono">${esc(r.id)}</span><div class="row" style="margin-top:4px;gap:6px">${r.category === 'directory' ? '' : keyPill(r.key)}${r.bonus ? `<span class="pill info">${esc(r.bonus)}</span>` : ''}</div>`,
-      limits: r.limits.length ? r.limits.map((l) => `<div>${esc(limitText(l))}</div>`).join('') : `<span class="note">${esc(r.free || 'not published')}</span>`,
-      data: r.category === 'directory' ? '<span class="note">check their terms</span>' : trainsPill(r.trains),
-      action: r.add ? copyIcon(r.add, 'Command copied: run it in a terminal', `Copy: ${r.add}`) : r.signup ? `<a class="btn small" href="${esc(safeUrl(r.signup))}" target="_blank" rel="noopener">${icon('ext')} Sign up</a>` : '',
-    })),
+    rows: list.map((r) => {
+      const openName = r.name && W.providers[r.name]
+        ? r.name
+        : Object.keys(W.providers).find((k) => k === r.id || W.providers[k]?.catalog === r.id) || r.name || r.id;
+      return {
+        provider: `<b>${esc(r.label)}</b> <span class="note mono">${esc(r.id)}</span><div class="row" style="margin-top:4px;gap:6px">${r.category === 'directory' ? '' : keyPill(r.key)}${r.bonus ? `<span class="pill info">${esc(r.bonus)}</span>` : ''}</div>`,
+        limits: (r.limits || []).length ? r.limits.map((l) => `<div>${esc(limitText(l))}</div>`).join('') : `<span class="note">${esc(r.free || 'not published')}</span>`,
+        data: r.category === 'directory' ? '<span class="note">check their terms</span>' : trainsPill(r.trains),
+        action: r.enabled && openName
+          ? `<a class="btn small providers-free-open" href="#" data-popen="${esc(openName)}">On</a>`
+          : r.add ? copyIcon(r.add, 'Command copied: run it in a terminal', `Copy: ${r.add}`)
+            : r.signup ? `<a class="btn small" href="${esc(safeUrl(r.signup))}" target="_blank" rel="noopener">${icon('ext')} Sign up</a>` : '',
+      };
+    }),
   });
-  return `<section class="providers-free-catalog" id="free-catalog" aria-labelledby="free-catalog-title">${head}${table}</section>`;
+  return `<section class="providers-free-catalog" id="free-catalog" aria-labelledby="free-catalog-title">${head}${groups.map(([title, list]) => `<section class="providers-free-group"><h3 class="sec">${esc(title)} <span class="note">${list.length}</span></h3>${table(list)}</section>`).join('')}</section>`;
 }
 
 Object.assign(views, {
@@ -334,7 +376,12 @@ function bindProviders() {
   document.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => { const n = b.dataset.del; if (pDrawer === n) { pDrawer = null; closeDrawer(); } delete W.providers[n]; for (const c of Object.values(W.roles)) { const i = c.indexOf(n); if (i >= 0) c.splice(i, 1); } markDirty(); render(); });
   // the search and the filter tabs combine; neither resets the other, and the search keeps focus
   const pq = $('#p-q'); if (pq) pq.oninput = () => { pQuery = pq.value; applyProviderFilter(); };
-  document.querySelectorAll('[data-seg="prov-filter"]').forEach((b) => b.onclick = () => { pFilter = b.dataset.value; applyProviderFilter(); });
+  document.querySelectorAll('[data-seg="prov-filter"]').forEach((b) => b.onclick = () => {
+    const prev = pFilter;
+    pFilter = b.dataset.value;
+    if (pFilter === 'free' || prev === 'free') render();
+    else applyProviderFilter();
+  });
   // a card opens the drawer; its switch, menu and links keep their own actions
   document.querySelectorAll('[data-pcard]').forEach((card) => {
     const open = () => openProviderDrawer(card.dataset.pcard);
@@ -351,7 +398,7 @@ function bindLocal() {
   });
 }
 function bindProviderRows() {
-  document.querySelectorAll('[data-popen]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); openProviderDrawer(b.dataset.popen); });
+  document.querySelectorAll('[data-popen]').forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openProviderDrawer(b.dataset.popen); });
   // account changes are global and take effect at once, so their result replaces this provider's rows
   const accountApply = (r, msg) => { (accountsData ||= { providers: {} }).providers[r.provider] = r.accounts; render(); if (pDrawer) { const n = pDrawer; openProviderDrawer(n); } toast(msg); };
   // signing in happens in the user's terminal, inside the CLI's own flow: the UI only hands over the command

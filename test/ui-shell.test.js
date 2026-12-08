@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import { isolateHome, tmpdir, uiScript } from './helpers.js';
 
 isolateHome();
@@ -86,4 +87,79 @@ test('UI preferences read renamed keys with legacy fallback and write only to th
   assert.match(js, /localStorage\.getItem\('sanchalak-scope'\)\s*\|\|\s*localStorage\.getItem\('conductor-scope'\)/);
   assert.match(js, /localStorage\.setItem\('sanchalak-scope'/);
   assert.equal((js.match(/localStorage\.setItem\('conductor-(?:theme|scope)'/g) || []).length, 0);
+});
+
+test('shell.css positions #npanel beside the sidebar footer and below 960px across the bottom', () => {
+  const shellCss = fs.readFileSync(new URL('../src/ui/shell.css', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
+  // #npanel is a sibling after .app in index.html, so collapsed rule must use the sibling combinator
+  assert.match(html, /<\/div>\s*[\s\S]*?<div id="npanel"/);
+  assert.match(shellCss, /#npanel\s*\{[^}]*position:\s*fixed[^}]*top:\s*unset/s);
+  assert.match(shellCss, /#npanel\s*\{[^}]*bottom:\s*(?:var\(--s4\)|16px)/s);
+  assert.match(shellCss, /#npanel\s*\{[^}]*left:\s*calc\(var\(--side-w\)\s*\+\s*(?:var\(--s2\)|8px)\)/s);
+  assert.match(shellCss, /\.app\.side-collapsed\s*~\s*#npanel\s*\{[^}]*left:\s*calc\(var\(--side-w-collapsed\)\s*\+\s*(?:var\(--s2\)|8px)\)/s);
+  const mobileBlock = shellCss.match(/@media\s*\(max-width:\s*960px\)\s*\{([\s\S]*?\n\})/);
+  assert.ok(mobileBlock, 'expected @media (max-width: 960px) block in shell.css');
+  assert.match(mobileBlock[1], /#npanel[^}]*top:\s*unset/);
+  assert.match(mobileBlock[1], /#npanel[^}]*right:\s*(?:var\(--s2\)|8px)/);
+  assert.match(mobileBlock[1], /#npanel[^}]*bottom:\s*(?:var\(--s2\)|8px)/);
+  assert.match(mobileBlock[1], /#npanel[^}]*left:\s*(?:var\(--s2\)|8px)/);
+});
+
+test('shell.css opts select into customizable base-select with tokenized picker and option styles', () => {
+  const shellCss = fs.readFileSync(new URL('../src/ui/shell.css', import.meta.url), 'utf8');
+  const supportsBlock = shellCss.match(/@supports\s*\(appearance:\s*base-select\)\s*\{([\s\S]*?\n\})/);
+  assert.ok(supportsBlock, 'expected @supports (appearance: base-select) block in shell.css');
+  const css = supportsBlock[1];
+  assert.match(css, /select,\s*[\r\n\s]*select::picker\(select\)\s*\{[^}]*appearance:\s*base-select/);
+  assert.match(css, /select::picker\(select\)\s*\{[^}]*background:\s*var\(--panel\)/);
+  assert.match(css, /select::picker\(select\)\s*\{[^}]*border:\s*1px solid var\(--line\)/);
+  assert.match(css, /select::picker\(select\)\s*\{[^}]*border-radius:\s*var\(--r-sm\)/);
+  assert.match(css, /select::picker\(select\)\s*\{[^}]*box-shadow:\s*var\(--shadow-pop\)/);
+  assert.match(css, /select::picker\(select\)\s*\{[^}]*padding:\s*var\(--s2\)/);
+  assert.match(css, /select option\s*\{[^}]*(?:min-)?height:\s*32px/);
+  assert.match(css, /select option:hover[^{]*\{[^}]*background:\s*var\(--panel-2\)/);
+  assert.match(css, /select option:checked\s*\{[^}]*color:\s*var\(--text\)/);
+  assert.match(css, /select option::checkmark\s*\{[^}]*color:\s*var\(--brand\)/);
+});
+
+test('Setup renders This system with Coding agents link to Providers and omits the coding agents card list', () => {
+  const icons = fs.readFileSync(new URL('../src/ui/icons.js', import.meta.url), 'utf8');
+  const components = fs.readFileSync(new URL('../src/ui/components.js', import.meta.url), 'utf8');
+  const setupJs = fs.readFileSync(new URL('../src/ui/pages/setup.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(setupJs, /\bagentCard\b/);
+
+  const ctx = vm.createContext({
+    views: {},
+    localInfo: [{ id: 'ollama', label: 'Ollama', running: true }],
+    loadLocal: () => {},
+    S: {
+      version: '0.13.0',
+      controllerPreset: 'claude',
+      hasProjectConfig: true,
+      paths: { global: '/home/u/.config/sanchalak/config.json' },
+      env: { node: 'v22.0.0', git: true, conductorOnPath: true, home: '/home/u' },
+      secrets: [{ name: 'GEMINI_API_KEY', set: true }],
+      presets: {
+        claude: { label: 'Claude Code (as a worker)', installed: true, install: 'npm i -g @anthropic-ai/claude-code', login: 'claude /login', beta: false },
+        codex: { label: 'Codex CLI', installed: false, install: 'npm i -g @openai/codex (or: brew install codex)', login: 'codex login', beta: true },
+      },
+    },
+  });
+  vm.runInContext(`${icons}\n${components}\n${setupJs}`, ctx);
+
+  const html = ctx.renderSetupContent();
+  assert.doesNotMatch(html, /<h2>Coding agents<\/h2>/);
+  assert.doesNotMatch(html, /class="agents"/);
+  assert.doesNotMatch(html, /class="agent"/);
+  assert.doesNotMatch(html, /Your controller, so off as a worker/);
+  assert.match(html, /<h2>This system<\/h2>/);
+  assert.match(html, /<h2>What to do next<\/h2>/);
+  assert.match(html, /<h2>MCP and editors<\/h2>/);
+  assert.match(html, /<tr><td>Coding agents<\/td><td><span class="pill ok">1 found<\/span><\/td><td class="note"><a href="#" data-goto="providers">Manage in Providers<\/a><\/td><\/tr>/);
+
+  // Also when 0 agents are installed
+  ctx.S.presets.claude.installed = false;
+  const noneHtml = ctx.renderSetupContent();
+  assert.match(noneHtml, /<tr><td>Coding agents<\/td><td><span class="pill">none found<\/span><\/td><td class="note"><a href="#" data-goto="providers">Manage in Providers<\/a><\/td><\/tr>/);
 });

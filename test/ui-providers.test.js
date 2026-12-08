@@ -22,7 +22,7 @@ const BASE_STATUS = [
   { name: 'off-api', ready: false, location: 'cloud-api', reason: 'not set' },
 ];
 
-function createHarness({ providers = BASE_PROVIDERS, status = BASE_STATUS, quota, accounts, api } = {}) {
+function createHarness({ providers = BASE_PROVIDERS, status = BASE_STATUS, quota, agents, accounts, presets, api } = {}) {
   const calls = [];
   let renderCount = 0;
   const state = {
@@ -39,7 +39,7 @@ function createHarness({ providers = BASE_PROVIDERS, status = BASE_STATUS, quota
         { id: 'gemini', label: 'Gemini', category: 'frontier', free: 'Free tier' },
         { id: 'ollama', label: 'Ollama', category: 'local' },
       ],
-      presets: { codex: { label: 'Codex', takesModel: true, permissions: { write: 'Build', read: 'Review', readOnlyEnforced: true } } },
+      presets: presets || { codex: { label: 'Codex', takesModel: true, permissions: { write: 'Build', read: 'Review', readOnlyEnforced: true } } },
       accountKinds: ['codex'],
       builtinProviders: ['codex-cli'],
     },
@@ -76,6 +76,7 @@ function createHarness({ providers = BASE_PROVIDERS, status = BASE_STATUS, quota
   vm.runInContext(`${icons}\n${components}\n${providersJs}`, context);
   // the real page gets these from state.js and quota.js, which load after this page's script
   context.quotaData = quota;
+  context.agentData = agents;
   context.accountsData = accounts;
   context.__apiCalls = calls;
 
@@ -286,16 +287,147 @@ test('providers.css colours come only from tokens (no raw hex)', () => {
   assert.match(providersCss, /var\(--bad\)/);
 });
 
-test('Free filter shows the free catalogue section with load action and add options', () => {
+test('Free filter shows the free catalogue in four groups with On links, add actions and load button', () => {
   const h = createHarness();
   h.set('pFilter = "free"');
-  h.set("freeData = [{ id: 'groq', label: 'Groq', category: 'fast', key: 'needed', limits: [{ requests: 1000, per: 'day' }], trains: false, bonus: '', add: 'sanchalak add groq', signup: 'https://example.invalid' }]");
+  h.set(`freeData = [
+    { id: 'gemini', name: 'gemini-api', label: 'Gemini', category: 'frontier', enabled: true, key: 'set', limits: [{ requests: 500, per: 'day' }], trains: false, bonus: '', add: null },
+    { id: 'groq', label: 'Groq', category: 'fast', enabled: false, key: 'needed', limits: [{ requests: 1000, per: 'day' }], trains: false, bonus: '', add: 'sanchalak add groq' },
+    { id: 'ollama', label: 'Ollama', category: 'local', enabled: false, key: 'not needed', limits: [], free: 'Unlimited local', trains: false, bonus: '', add: 'sanchalak add ollama' },
+    { id: 'mistral-dir', label: 'Mistral', category: 'directory', enabled: false, key: 'sign up', limits: [], free: 'Free tier', trains: undefined, bonus: '', add: null, signup: 'https://example.invalid/mistral' }
+  ]`);
   const html = h.html();
   assert.match(html, /Free providers you can add/);
   assert.match(html, /data-loadfree="1"/);
   assert.match(html, /Load free models/);
-  assert.match(html, /Groq/);
-  assert.match(html, /sanchalak add groq/);
+  assert.match(html, /<h3 class="sec">In use <span class="note">1<\/span><\/h3>/);
+  assert.match(html, /<h3 class="sec">Ready to add <span class="note">1<\/span><\/h3>/);
+  assert.match(html, /<h3 class="sec">Run on this machine <span class="note">1<\/span><\/h3>/);
+  assert.match(html, /<h3 class="sec">More free providers \(sign up first\) <span class="note">1<\/span><\/h3>/);
+  assert.match(html, /In use[\s\S]*500 requests per day[\s\S]*no training on prompts[\s\S]*data-popen="gemini-api">On<\/a>/);
+  assert.doesNotMatch(html, /In use[\s\S]*data-copy="sanchalak add gemini"/);
+  assert.match(html, /Ready to add[\s\S]*sanchalak add groq/);
+  assert.match(html, /Run on this machine[\s\S]*Ollama/);
+  assert.match(html, /More free providers \(sign up first\)[\s\S]*Mistral[\s\S]*Sign up/);
+
+  h.set('freeData = []');
+  assert.match(h.html(), /No free providers found/);
+  h.set('freeData = null');
+  assert.match(h.html(), /class="ds-skeleton"/);
+});
+
+test('loadQuota stores agents from /api/quota in agentData and falls back to {} on error', async () => {
+  const quotaJs = fs.readFileSync(new URL('../src/ui/pages/quota.js', import.meta.url), 'utf8');
+  let renders = 0;
+  const ctx = vm.createContext({
+    tab: 'providers',
+    render: () => { renders++; },
+    toast: () => {},
+    api: async (_method, path) => path === '/api/quota'
+      ? { quota: { groq: { limits: [] } }, agents: { 'codex-cli': { runs5h: 2, runsWeek: 7, lastLimited: null } } }
+      : { rows: [{ id: 'groq' }] },
+  });
+  vm.runInContext(quotaJs, ctx);
+  vm.runInContext('loadQuota()', ctx);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(agentData)', ctx)), { 'codex-cli': { runs5h: 2, runsWeek: 7, lastLimited: null } });
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(quotaData)', ctx)), { groq: { limits: [] } });
+  assert.equal(renders, 1);
+
+  const errCtx = vm.createContext({
+    tab: 'providers',
+    render: () => {},
+    toast: () => {},
+    api: async () => { throw new Error('offline'); },
+  });
+  vm.runInContext(quotaJs, errCtx);
+  vm.runInContext('loadQuota()', errCtx);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(agentData)', errCtx)), {});
+});
+
+test('coding agent cards show run counts and rate-limit warnings instead of No daily limit', () => {
+  const h = createHarness({
+    agents: {
+      'codex-cli': { runs5h: 3, runsWeek: 14, lastLimited: { at: new Date().toISOString(), resetsInMs: 15 * 60_000 } },
+    },
+  });
+  const html = h.html();
+  assert.match(html, /3 runs in 5 h · 14 this week/);
+  assert.match(html, /class="providers-rate-limited">Rate-limited · resets in 15m</);
+  const codexCard = html.match(/data-pcard="codex-cli"[\s\S]*?<\/article>/)[0];
+  assert.doesNotMatch(codexCard, /No daily limit/);
+
+  const idle = createHarness({
+    agents: { 'codex-cli': { runs5h: 0, runsWeek: 0, lastLimited: null } },
+  }).html().match(/data-pcard="codex-cli"[\s\S]*?<\/article>/)[0];
+  assert.match(idle, /No runs yet/);
+  assert.doesNotMatch(idle, /Rate-limited/);
+
+  const coolingOnly = createHarness({
+    status: [
+      { name: 'codex-cli', ready: false, cooling: { until: new Date(Date.now() + 2 * 3600_000).toISOString(), reason: '429' }, location: 'local-agent', reason: 'cooling' },
+      ...BASE_STATUS.slice(1),
+    ],
+    agents: {},
+  }).html().match(/data-pcard="codex-cli"[\s\S]*?<\/article>/)[0];
+  assert.match(coolingOnly, /No runs yet/);
+  assert.match(coolingOnly, /Rate-limited · resets in 2h/);
+
+  const noReset = createHarness({
+    agents: { 'codex-cli': { runs5h: 1, runsWeek: 1, lastLimited: { at: new Date().toISOString() } } },
+  }).html().match(/data-pcard="codex-cli"[\s\S]*?<\/article>/)[0];
+  assert.match(noReset, /1 runs in 5 h · 1 this week/);
+  assert.match(noReset, /Rate-limited recently/); // no known reset: never 'resets in now'
+  assert.doesNotMatch(noReset, /resets in now/);
+  assert.match(providersCss, /\.providers-rate-limited\s*\{[^}]*var\(--warn\)/);
+});
+
+test('CLI provider drawer shows the agent usage note plus install (when missing) and sign-in commands', () => {
+  const missingCli = createHarness({
+    presets: {
+      codex: {
+        label: 'Codex CLI',
+        installed: false,
+        install: 'curl -fsSL https://example.invalid/install.sh | bash   (or: npm install -g @openai/codex)',
+        login: 'codex login   (or: printenv OPENAI_API_KEY | codex login --with-api-key)',
+        takesModel: true,
+        permissions: { write: 'Build', read: 'Review', readOnlyEnforced: true },
+      },
+    },
+  });
+  const missingHtml = missingCli.drawer('codex-cli');
+  assert.match(missingHtml, /Plan limits aren't published; sanchalak counts its own use and moves on when an agent is rate-limited\./);
+  assert.match(missingHtml, /Install<\/span><pre class="cmd">curl -fsSL https:\/\/example\.invalid\/install\.sh \| bash<button[^>]*data-copy="curl -fsSL https:\/\/example\.invalid\/install\.sh \| bash"/);
+  assert.match(missingHtml, /or: <span class="mono">npm install -g @openai\/codex<\/span>/);
+  assert.match(missingHtml, /Sign in<\/span><pre class="cmd">codex login<button[^>]*data-copy="codex login"/);
+  assert.match(missingHtml, /or: printenv OPENAI_API_KEY \| codex login --with-api-key/);
+
+  const installedCli = createHarness({
+    presets: {
+      codex: {
+        label: 'Codex CLI',
+        installed: true,
+        install: 'npm install -g @openai/codex',
+        login: 'codex login',
+        takesModel: true,
+        permissions: { write: 'Build', read: 'Review', readOnlyEnforced: true },
+      },
+    },
+  });
+  const installedHtml = installedCli.drawer('codex-cli');
+  assert.doesNotMatch(installedHtml, /Install<\/span>/);
+  assert.doesNotMatch(installedHtml, /npm install -g @openai\/codex/);
+  assert.match(installedHtml, /Sign in<\/span><pre class="cmd">codex login/);
+
+  const emptyPresetHtml = createHarness({ presets: {} }).drawer('codex-cli');
+  assert.match(emptyPresetHtml, /Plan limits aren't published/);
+  assert.doesNotMatch(emptyPresetHtml, /Install<\/span>/);
+  assert.doesNotMatch(emptyPresetHtml, /Sign in<\/span>/);
+
+  const apiDrawer = missingCli.drawer('gemini-api');
+  assert.doesNotMatch(apiDrawer, /Install and sign in/);
+  assert.doesNotMatch(apiDrawer, /Plan limits aren&#39;t published/);
 });
 
 test('redirect map sends quota and free to providers with Free filter and views has no quota/free', () => {
