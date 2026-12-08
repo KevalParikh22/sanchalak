@@ -9,3 +9,4 @@ Ground rules:
 - Do NOT edit AGENTS.md, CLAUDE.md, GEMINI.md, HANDOFF.md, docs/plan/*, .claude/, .gemini/, .agents/, .sanchalak/.
 - Do NOT read `.sanchalak/` (the orchestrator's logs of other workers) or anything outside this repository. Everything you need is in this prompt and the repo's source files.
 - Be truthful: report PARTIAL or BLOCKED with the error rather than claiming success.
+- A check your sandbox cannot run (it fails with a permission error such as `listen EPERM`, `EACCES` or no network, before testing anything) is not a failure of your work: the orchestrator runs the verify command itself, outside your sandbox. Do not report PARTIAL for that alone; list it under Checks run as `command → not run here: <the error>`.
