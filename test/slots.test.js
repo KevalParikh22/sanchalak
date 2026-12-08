@@ -12,7 +12,7 @@ const { withSlot } = await import('../src/cooldowns.js');
 const entry = fileURLToPath(new URL('../src/cooldowns.js', import.meta.url));
 const slotDir = (name) => path.join(home, 'slots', name.replace(/[^a-zA-Z0-9._-]/g, ''));
 const waitFor = async (file) => {
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 500; i++) { // up to 5 s: a child node process starts slowly when the whole suite runs
     if (fs.existsSync(file)) return;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
@@ -35,7 +35,7 @@ test('a second process waits for a held slot and runs after release', async () =
   const ran = path.join(home, 'ran');
   const waiting = path.join(home, 'waiting');
   const second = child(`import fs from 'node:fs'; const { withSlot } = await import(process.argv[1]); let waits = 0; await withSlot('provider', 1, async () => fs.writeFileSync(${JSON.stringify(ran)}, ''), () => { waits++; fs.writeFileSync(${JSON.stringify(waiting)}, String(waits)); });`);
-  await new Promise((resolve) => setTimeout(resolve, 150));
+  await waitFor(waiting); // the second process has reached the held slot and is waiting
   const ranBeforeRelease = fs.existsSync(ran);
   const waitCount = fs.existsSync(waiting) ? fs.readFileSync(waiting, 'utf8') : '0';
   fs.writeFileSync(release, '');
