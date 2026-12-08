@@ -75,6 +75,81 @@ function runDrawerParts() {
 // filters live here, so the 2-5 s refresh keeps them (render keeps the caret)
 const runsFilter = { state: 'all', role: '', worker: '', plan: '', q: '' };
 const RUN_STATES = { review: (r) => (r.state === 'done' && !r.merged) || ['partial', 'verify-failed', 'out-of-scope', 'unverified', 'waiting'].includes(r.state), running: (r) => r.state === 'running', done: (r) => r.state === 'done', failed: (r) => ['failed', 'verify-failed', 'stopped'].includes(r.state) };
+const RUN_FILTERS_KEY = 'sanchalak-run-filters';
+const RUN_FILTER_KEYS = ['state', 'role', 'worker', 'plan', 'q'];
+const RUN_FILTER_LIMIT = 20;
+const RUN_BUILTIN_FILTERS = [
+  { name: 'Needs review', filter: { state: 'review', role: '', worker: '', plan: '', q: '' } },
+  { name: 'Failed this week', note: 'state: failed · no date filter', filter: { state: 'failed', role: '', worker: '', plan: '', q: '' } },
+];
+let runsSavedOpen = false, runsSavePromptOpen = false, runsSaveName = '', runsSavedFocus = null;
+function normalizeRunFilter(raw) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const out = { state: 'all', role: '', worker: '', plan: '', q: '' };
+  for (const k of RUN_FILTER_KEYS) {
+    if (!Object.prototype.hasOwnProperty.call(src, k) || typeof src[k] !== 'string') continue;
+    if (k === 'state') out.state = src.state === 'all' || Object.prototype.hasOwnProperty.call(RUN_STATES, src.state) ? src.state : 'all';
+    else out[k] = src[k];
+  }
+  return out;
+}
+function loadSavedRunFilters() {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(RUN_FILTERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const out = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      if (typeof item.name !== 'string') continue;
+      const name = item.name.trim();
+      if (!name) continue;
+      if (!item.filter || typeof item.filter !== 'object' || Array.isArray(item.filter)) continue;
+      out.push({ name, filter: normalizeRunFilter(item.filter) });
+      if (out.length >= RUN_FILTER_LIMIT) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+function writeSavedRunFilters(list) {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(RUN_FILTERS_KEY, JSON.stringify(list.slice(0, RUN_FILTER_LIMIT)));
+  } catch {}
+}
+function saveRunFilter(name, filter = runsFilter) {
+  const clean = String(name ?? '').trim();
+  if (!clean) return false;
+  const entry = { name: clean, filter: normalizeRunFilter(filter) };
+  const list = loadSavedRunFilters();
+  const idx = list.findIndex((x) => x.name === clean);
+  const next = idx >= 0 ? list.map((x, i) => (i === idx ? entry : x)) : [...list, entry].slice(-RUN_FILTER_LIMIT);
+  writeSavedRunFilters(next);
+  return true;
+}
+function applyRunFilter(filter) {
+  Object.assign(runsFilter, normalizeRunFilter(filter));
+}
+function removeRunFilter(name) {
+  const next = loadSavedRunFilters().filter((x) => x.name !== name);
+  writeSavedRunFilters(next);
+  return next;
+}
+function runsSavedMenuHtml() {
+  const saved = runsSavedOpen ? loadSavedRunFilters() : [];
+  const builtinItem = (b, i) => `<div class="runs-saved-row" role="none"><button type="button" class="runs-saved-item" role="menuitem" data-runs-builtin="${i}"><span class="runs-saved-name">${esc(b.name)}</span>${b.note ? `<span class="note runs-saved-note">${esc(b.note)}</span>` : ''}</button></div>`;
+  const savedItem = (x) => `<div class="runs-saved-row" role="none"><button type="button" class="runs-saved-item" role="menuitem" data-runs-apply="${esc(x.name)}"><span class="runs-saved-name">${esc(x.name)}</span></button><button type="button" class="btn icon small ghost runs-saved-rm" data-runs-rm-filter="${esc(x.name)}" aria-label="Remove ${esc(x.name)}" title="Remove ${esc(x.name)}">${icon('x')}</button></div>`;
+  const saveRow = runsSavePromptOpen
+    ? `<form class="runs-saved-form" id="runs-save-form"><input type="text" id="runs-save-name" class="runs-saved-input" value="${esc(runsSaveName)}" placeholder="Filter name…" aria-label="Filter name" maxlength="80"><button type="submit" class="btn small primary" id="runs-save-submit">Save</button></form>`
+    : `<div class="runs-saved-row" role="none"><button type="button" class="runs-saved-item runs-saved-add" id="runs-save-open" role="menuitem">${icon('plus')}<span>Save current filters…</span></button></div>`;
+  const menu = runsSavedOpen
+    ? `<div class="runs-saved-menu" id="runs-saved-menu" role="menu" aria-label="Saved filters">${RUN_BUILTIN_FILTERS.map(builtinItem).join('')}${saved.length ? `<div class="runs-saved-sep" role="separator"></div>${saved.map(savedItem).join('')}` : ''}<div class="runs-saved-sep" role="separator"></div>${saveRow}</div>`
+    : '';
+  return `<div class="runs-saved-wrap"><button type="button" class="btn small" id="runs-saved-btn" aria-haspopup="menu" aria-expanded="${runsSavedOpen ? 'true' : 'false'}" aria-controls="runs-saved-menu">${icon('bookmark')}<span>Saved filters</span></button>${menu}</div>`;
+}
 const runSecs = (s) => (s == null ? '–' : s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`);
 function runsShownList(runs) {
   const f = runsFilter, q = f.q.trim().toLowerCase();
@@ -101,7 +176,7 @@ Object.assign(views, {
       })),
       empty: runs.length ? 'No runs match these filters.' : dsEmpty({ icon: 'runs', title: 'No runs yet', text: 'They appear here when your controller hands out work, or when you start one from the Playground.', action: { label: 'Open the Playground', attrs: { 'data-goto': 'playground' } } }),
     });
-    return `<div class="head runs-head"><h1>Runs</h1><span class="ds-chip">${runs.length} total</span><span class="spacer"></span>${failed || recheckBusy ? `<button class="btn small" id="runs-recheck" ${recheckBusy ? 'disabled' : ''} title="For each run whose verify failed: check out the code it made and run its verify again (sanchalak runs recheck)">${recheckBusy ? 'Running verify…' : `↻ Check ${failed} failed again`}</button>` : ''}</div>
+    return `<div class="head runs-head"><h1>Runs</h1><span class="ds-chip">${runs.length} total</span><span class="spacer"></span>${runsSavedMenuHtml()}${failed || recheckBusy ? `<button class="btn small" id="runs-recheck" ${recheckBusy ? 'disabled' : ''} title="For each run whose verify failed: check out the code it made and run its verify again (sanchalak runs recheck)">${recheckBusy ? 'Running verify…' : `↻ Check ${failed} failed again`}</button>` : ''}</div>
     <div class="runs-filters">${dsSegmented('runs-state', [['all', 'All'], ['review', 'Needs review'], ['running', 'Running'], ['done', 'Done'], ['failed', 'Failed']], runsFilter.state)}
       ${opts('role', 'Role', runs.map((r) => r.role))}${opts('worker', 'Worker', runs.map((r) => r.winner))}${opts('plan', 'Plan', runs.map((r) => r.plan))}
       <input type="search" id="runs-q" class="runs-q" placeholder="Filter by id or task…" aria-label="Filter runs by id or task" value="${esc(runsFilter.q)}"></div>
@@ -128,6 +203,27 @@ function syncRunDrawer() {
   const body = open.querySelector('.ds-drawer-body');
   if (body.dataset.html !== parts.body) { body.innerHTML = parts.body; body.dataset.html = parts.body; }
 }
+function closeRunsSavedMenu({ focusBtn = false } = {}) {
+  if (!runsSavedOpen) return;
+  runsSavedOpen = false;
+  runsSavePromptOpen = false;
+  runsSaveName = '';
+  runsSavedFocus = focusBtn ? 'btn' : null;
+  if (typeof tab === 'undefined' || tab === 'runs') render();
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('click', (e) => {
+    if (!runsSavedOpen || e.target?.closest?.('.runs-saved-wrap')) return;
+    closeRunsSavedMenu();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !runsSavedOpen) return;
+    if (typeof tab !== 'undefined' && tab !== 'runs') return;
+    e.preventDefault?.();
+    e.stopImmediatePropagation?.();
+    closeRunsSavedMenu({ focusBtn: true });
+  });
+}
 function bindRuns() {
   syncRunDrawer();
   document.querySelectorAll('[data-run]').forEach((a) => a.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openRun(a.dataset.run); });
@@ -137,6 +233,115 @@ function bindRuns() {
   if (q) {
     q.oninput = () => { runsFilter.q = q.value; render(); };
   }
+  const savedBtn = $('#runs-saved-btn');
+  if (savedBtn) {
+    savedBtn.onclick = (e) => {
+      e?.stopPropagation?.();
+      runsSavedOpen = !runsSavedOpen;
+      runsSavePromptOpen = false;
+      runsSaveName = '';
+      runsSavedFocus = runsSavedOpen ? 'first' : 'btn';
+      render();
+    };
+    savedBtn.onkeydown = (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault?.();
+        if (!runsSavedOpen) {
+          runsSavedOpen = true;
+          runsSavePromptOpen = false;
+          runsSaveName = '';
+          runsSavedFocus = e.key === 'ArrowUp' ? 'last' : 'first';
+          render();
+        } else {
+          const items = [...document.querySelectorAll('#runs-saved-menu [role="menuitem"]')];
+          (e.key === 'ArrowUp' ? items.at(-1) : items[0])?.focus?.();
+        }
+      } else if (e.key === 'Escape' && runsSavedOpen) {
+        e.preventDefault?.();
+        e.stopPropagation?.();
+        closeRunsSavedMenu({ focusBtn: true });
+      }
+    };
+  }
+  document.querySelectorAll('[data-runs-builtin]').forEach((b) => b.onclick = () => {
+    const entry = RUN_BUILTIN_FILTERS[Number(b.dataset.runsBuiltin)];
+    if (!entry) return;
+    applyRunFilter(entry.filter);
+    closeRunsSavedMenu({ focusBtn: true });
+  });
+  document.querySelectorAll('[data-runs-apply]').forEach((b) => b.onclick = () => {
+    const entry = loadSavedRunFilters().find((x) => x.name === b.dataset.runsApply);
+    if (!entry) return;
+    applyRunFilter(entry.filter);
+    closeRunsSavedMenu({ focusBtn: true });
+  });
+  document.querySelectorAll('[data-runs-rm-filter]').forEach((b) => b.onclick = (e) => {
+    e?.stopPropagation?.();
+    removeRunFilter(b.dataset.runsRmFilter);
+    runsSavedFocus = 'first';
+    render();
+  });
+  const saveOpen = $('#runs-save-open');
+  if (saveOpen) saveOpen.onclick = (e) => {
+    e?.stopPropagation?.();
+    runsSavePromptOpen = true;
+    runsSaveName = '';
+    runsSavedFocus = 'input';
+    render();
+  };
+  const saveInput = $('#runs-save-name');
+  const saveForm = $('#runs-save-form');
+  const saveSubmit = $('#runs-save-submit');
+  const submitSave = () => {
+    const val = (saveInput?.value ?? runsSaveName).trim();
+    if (!val) {
+      if (typeof toast === 'function') toast('Enter a filter name');
+      saveInput?.focus?.();
+      return;
+    }
+    saveRunFilter(val, runsFilter);
+    runsSavePromptOpen = false;
+    runsSaveName = '';
+    runsSavedFocus = 'first';
+    if (typeof toast === 'function') toast(`Saved "${val}"`);
+    render();
+  };
+  if (saveInput) {
+    saveInput.oninput = () => { runsSaveName = saveInput.value; };
+    saveInput.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault?.(); submitSave(); } };
+  }
+  if (saveForm) saveForm.onsubmit = (e) => { e?.preventDefault?.(); submitSave(); };
+  if (saveSubmit) saveSubmit.onclick = (e) => { e?.preventDefault?.(); submitSave(); };
+  const savedMenu = $('#runs-saved-menu');
+  if (savedMenu) {
+    savedMenu.onkeydown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault?.();
+        e.stopPropagation?.();
+        closeRunsSavedMenu({ focusBtn: true });
+        return;
+      }
+      if (saveInput && e.target === saveInput) return;
+      const items = [...document.querySelectorAll('#runs-saved-menu [role="menuitem"]')];
+      if (!items.length) return;
+      const idx = items.indexOf(e.target);
+      if (e.key === 'ArrowDown') { e.preventDefault?.(); items[(idx + 1 + items.length) % items.length]?.focus?.(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault?.(); items[(idx - 1 + items.length) % items.length]?.focus?.(); }
+      else if (e.key === 'Home') { e.preventDefault?.(); items[0]?.focus?.(); }
+      else if (e.key === 'End') { e.preventDefault?.(); items.at(-1)?.focus?.(); }
+      else if (e.key === 'ArrowRight') {
+        const rm = e.target?.closest?.('.runs-saved-row')?.querySelector?.('.runs-saved-rm');
+        if (rm) { e.preventDefault?.(); rm.focus?.(); }
+      } else if (e.key === 'ArrowLeft') {
+        const item = e.target?.closest?.('.runs-saved-row')?.querySelector?.('[role="menuitem"]');
+        if (item && e.target !== item) { e.preventDefault?.(); item.focus?.(); }
+      }
+    };
+  }
+  if (runsSavedFocus === 'btn') { runsSavedFocus = null; savedBtn?.focus?.(); }
+  else if (runsSavedFocus === 'input') { runsSavedFocus = null; saveInput?.focus?.(); }
+  else if (runsSavedFocus === 'first') { runsSavedFocus = null; document.querySelectorAll('#runs-saved-menu [role="menuitem"]')[0]?.focus?.(); }
+  else if (runsSavedFocus === 'last') { runsSavedFocus = null; [...document.querySelectorAll('#runs-saved-menu [role="menuitem"]')].at(-1)?.focus?.(); }
   const rr = $('#runs-recheck'); if (rr) rr.onclick = () => recheck();
   const r1 = $('#run-recheck'); if (r1) r1.onclick = () => recheck([runDet.id]);
   const mc = $('#mw-copy'); if (mc) mc.onclick = () => navigator.clipboard?.writeText(runDet?.waiting?.promptText || '').then(() => toast('Prompt copied: paste it into the web chat'), () => toast('Copy failed: open the prompt file'));

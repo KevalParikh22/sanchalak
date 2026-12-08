@@ -119,6 +119,25 @@ test('providers view renders the header, search, segmented filter, add button an
   assert.doesNotMatch(html, /prow|plist/, 'the old list rows are gone');
 });
 
+test('provider add is a three-step dialog with catalog controls, setup fields, test actions and persistent drafts', () => {
+  const h = createHarness();
+  h.set("pAdd = true; gOpen = 'gemini'; gStep = 2; S.catalog[0].fields = ['region']; S.catalog[0].apiKeyEnv = 'GEMINI_KEY'; S.catalog[0].keyUrl = 'https://example.invalid/key'; gKeyDraft = 'draft-key'; gFieldDraft.region = 'west'");
+  let html = h.html();
+  assert.match(html, /<dialog id="g-dlg"/);
+  assert.match(html, /1 Pick · 2 Set up · 3 Test/);
+  assert.match(html, /id="g-key"[^>]*value="draft-key"/);
+  assert.match(html, /data-gfield="region" value="west"/);
+  assert.match(html, /data-gback/);
+  h.set("gStep = 1"); html = h.html();
+  for (const selector of ['id="g-q"', 'data-gcat="all"', 'data-gadd="gemini"', 'data-gclose']) assert.ok(html.includes(selector), selector);
+  assert.match(html, /providers-add-grid/);
+  h.set('gStep = 3'); html = h.html();
+  assert.match(html, /Test again/);
+  assert.match(html, /data-gdone/);
+  assert.match(html, /data-gsettings/);
+  assert.doesNotMatch(providersCss, /#[0-9a-f]{3,8}\b/i);
+});
+
 test('cards keep data-en toggles, escape values, link a missing key to API keys and dim disabled providers', () => {
   const providers = {
     ...BASE_PROVIDERS,
@@ -457,4 +476,9 @@ test('redirect map sends quota and free to providers with Free filter and views 
   assert.doesNotMatch(quotaJs, /Object\.assign\(views,\s*\{[\s\S]*?\bfree\s*\(/);
   assert.match(quotaJs, /function loadQuota\(\)/);
   assert.match(quotaJs, /function bindFree\(\)/);
+});
+
+test('Add provider step 1 keeps the custom provider form (any OpenAI-compatible endpoint or CLI agent)', () => {
+  const js = fs.readFileSync(new URL('../src/ui/pages/providers.js', import.meta.url), 'utf8');
+  for (const id of ['np-name', 'np-type', 'np-base', 'np-key', 'np-model', 'np-add']) assert.ok(js.includes(`id="${id}"`), id);
 });
