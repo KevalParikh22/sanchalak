@@ -25,7 +25,8 @@ export function clearCooldowns(name) {
 
 export const modelKey = (name, model) => `${name}@${model || '(default)'}`;
 
-// V8: a provider with maxParallel (agy: 1) runs that many calls at once in this process; the rest wait their turn
+// V8: a provider with maxParallel (agy: 1) runs that many calls at once across every sanchalak process on this machine
+// (a slot file per call under the global folder); the rest wait their turn
 const slots = new Map();
 const STALE_SLOT_MS = 6 * 60 * 60 * 1000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -56,7 +57,7 @@ async function takeFileSlot(name, limit, onWait) {
         if (e.code !== 'EEXIST') throw e;
         if (staleSlot(file)) {
           try { fs.unlinkSync(file); } catch (removeError) { if (removeError.code !== 'ENOENT') throw removeError; }
-          continue;
+          i--; // take the freed slot now rather than after the next wait
         }
       }
     }
