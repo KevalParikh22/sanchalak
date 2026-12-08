@@ -58,9 +58,15 @@ let pAll = false, pAdd = false; const pOpen = new Set(); // providers page: show
 const provModels = {};
 let accountsData = null, accountsAt = 0, accountToRemove = null; // CLI accounts, loaded from the global config
 function loadAccounts(force = false) {
+  // with accounts off the server has no /api/accounts: ask nothing, so there is no error to show
+  if (!S?.accountKinds?.length) return;
   if (!force && accountsData && Date.now() - accountsAt < 30_000) return;
   accountsAt = Date.now();
-  api('GET', '/api/accounts').then((d) => { accountsData = d; if (tab === 'providers') render(); }, (e) => toast(e.message));
+  api('GET', '/api/accounts').then((d) => { accountsData = d; if (tab === 'providers') render(); }, (e) => {
+    // the feature was switched off while the page was open: the 404 is not something to tell the user about
+    if (e.message === 'not available') { accountsData = { providers: {} }; if (tab === 'providers') render(); return; }
+    toast(e.message);
+  });
 }
 const GUIDE = (id) => `https://github.com/KevalParikh22/sanchalak/blob/main/docs/providers/${id}.md`;
 // page renderers: each file in pages/ adds its own
