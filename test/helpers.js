@@ -9,7 +9,8 @@ export function tmpdir(prefix = 'sanchalak-test-') { return fs.mkdtempSync(path.
 export function isolateHome() {
   const home = tmpdir('sanchalak-home-');
   process.env.SANCHALAK_HOME = home;
-  for (const k of ['GEMINI_API_KEY', 'OPENROUTER_API_KEY', 'OPENAI_API_KEY', 'MOONSHOT_API_KEY', 'ANTHROPIC_API_KEY', 'MOCK_API_KEY', 'KILO_API_KEY', 'OPENCODE_API_KEY']) delete process.env[k];
+  // every provider key, not a list: a developer's own exported keys (FREEMODEL_API_KEY…) changed what tests saw
+  for (const k of Object.keys(process.env)) if (/_API_KEY$/.test(k) || k === 'SANCHALAK_TEAM_TOKEN') delete process.env[k];
   return home;
 }
 

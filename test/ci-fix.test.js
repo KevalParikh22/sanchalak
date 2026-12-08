@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ciConfig } from '../scripts/ci-review.mjs';
-import { refuseReason, trimLog, failureText, fixTask, prBody, main } from '../scripts/ci-fix.mjs';
+import { refuseReason, trimLog, failureText, fixTask, prBody, main, fixFiles } from '../scripts/ci-fix.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ci-fix-'));
 const event = (overrides = {}) => ({ workflow_run: { id: 42, name: 'CI', head_branch: 'feature', head_sha: 'abc123', conclusion: 'failure', head_repository: { full_name: 'o/r' }, event: 'push', ...overrides } });
@@ -109,4 +109,11 @@ test('refuseReason: a fork, another repository, a scheduled run, a fix branch, a
   assert.match(refuseReason(event(), 'o/r', [{ number: 5 }]), /already open .*#5/);
   assert.match(refuseReason(event({ conclusion: 'success' }), 'o/r'), /did not fail/);
   assert.equal(refuseReason(event(), 'o/r'), null);
+});
+
+test("fixFiles: the breaking commit's files, then the failing tests, as repository paths, existing only", () => {
+  const failure = 'Where: test/evals.test.js:20, D:\\a\\proj\\proj\\test\\evals.test.js:149, /home/runner/work/proj/proj/test/b.test.js:3, ../etc/x.js:1';
+  assert.deepEqual(fixFiles({ failure, changed: ['src/evalstats.js'] }), ['src/evalstats.js', 'test/evals.test.js', 'test/b.test.js']);
+  assert.deepEqual(fixFiles({ failure, changed: [], exists: (f) => f !== 'test/b.test.js' }), ['test/evals.test.js']);
+  assert.equal(fixFiles({ failure: '', changed: Array.from({ length: 12 }, (_, i) => `src/f${i}.js`) }).length, 8);
 });

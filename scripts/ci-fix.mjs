@@ -47,6 +47,21 @@ export function failureText(jobs = [], logs = {}) {
   return out.slice(0, 12_000) || 'The workflow failed, but no failed job details were available.';
 }
 
+/**
+ * The files a fix needs in front of it. API models (the only kind a CI runner has) see only the files a task names:
+ * without these, a model got the errors and a project map but no code, and could never fix anything.
+ * The commit that broke the run is the likeliest cause; the failing tests show what's expected.
+ */
+export function fixFiles({ failure = '', changed = [], exists = () => true, max = 8 }) {
+  const fromFailure = [...String(failure).matchAll(/(?:^|[\s,])((?:[A-Za-z]:)?[\w.\\/@-]+\.(?:m?js|cjs|jsx|tsx?|py|go|rb|php|java|rs|kt|cs))(?::\d+)/g)]
+    .map((m) => m[1].replace(/\\+/g, '/'))
+    // a runner's absolute path (D:/a/repo/repo/test/x.js, /home/runner/work/repo/repo/test/x.js) back to the repository path
+    .map((f) => f.replace(/^(?:[A-Za-z]:)?\/(?:.*?\/)?(?:a|work)\/[^/]+\/[^/]+\//, ''));
+  const out = [];
+  for (const f of [...changed, ...fromFailure]) if (f && !f.startsWith('/') && !f.includes('..') && !out.includes(f) && exists(f)) out.push(f);
+  return out.slice(0, max);
+}
+
 export function fixTask({ workflow, branch, failure }) {
   return `Fix the failure in workflow "${workflow}" on branch "${branch}".\n\nFailure details:\n${failure}\n\nMake the smallest targeted code change, then run the project's verification command. Do not change workflow configuration.`;
 }
@@ -99,7 +114,10 @@ async function main(env = process.env, { exec = execFileSync, fetch: f = globalT
     git(['checkout', '-B', branch, run.head_sha]);
     // Sanchalak's own run files (.sanchalak/) must never end up in the fix commit
     try { fs.appendFileSync(path.join(work, '.git', 'info', 'exclude'), '\n.sanchalak/\n'); } catch { /* not a plain .git folder: the add below still skips it */ }
-    const fix = json(['run', 'fix', fixTask({ workflow: run.name, branch: run.head_branch, failure })]);
+    let lastCommit = [];
+    try { lastCommit = git(['diff', '--name-only', 'HEAD~1', 'HEAD']).split('\n').filter(Boolean); } catch { /* first commit or a shallow clone: the failure's files still go */ }
+    const files = fixFiles({ failure, changed: lastCommit, exists: (f) => fs.existsSync(path.join(work, f)) });
+    const fix = json(['run', 'fix', fixTask({ workflow: run.name, branch: run.head_branch, failure }), ...(files.length ? ['--files', files.join(',')] : [])]);
     const changed = git(['status', '--porcelain', '--untracked-files=all']).split('\n').filter(Boolean).map((l) => l.slice(3)).filter((p) => !p.startsWith('.sanchalak/'));
     if (!changed.length) { summary(`CI fix: no change was made${fix.error ? ` (${fix.error})` : ''}; no pull request.`); return 0; }
     const verify = json(['verify']);
