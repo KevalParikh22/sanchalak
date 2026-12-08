@@ -313,7 +313,7 @@ export async function runBatch(cfg, { planPath, tasks, role, provider, concurren
             // S4: the review (advisory) runs now that the worker's slot is free. Under speed the merge doesn't wait for
             // it (the worktree stays until it reports); otherwise only this task's merge waits, other tasks go on.
             const s = results[i].summary;
-            const rv = s?.reviewLater ? s.reviewLater() : null;
+            const rv = s?.reviewLater ? s.reviewLater().then((r) => { emit({ type: 'reviewed', review: r }); return r; }) : null;
             if (rv) reviews.push(rv);
             if (merge && accepts(results[i])) {
               mergesPending++;
