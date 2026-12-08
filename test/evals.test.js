@@ -9,6 +9,24 @@ const home = isolateHome();
 const { listEvals, checkEvals, runEvals, formatEvals, loadResult, summarize, scoreEval, prepareEval, EVALS_DIR } = await import('../src/evals.js');
 const { failureKind, failureStats, formatFailureStats } = await import('../src/stats.js');
 
+// Regression for the CI failure: the buggy Wilson interval gave
+// wilson(10, 10).low = 0.6063 and wilson(5, 10).low = 0.2045, so the
+// published CIs ([72–100%] for 10/10, [44–100%] for 3/3, [9–91%] for 1/2)
+// did not match. These are the textbook 95% Wilson values (z = 1.96).
+test('regression: wilson CI matches the values the eval reports expect', async () => {
+  const { wilson } = await import('../src/evalstats.js');
+  const round4 = (x) => Math.round(x * 10000) / 10000;
+  assert.equal(round4(wilson(10, 10).low), 0.7225);
+  assert.equal(round4(wilson(10, 10).high), 1);
+  assert.equal(round4(wilson(5, 10).low), 0.2366);
+  assert.equal(round4(wilson(5, 10).high), 0.7634);
+  assert.equal(round4(wilson(0, 10).low), 0);
+  assert.equal(round4(wilson(0, 10).high), 0.2775);
+  assert.equal(Math.round(wilson(3, 3).low * 100), 44);
+  assert.equal(Math.round(wilson(1, 2).low * 100), 9);
+  assert.equal(Math.round(wilson(1, 2).high * 100), 91);
+});
+
 test('every eval task is fair: fails on the starting project, passes with the reference solution, plan is ready', async () => {
   const tasks = listEvals();
   assert.ok(tasks.length >= 10);

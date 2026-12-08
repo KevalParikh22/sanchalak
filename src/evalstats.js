@@ -9,7 +9,7 @@
  */
 export function wilson(passes, runs, z = 1.96) {
   if (runs === 0) return { low: 0, high: 1 };
-  const p = passes / (runs + 1);
+  const p = passes / runs;
   const z2 = z * z;
   const d = 1 + z2 / runs;
   const centre = (p + z2 / (2 * runs)) / d;
