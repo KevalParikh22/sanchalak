@@ -11,7 +11,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const RESULTS = path.join(ROOT, 'lab', 'bench', 'oss');
 const ALLOWED = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash'];
 const DISALLOWED = ['WebSearch', 'WebFetch'];
-const DELEGATE = 'Plan this task and delegate the coding with Sanchalak (/sanchalak-plan, then /sanchalak-build); review and merge the worker\'s result.';
+// C states that Sanchalak is available and leaves the choice to its own rules, as a real user's setup would
+const DELEGATE = 'Sanchalak is set up in this project. Use it as its rules in CLAUDE.md say: delegate the work worth delegating, and do the rest yourself.';
 const tail = (output) => String(output || '').trimEnd().split(/\r?\n/).slice(-60).join('\n');
 
 function command(commandText, dir, timeout) {
@@ -46,7 +47,7 @@ export async function runTask({ task, condition, model = 'sonnet', run = 1, deps
     }
     const prompt = `${task.title}\n${task.text}\n\nMake the change and make sure the project's tests pass.${condition === 'C' ? `\n\n${DELEGATE}` : ''}`;
     const claudeResult = await claude(work.dir, prompt, { model, allowed: ALLOWED, disallowed: DISALLOWED, timeoutMs: 45 * 60_000 });
-    const hidden = await scoreTask(work.dir, task);
+    const hidden = await scoreTask(work.dir, task, work.cache);
     const scored = verdict(task, hidden);
     let suite = { pass: true, tail: '' };
     if (task.testAll) suite = await (deps.command || command)(task.testAll, work.dir, 10 * 60_000);
@@ -77,7 +78,7 @@ export async function checkTasks(tasks, deps = {}) {
       const work = makeWorkspace(task, commit, deps.cacheRoot);
       try {
         const installed = await install(work.dir, task);
-        const result = installed.ok ? await scoreTask(work.dir, task) : { pass: false, tail: installed.tail, tests: null };
+        const result = installed.ok ? await scoreTask(work.dir, task, work.cache) : { pass: false, tail: installed.tail, tests: null };
         phases.push({ pass: result.pass, tail: result.tail, tests: result.tests });
       } finally { work.remove(); }
     }

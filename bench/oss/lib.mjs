@@ -83,14 +83,22 @@ export function workspace(task, commit, cacheRoot = CACHE) {
   const dir = fs.mkdtempSync(path.join(workRoot, 'run-'));
   try {
     checked(git(cache, 'worktree', 'add', '--detach', dir, commit), 'git worktree add');
+    // Cut the workspace loose from the cache: a worktree shares the cache's branches and later history,
+    // where a run can find the real fix or an earlier run's answer. Keep only this commit's files.
+    fs.rmSync(path.join(dir, '.git'), { force: true });
+    git(cache, 'worktree', 'prune');
+    checked(git(dir, 'init', '-q'), 'git init');
+    checked(git(dir, 'add', '-A'), 'git add');
+    checked(git(dir, 'commit', '-q', '--no-verify', '-m', `base ${commit.slice(0, 12)}`), 'git commit');
   } catch (error) {
     fs.rmSync(dir, { recursive: true, force: true });
+    git(cache, 'worktree', 'prune');
     throw error;
   }
   return {
     dir,
+    cache,
     remove() {
-      git(cache, 'worktree', 'remove', '--force', dir);
       fs.rmSync(dir, { recursive: true, force: true });
     },
   };
@@ -149,12 +157,13 @@ export function install(dir, task) {
   return { ok: result.status === 0, seconds, tail: output };
 }
 
-export function score(dir, task) {
+// source: the repo that holds the merge commit (the cache); the workspace itself has only the base commit
+export function score(dir, task, source = dir) {
   const originals = new Map();
   try {
-    if (git(dir, 'cat-file', '-e', `${task.merge}^{commit}`).status !== 0 &&
-        git(dir, 'remote', 'get-url', 'origin').status === 0) {
-      git(dir, 'fetch', 'origin', task.merge);
+    if (git(source, 'cat-file', '-e', `${task.merge}^{commit}`).status !== 0 &&
+        git(source, 'remote', 'get-url', 'origin').status === 0) {
+      git(source, 'fetch', 'origin', task.merge);
     }
     for (const file of task.hidden) {
       const target = path.resolve(dir, file);
@@ -164,7 +173,7 @@ export function score(dir, task) {
         else originals.set(target, null);
       }
       fs.mkdirSync(path.dirname(target), { recursive: true });
-      const content = git(dir, 'show', `${task.merge}:${file}`);
+      const content = git(source, 'show', `${task.merge}:${file}`);
       checked(content, `git show ${task.merge}:${file}`);
       fs.writeFileSync(target, content.stdout);
     }

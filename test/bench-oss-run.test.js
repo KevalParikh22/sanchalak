@@ -90,7 +90,7 @@ test('A scores the Claude edit; no-op fails; both conditions share prompt and to
   assert.equal(a.pass, true);
   assert.equal(c.pass, true);
   assert.equal(seen[0].prompt, `${task.title}\n${task.text}\n\nMake the change and make sure the project's tests pass.`);
-  assert.equal(seen[1].prompt.replace(/\n\nPlan this task[\s\S]*$/, ''), seen[0].prompt);
+  assert.equal(seen[1].prompt.replace(/\n\nSanchalak is set up[\s\S]*$/, ''), seen[0].prompt);
   for (const { options } of seen) {
     assert.deepEqual(options.allowed, ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash']);
     assert.deepEqual(options.disallowed, ['WebSearch', 'WebFetch']);
@@ -141,7 +141,7 @@ test('C initializes Sanchalak and includes delegation in prompt', async (t) => {
     claude: (_dir, value) => { prompt = value; return { cost: 0, tokens: {}, seconds: 0, turns: 0, denied: [] }; },
   } });
   assert.equal(initCalls, 1);
-  assert.match(prompt, /Plan this task and delegate the coding with Sanchalak \(\/sanchalak-plan, then \/sanchalak-build\); review and merge the worker's result\./);
+  assert.match(prompt, /Sanchalak is set up in this project\. Use it as its rules in CLAUDE\.md say/);
   assert.equal(result.condition, 'C');
 });
 

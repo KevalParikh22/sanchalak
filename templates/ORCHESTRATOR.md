@@ -75,7 +75,7 @@ Keep `HANDOFF.md` current, especially when any tool is close to its limit.
 
 ## Saving tokens
 Your context is the expensive part. Sanchalak is built to keep it small:
-- **Delegate by default.** Write it yourself only when it is under ~10 lines or needs judgement the plan doesn't settle.
+- **Delegate the typing, not the finding.** A delegated task costs you extra turns (plan, wait, review), and each turn re-reads your whole context; it pays off only when the worker writes a lot. Delegate large changes (roughly 100+ new lines or several files) and separate work you haven't researched yet (tests, docs, a new module). Once you have found a focused fix, make it yourself. Also write it yourself when it needs judgement the plan doesn't settle.
 - **Small tasks, files listed.** A task with a `files:` line and 1–2 files lets the smart selector send it to a free API model first; open-ended tasks go to agents. Don't pass `--chain` or `--provider` unless you have a reason, or the selector is skipped.
 - **Read little:** the summary, `report.md` (already cut to the worker's RESULT block) and `sanchalak diff` (compact). Not `report.full.md`, run logs or full files you don't need.
 - **Your notes become lessons:** every `--note` is kept and given to later workers in the same area, so write it as a rule ("export add exactly as named"), not as a one-off complaint. `sanchalak lessons promote <id>` makes one permanent in AGENTS.md.

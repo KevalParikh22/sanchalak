@@ -8,6 +8,7 @@ This project uses **Sanchalak** to delegate work to other LLMs (Antigravity, Cod
 
 How to delegate (full playbook: `.sanchalak/ORCHESTRATOR.md`):
 - CLI: `sanchalak run <role> --plan docs/plan/<f>.md --task T3` (run in the background, since it can take minutes), or the `sanchalak_run` MCP tool.
+- When: delegate large changes (roughly 100+ new lines or several files) and separate work like tests and docs. A focused fix you have already found is cheaper to make yourself than to plan, wait for and review.
 - Roles: `build` `fix` `test` `docs` (write code) · `review` `ask` (read-only). Each role has a fallback chain the user set in `sanchalak ui`.
 - Never trust a worker's report: check `sanchalak diff` and the verify result yourself before committing.
 - Exit code 3 (every provider failed), or the same task failing twice: do it yourself.

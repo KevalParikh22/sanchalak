@@ -81,7 +81,7 @@ test('score supports vitest reporter temp file cleanup and node-tap per-test res
   const vitestScore = score(work.dir, {
     id: 'v', merge, hidden: ['test/a.test.js'], reporter: 'vitest',
     test: 'node emit-vitest.mjs {files}',
-  });
+  }, work.cache);
   const reportPath = fs.readFileSync(path.join(work.dir, 'report-path.txt'), 'utf8');
   assert.equal(reportPath.startsWith(work.dir), false);
   assert.equal(fs.existsSync(reportPath), false);
@@ -91,14 +91,14 @@ test('score supports vitest reporter temp file cleanup and node-tap per-test res
   const tapScore = score(work.dir, {
     id: 't', merge, hidden: ['test/a.test.js'], reporter: 'node-tap',
     test: 'node --test --test-reporter=tap {files}',
-  });
+  }, work.cache);
   assert.deepEqual(tapScore.tests, { 'tap works': 'passed' });
   assert.equal(tapScore.timedOut, false);
 
   const plainScore = score(work.dir, {
     id: 'p', merge, hidden: ['test/a.test.js'],
     test: 'node --test {files}',
-  });
+  }, work.cache);
   assert.equal(plainScore.tests, null);
   assert.equal(plainScore.timedOut, false);
 });
@@ -149,19 +149,24 @@ test('OSS task loading, workspaces, and hidden-test scoring', (t) => {
   const loaded = loadTask('fixture-1', tasks);
   const work = workspace(loaded, base);
   t.after(() => work.remove());
-  assert.equal(git(work.dir, 'rev-parse', 'HEAD'), base);
+  assert.equal(git(work.dir, 'rev-parse', 'HEAD^{tree}'), git(work.cache, 'rev-parse', `${base}^{tree}`));
   assert.equal(fs.existsSync(path.join(work.dir, 'test/hidden.test.js')), false);
+  // nothing in the workspace leads to the fix: one commit, one branch, no remote, merge commit absent
+  assert.equal(git(work.dir, 'rev-list', '--all', '--count'), '1');
+  assert.equal(git(work.dir, 'remote'), '');
+  assert.equal(git(work.dir, 'for-each-ref', '--format=%(refname)').split('\n').length, 1);
+  assert.equal(spawnSync('git', ['cat-file', '-e', `${merge}^{commit}`], { cwd: work.dir }).status === 0, false);
 
-  assert.equal(score(work.dir, loaded).pass, false);
+  assert.equal(score(work.dir, loaded, work.cache).pass, false);
   assert.equal(fs.existsSync(path.join(work.dir, 'test/hidden.test.js')), false);
 
   fs.writeFileSync(path.join(work.dir, 'feature.js'), 'export const answer = () => 42;\n');
-  assert.equal(score(work.dir, loaded).pass, true);
+  assert.equal(score(work.dir, loaded, work.cache).pass, true);
   assert.equal(fs.existsSync(path.join(work.dir, 'test/hidden.test.js')), false);
 
   const mergeWork = workspace(loaded, merge);
   t.after(() => mergeWork.remove());
-  assert.equal(score(mergeWork.dir, loaded).pass, true);
+  assert.equal(score(mergeWork.dir, loaded, mergeWork.cache).pass, true);
   assert.equal(fs.existsSync(path.join(mergeWork.dir, 'test/hidden.test.js')), true);
 
   work.remove();
@@ -227,7 +232,7 @@ test('workspace recovers from stale cache url and fetches new commits', (t) => {
   const task2 = { ...task1, url: second.repo, base: second.base, merge: second.merge };
   const w2 = workspace(task2, second.base, cache);
   t.after(() => w2.remove());
-  assert.equal(git(w2.dir, 'rev-parse', 'HEAD'), second.base);
+  assert.equal(git(w2.dir, 'rev-parse', 'HEAD^{tree}'), git(w2.cache, 'rev-parse', `${second.base}^{tree}`));
 
   // Add a third commit after initial clone and verify workspace fetches it
   fs.writeFileSync(path.join(second.repo, 'feature.js'), 'export const answer = () => 99;\n');
@@ -236,7 +241,7 @@ test('workspace recovers from stale cache url and fetches new commits', (t) => {
   const third = git(second.repo, 'rev-parse', 'HEAD');
   const w3 = workspace(task2, third, cache);
   t.after(() => w3.remove());
-  assert.equal(git(w3.dir, 'rev-parse', 'HEAD'), third);
+  assert.equal(git(w3.dir, 'rev-parse', 'HEAD^{tree}'), git(w3.cache, 'rev-parse', `${third}^{tree}`));
 });
 
 test('install, score file restoration, quoting, tail truncation, and workerUsage', (t) => {
@@ -272,7 +277,7 @@ test('install, score file restoration, quoting, tail truncation, and workerUsage
   assert.match(okInstall.tail, /installed/);
   assert.equal(install(work.dir, { ...task, install: 'exit 3' }).ok, false);
 
-  const res = score(work.dir, task);
+  const res = score(work.dir, task, work.cache);
   assert.equal(res.pass, true);
   assert.equal(res.code, 0);
   assert.ok(res.tail.split('\n').length <= 60);
