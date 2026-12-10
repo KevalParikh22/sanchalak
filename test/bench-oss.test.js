@@ -9,10 +9,35 @@ import {
   install,
   listTasks,
   loadTask,
+  parseTap,
+  parseVitestJson,
   score,
+  verdict,
   workerUsage,
   workspace,
 } from '../bench/oss/lib.mjs';
+
+test('report parsers and per-test verdicts', () => {
+  assert.deepEqual(parseVitestJson(JSON.stringify({ testResults: [
+    { name: '/work/a.test.js', assertionResults: [
+      { fullName: 'suite works', status: 'passed' }, { fullName: 'suite breaks', status: 'failed' },
+    ] },
+    { name: '/work/sub/b.test.js', assertionResults: [{ fullName: 'pending case', status: 'skipped' }] },
+  ] }), '/work'), {
+    'a.test.js > suite works': 'passed', 'a.test.js > suite breaks': 'failed',
+    'sub/b.test.js > pending case': 'skipped',
+  });
+  assert.deepEqual(parseTap('TAP version 13\nok 1 - old case\nnot ok 2 - new case\n'), { 'old case': 'passed', 'new case': 'failed' });
+  const task = { failToPass: ['new'], passToPass: ['old'] };
+  assert.deepEqual(verdict(task, { tests: { new: 'passed', old: 'passed' }, pass: true }), {
+    status: 'pass', pass: true, f2p: { passed: 1, total: 1 }, p2p: { passed: 1, total: 1 },
+  });
+  assert.equal(verdict(task, { tests: { new: 'failed', old: 'passed' }, pass: false }).pass, false);
+  assert.deepEqual(verdict({ ...task, excluded: [{ name: 'new', reason: 'flaky' }] }, { tests: { new: 'failed', old: 'passed' }, pass: false }).f2p, { passed: 0, total: 0 });
+  assert.equal(verdict(task, { tests: { new: 'passed', old: 'failed' }, pass: false }).pass, false);
+  assert.equal(verdict(task, { tests: { old: 'passed' }, pass: false }).pass, false);
+  assert.equal(verdict(task, { timedOut: true, tests: {}, pass: false }).status, 'timeout');
+});
 
 function git(cwd, ...args) {
   const result = spawnSync('git', ['-c', 'user.email=fixture@example.test', '-c', 'user.name=fixture', ...args], {

@@ -18,10 +18,11 @@ function fixture(root) {
   fs.mkdirSync(repo);
   git(repo, 'init', '-q', '-b', 'main');
   fs.writeFileSync(path.join(repo, 'feature.js'), 'export const answer = () => 0;\n');
+  fs.mkdirSync(path.join(repo, 'test'));
+  fs.writeFileSync(path.join(repo, 'test/existing.test.js'), "const { test } = require('node:test');\nconst assert = require('node:assert/strict');\ntest('old behavior', () => assert.equal(1, 1));\n");
   git(repo, 'add', '-A'); git(repo, 'commit', '-qm', 'base');
   const base = git(repo, 'rev-parse', 'HEAD');
   fs.writeFileSync(path.join(repo, 'feature.js'), 'export const answer = () => 42;\n');
-  fs.mkdirSync(path.join(repo, 'test'));
   fs.writeFileSync(path.join(repo, 'test/hidden.test.js'), "import assert from 'node:assert/strict';\nimport { answer } from '../feature.js';\nassert.equal(answer(), 42);\n");
   git(repo, 'add', '-A'); git(repo, 'commit', '-qm', 'merge');
   const merge = git(repo, 'rev-parse', 'HEAD');
@@ -36,6 +37,32 @@ test('check verifies base failure and merge pass using local fixture', async (t)
   const { task } = fixture(root);
   const rows = await checkTasks([task], { workspace: (item, commit) => workspace(item, commit, path.join(root, 'cache')) });
   assert.deepEqual(rows, [{ task: task.id, basePass: false, mergePass: true, fair: true }]);
+});
+
+test('check --write stores fail-to-pass and pass-to-pass while preserving other task fields', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-oss-run-write-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { task } = fixture(root);
+  const repo = task.url;
+  fs.writeFileSync(path.join(repo, 'test/hidden.test.js'), "const { test } = require('node:test');\nconst assert = require('node:assert/strict');\nconst fs = require('node:fs');\ntest('new feature', () => assert.match(fs.readFileSync('feature.js', 'utf8'), /42/));\n");
+  git(repo, 'add', '-A'); git(repo, 'commit', '-qm', 'tap tests');
+  task.merge = git(repo, 'rev-parse', 'HEAD');
+  task.hidden = ['test/existing.test.js', 'test/hidden.test.js'];
+  task.reporter = 'node-tap';
+  task.test = 'node --test --test-reporter=tap {files}';
+  task.excluded = [{ name: 'manual', reason: 'keep me' }];
+  const folder = path.join(root, 'tasks'); fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, `${task.id}.json`), `${JSON.stringify(task, null, 2)}\n`);
+  // Base doesn't contain the new test file, but does contain the old passing test.
+  const rows = await checkTasks([task], {
+    workspace: (item, commit) => workspace(item, commit, path.join(root, 'cache')),
+    write: true, taskFolder: folder,
+  });
+  assert.deepEqual(rows[0].failToPass, ['test/hidden.test.js > new feature']);
+  assert.deepEqual(rows[0].passToPass, ['test/existing.test.js > old behavior']);
+  const saved = JSON.parse(fs.readFileSync(path.join(folder, `${task.id}.json`), 'utf8'));
+  assert.deepEqual(saved.excluded, task.excluded);
+  assert.equal(saved.reporter, 'node-tap');
 });
 
 test('A scores the Claude edit; no-op fails; both conditions share prompt and tool limits', async (t) => {
@@ -74,6 +101,23 @@ test('no-op Claude call fails hidden score', async (t) => {
     claude: () => ({ cost: 0, tokens: {}, seconds: 0, turns: 0, denied: [] }),
   } });
   assert.equal(result.pass, false);
+});
+
+test('partial feature fix reports fail with f2p 1/2', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-oss-run-partial-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { task } = fixture(root);
+  const result = await runTask({ task: { ...task, reporter: 'node-tap', failToPass: ['one', 'two'], passToPass: [] }, condition: 'A', deps: {
+    workspace: (item) => workspace(item, item.base, path.join(root, 'cache')),
+    install: () => ({ ok: true }),
+    claude: (dir) => {
+      fs.writeFileSync(path.join(dir, 'feature.js'), 'export const answer = () => 42;\n');
+      return { cost: 0, tokens: {}, seconds: 0, turns: 0, denied: [] };
+    },
+    score: async () => ({ pass: true, tests: { one: 'passed', two: 'failed' }, timedOut: false }),
+  } });
+  assert.equal(result.pass, false);
+  assert.deepEqual(result.f2p, { passed: 1, total: 2 });
 });
 
 test('C initializes Sanchalak and includes delegation in prompt', async (t) => {
