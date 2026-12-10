@@ -13,5 +13,88 @@
     "src/compat/function/throttle.spec.ts"
   ],
   "install": "corepack yarn install --immutable",
-  "test": "corepack yarn vitest run {files}"
+  "test": "corepack yarn vitest run {files}",
+  "reporter": "vitest",
+  "failToPass": [
+    "src/compat/function/debounce.spec.ts > debounce should cap timer delays at the `setTimeout` limit",
+    "src/compat/function/debounce.spec.ts > debounce should not invoke `func` on `flush` when `trailing` is `false`",
+    "src/compat/function/debounce.spec.ts > debounce with fake timers should raise `maxWait` to `wait` when it is shorter",
+    "src/compat/function/throttle.spec.ts > throttle should not keep Node.js running when `trailing` is `false`",
+    "src/compat/function/throttle.spec.ts > throttle with fake timers should not restart the window when called inside it"
+  ],
+  "passToPass": [
+    "src/compat/function/debounce.spec.ts > debounce should debounce function calls",
+    "src/compat/function/debounce.spec.ts > debounce should delay the function call by the specified wait time",
+    "src/compat/function/debounce.spec.ts > debounce should reset the wait time if called again before wait time ends",
+    "src/compat/function/debounce.spec.ts > debounce should cancel the debounced function call",
+    "src/compat/function/debounce.spec.ts > debounce should work correctly if the debounced function is called after the wait time",
+    "src/compat/function/debounce.spec.ts > debounce should have no effect if we call cancel when the function is not executed",
+    "src/compat/function/debounce.spec.ts > debounce should call the function with correct arguments",
+    "src/compat/function/debounce.spec.ts > debounce should call the function immediately and only once if leading is true",
+    "src/compat/function/debounce.spec.ts > debounce should call the function immediately and after the wait time if leading and trailing are true",
+    "src/compat/function/debounce.spec.ts > debounce should not call the function immediately if leading is false",
+    "src/compat/function/debounce.spec.ts > debounce should not call the function after the wait time if trailing is false",
+    "src/compat/function/debounce.spec.ts > debounce should debounce a function",
+    "src/compat/function/debounce.spec.ts > debounce subsequent debounced calls return the last `func` result",
+    "src/compat/function/debounce.spec.ts > debounce should not immediately call `func` when `wait` is `0`",
+    "src/compat/function/debounce.spec.ts > debounce should apply default options",
+    "src/compat/function/debounce.spec.ts > debounce should support a `leading` option",
+    "src/compat/function/debounce.spec.ts > debounce subsequent leading debounced calls return the last `func` result",
+    "src/compat/function/debounce.spec.ts > debounce should support a `trailing` option",
+    "src/compat/function/debounce.spec.ts > debounce should support a `maxWait` option",
+    "src/compat/function/debounce.spec.ts > debounce should support `maxWait` in a tight loop",
+    "src/compat/function/debounce.spec.ts > debounce should cancel `maxDelayed` when `delayed` is invoked",
+    "src/compat/function/debounce.spec.ts > debounce should invoke the trailing call with the correct arguments and `this` binding",
+    "src/compat/function/debounce.spec.ts > debounce `_.debounce` should not error for non-object `options` values",
+    "src/compat/function/debounce.spec.ts > debounce `_.debounce` should use a default `wait` of `0`",
+    "src/compat/function/debounce.spec.ts > debounce `_.debounce` should invoke `func` with the correct `this` binding",
+    "src/compat/function/debounce.spec.ts > debounce `_.debounce` supports recursive calls",
+    "src/compat/function/debounce.spec.ts > debounce `_.debounce` should support cancelling delayed calls",
+    "src/compat/function/debounce.spec.ts > debounce `_.debounce` should reset `lastCalled` after cancelling",
+    "src/compat/function/debounce.spec.ts > debounce `_.debounce` should support flushing delayed calls",
+    "src/compat/function/debounce.spec.ts > debounce `_.debounce` should noop `cancel` and `flush` when nothing is queued",
+    "src/compat/function/debounce.spec.ts > debounce should not invoke the function with `maxWait` when both `leading` and `trailing` are `false`",
+    "src/compat/function/debounce.spec.ts > debounce should not throw when `setTimeout` returns a timer without a callable `unref`",
+    "src/compat/function/debounce.spec.ts > debounce with fake timers should treat a `NaN` `wait` and `maxWait` as `0`",
+    "src/compat/function/throttle.spec.ts > throttle should throttle a function",
+    "src/compat/function/throttle.spec.ts > throttle subsequent calls should return the result of the first call",
+    "src/compat/function/throttle.spec.ts > throttle should clear timeout when `func` is called",
+    "src/compat/function/throttle.spec.ts > throttle should not trigger a trailing call when invoked once",
+    "src/compat/function/throttle.spec.ts > throttle should trigger a call when invoked repeatedly",
+    "src/compat/function/throttle.spec.ts > throttle should trigger a second throttled call as soon as possible",
+    "src/compat/function/throttle.spec.ts > throttle should apply default options",
+    "src/compat/function/throttle.spec.ts > throttle should support a `leading` option",
+    "src/compat/function/throttle.spec.ts > throttle should support a `trailing` option",
+    "src/compat/function/throttle.spec.ts > throttle should not update `lastCalled`, at the end of the timeout, when `trailing` is `false`",
+    "src/compat/function/throttle.spec.ts > throttle should trigger a call when invoked repeatedly and `leading` is `false`",
+    "src/compat/function/throttle.spec.ts > throttle `_.throttle` should not error for non-object `options` values",
+    "src/compat/function/throttle.spec.ts > throttle `_.throttle` should use a default `wait` of `0`",
+    "src/compat/function/throttle.spec.ts > throttle `_.throttle` should invoke `func` with the correct `this` binding",
+    "src/compat/function/throttle.spec.ts > throttle `_.throttle` supports recursive calls",
+    "src/compat/function/throttle.spec.ts > throttle `_.throttle` should support cancelling delayed calls",
+    "src/compat/function/throttle.spec.ts > throttle `_.throttle` should reset `lastCalled` after cancelling",
+    "src/compat/function/throttle.spec.ts > throttle `_.throttle` should support flushing delayed calls",
+    "src/compat/function/throttle.spec.ts > throttle `_.throttle` should noop `cancel` and `flush` when nothing is queued",
+    "src/compat/function/throttle.spec.ts > throttle should invoke the function immediately if wait is 0",
+    "src/compat/function/throttle.spec.ts > throttle should not invoke the function when both `leading` and `trailing` are `false`",
+    "src/compat/function/throttle.spec.ts > throttle should not invoke the function even after flush is called if timer is going"
+  ],
+  "excluded": [
+    {
+      "name": "src/compat/function/debounce.spec.ts > debounce should cap timer delays at the `setTimeout` limit",
+      "reason": "not in the issue (throttle timing vs lodash)"
+    },
+    {
+      "name": "src/compat/function/debounce.spec.ts > debounce should not invoke `func` on `flush` when `trailing` is `false`",
+      "reason": "the issue does not mention flush"
+    },
+    {
+      "name": "src/compat/function/debounce.spec.ts > debounce with fake timers should raise `maxWait` to `wait` when it is shorter",
+      "reason": "the issue does not mention maxWait"
+    },
+    {
+      "name": "src/compat/function/throttle.spec.ts > throttle should not keep Node.js running when `trailing` is `false`",
+      "reason": "the issue does not mention timer unref"
+    }
+  ]
 }

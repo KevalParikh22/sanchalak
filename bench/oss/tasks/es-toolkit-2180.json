@@ -12,5 +12,42 @@
     "src/compat/string/truncate.spec.ts"
   ],
   "install": "corepack yarn install --immutable",
-  "test": "corepack yarn vitest run {files}"
+  "test": "corepack yarn vitest run {files}",
+  "reporter": "vitest",
+  "failToPass": [
+    "src/compat/string/truncate.spec.ts > truncate should keep the truncated string when a separator starts at the truncation boundary",
+    "src/compat/string/truncate.spec.ts > truncate should truncate to the omission when the last separator is at the start of the string",
+    "src/compat/string/truncate.spec.ts > truncate should advance past empty separator matches without changing `lastIndex`"
+  ],
+  "passToPass": [
+    "src/compat/string/truncate.spec.ts > truncate should use a default `length` of `30`",
+    "src/compat/string/truncate.spec.ts > truncate should not truncate if `string` is <= `length`",
+    "src/compat/string/truncate.spec.ts > truncate should truncate string the given length",
+    "src/compat/string/truncate.spec.ts > truncate should support a `omission` option",
+    "src/compat/string/truncate.spec.ts > truncate should coerce nullish `omission` values to strings",
+    "src/compat/string/truncate.spec.ts > truncate should support a `length` option",
+    "src/compat/string/truncate.spec.ts > truncate should support a `separator` option",
+    "src/compat/string/truncate.spec.ts > truncate should treat negative `length` as `0`",
+    "src/compat/string/truncate.spec.ts > truncate should coerce `length` to an integer",
+    "src/compat/string/truncate.spec.ts > truncate should coerce `string` to a string",
+    "src/compat/string/truncate.spec.ts > truncate should work as an iteratee for methods like `_.map`",
+    "src/compat/string/truncate.spec.ts > truncate should truncate to the default 30 characters",
+    "src/compat/string/truncate.spec.ts > truncate should truncate to 24 characters and remove trailing characters including the last space",
+    "src/compat/string/truncate.spec.ts > truncate should truncate to 24 characters and remove trailing characters including the last comma using regex separator",
+    "src/compat/string/truncate.spec.ts > truncate should handle using a regex separator with already existing \"u\" flag",
+    "src/compat/string/truncate.spec.ts > truncate should truncate to 30 characters using \" [...]\" as the omission string",
+    "src/compat/string/truncate.spec.ts > truncate should return the input string if string is <= length",
+    "src/compat/string/truncate.spec.ts > truncate should return the omission string if string is longer than length and shorter than the omission string",
+    "src/compat/string/truncate.spec.ts > truncate should count unicode characters as a single character instead of string.length",
+    "src/compat/string/truncate.spec.ts > truncate should truncate unicode characters correctly",
+    "src/compat/string/truncate.spec.ts > truncate should handle null and undefined strings",
+    "src/compat/string/truncate.spec.ts > truncate should return base string with omission when separator is not found in truncated string",
+    "src/compat/string/truncate.spec.ts > truncate should support string separators containing RegExp special characters"
+  ],
+  "excluded": [
+    {
+      "name": "src/compat/string/truncate.spec.ts > truncate should advance past empty separator matches without changing `lastIndex`",
+      "reason": "the issue does not mention empty separator matches or lastIndex"
+    }
+  ]
 }

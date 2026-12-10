@@ -12,5 +12,25 @@
     "src/math/round.spec.ts"
   ],
   "install": "corepack yarn install --immutable",
-  "test": "corepack yarn vitest run {files}"
+  "test": "corepack yarn vitest run {files}",
+  "reporter": "vitest",
+  "failToPass": [
+    "src/math/round.spec.ts > round function rounds decimals that are stored just below a half boundary",
+    "src/math/round.spec.ts > round function returns numbers that have no fractional digits left to round as they are"
+  ],
+  "passToPass": [
+    "src/math/round.spec.ts > round function rounds a number to zero decimal places by default",
+    "src/math/round.spec.ts > round function rounds a number to a specified number of decimal places",
+    "src/math/round.spec.ts > round function handles zero precision as default precision",
+    "src/math/round.spec.ts > round function handles negative numbers properly",
+    "src/math/round.spec.ts > round function rounds correctly at high precision levels",
+    "src/math/round.spec.ts > round function rounds correctly with edge cases",
+    "src/math/round.spec.ts > round function works with zero",
+    "src/math/round.spec.ts > round function works with precision leading to no rounding",
+    "src/math/round.spec.ts > round function rounds negative decimals at a half boundary toward positive infinity",
+    "src/math/round.spec.ts > round function does not round up decimals just below a half boundary",
+    "src/math/round.spec.ts > round function returns non-finite numbers as they are",
+    "src/math/round.spec.ts > round function rounds with negative precision",
+    "src/math/round.spec.ts > round function handles edge cases where precision is not integer"
+  ]
 }
