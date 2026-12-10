@@ -1,31 +1,28 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  claude as runClaude, git, install as runInstall, listTasks, loadTask, score,
-  workerUsage, workspace,
+  claude as runClaude, cleanEnv, git, install as runInstall, listTasks, loadTask, score,
+  sh, workerUsage, workspace,
 } from './lib.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const TASKS = path.join(ROOT, 'bench', 'oss', 'tasks');
 const RESULTS = path.join(ROOT, 'lab', 'bench', 'oss');
 const ALLOWED = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash'];
 const DISALLOWED = ['WebSearch', 'WebFetch'];
 const DELEGATE = 'Plan this task and delegate the coding with Sanchalak (/sanchalak-plan, then /sanchalak-build); review and merge the worker\'s result.';
-const sh = (command, args, cwd, extra = {}) => spawnSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 64 << 20, ...extra });
 const tail = (output) => String(output || '').trimEnd().split(/\r?\n/).slice(-60).join('\n');
-const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 
 function command(commandText, dir, timeout) {
   const started = Date.now();
-  const result = sh('bash', ['-lc', commandText], dir, { timeout });
-  return { ok: result.status === 0, seconds: Math.round((Date.now() - started) / 1000), tail: tail(`${result.stdout || ''}${result.stderr || ''}${result.error ? `\n${result.error.message}` : ''}`) };
+  const result = sh('bash', ['-lc', commandText], dir, { env: cleanEnv(), timeout });
+  const ok = result.status === 0;
+  return { ok, pass: ok, seconds: Math.round((Date.now() - started) / 1000), tail: tail(`${result.stdout || ''}${result.stderr || ''}${result.error ? `\n${result.error.message}` : ''}`) };
 }
 
 function initSanchalak(dir) {
-  return sh(process.execPath, [path.join(ROOT, 'bin', 'sanchalak.js'), 'init', '--controller', 'claude-code', '--no-mcp'], dir);
+  return sh(process.execPath, [path.join(ROOT, 'bin', 'sanchalak.js'), 'init', '--controller', 'claude-code', '--no-mcp'], dir, { env: cleanEnv() });
 }
 
 export async function runTask({ task, condition, model = 'sonnet', run = 1, deps = {} }) {
@@ -41,7 +38,7 @@ export async function runTask({ task, condition, model = 'sonnet', run = 1, deps
     if (!installed.ok) return { task: task.id, run, condition, model, pass: false, hiddenPass: false, suitePass: null, claude: null, workers: null, scoreTail: installed.tail };
     if (condition === 'C') {
       const initialized = await init(work.dir);
-      if (initialized?.status !== undefined && initialized.status !== 0) throw new Error(`sanchalak init failed: ${String(initialized.stderr || initialized.stdout).trim()}`);
+      if (initialized?.status !== undefined && initialized.status !== 0) throw new Error(`sanchalak init failed: ${String(initialized.error?.message || initialized.stderr || initialized.stdout || '').trim()}`);
       const added = git(work.dir, 'add', '-A');
       if (added.status !== 0) throw new Error(`git add failed: ${added.stderr}`);
       const committed = git(work.dir, 'commit', '-qm', 'sanchalak');
@@ -52,9 +49,10 @@ export async function runTask({ task, condition, model = 'sonnet', run = 1, deps
     const hidden = await scoreTask(work.dir, task);
     let suite = { pass: true, tail: '' };
     if (task.testAll) suite = await (deps.command || command)(task.testAll, work.dir, 10 * 60_000);
+    const suitePass = task.testAll ? Boolean(suite.pass ?? suite.ok) : null;
     return {
-      task: task.id, run, condition, model, pass: hidden.pass && suite.pass, hiddenPass: hidden.pass,
-      suitePass: task.testAll ? suite.pass : null,
+      task: task.id, run, condition, model, pass: hidden.pass && (suitePass ?? true), hiddenPass: hidden.pass,
+      suitePass,
       claude: { cost: claudeResult.cost, tokens: claudeResult.tokens, seconds: claudeResult.seconds, turns: claudeResult.turns, denied: claudeResult.denied },
       ...(condition === 'C' ? { workers: (deps.workerUsage || workerUsage)(work.dir) } : {}),
       scoreTail: tail(`${hidden.tail || ''}${suite.tail ? `\n${suite.tail}` : ''}`),
@@ -86,7 +84,7 @@ export async function checkTasks(tasks, deps = {}) {
 
 function option(argv, key, fallback) {
   const index = argv.indexOf(`--${key}`);
-  return index < 0 ? fallback : argv[index + 1];
+  return index < 0 || index + 1 >= argv.length ? fallback : argv[index + 1];
 }
 
 async function main(argv) {
@@ -95,7 +93,8 @@ async function main(argv) {
     console.error('usage: node bench/oss/run.mjs check|A|C [--tasks a,b] [--model sonnet] [--runs 1]');
     return 2;
   }
-  const selected = (option(argv, 'tasks', '') || listTasks()).split(',').map((id) => id.trim()).filter(Boolean);
+  const tasksArg = option(argv, 'tasks', null);
+  const selected = tasksArg === null ? listTasks() : tasksArg.split(',').map((id) => id.trim()).filter(Boolean);
   const tasks = selected.map((id) => loadTask(id));
   if (condition === 'check') {
     const rows = await checkTasks(tasks);

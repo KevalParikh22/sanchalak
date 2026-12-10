@@ -89,6 +89,87 @@ test('C initializes Sanchalak and includes delegation in prompt', async (t) => {
     claude: (_dir, value) => { prompt = value; return { cost: 0, tokens: {}, seconds: 0, turns: 0, denied: [] }; },
   } });
   assert.equal(initCalls, 1);
-  assert.match(prompt, /delegate the coding with Sanchalak \/sanchalak-plan, then \/sanchalak-build/);
+  assert.match(prompt, /Plan this task and delegate the coding with Sanchalak \(\/sanchalak-plan, then \/sanchalak-build\); review and merge the worker's result\./);
   assert.equal(result.condition, 'C');
+});
+
+test('testAll suite command gates final pass status', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-oss-run-suite-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { task } = fixture(root);
+  const deps = {
+    workspace: (item) => workspace(item, item.base, path.join(root, 'cache')),
+    install: () => ({ ok: true, tail: '' }),
+    claude: (dir) => {
+      fs.writeFileSync(path.join(dir, 'feature.js'), 'export const answer = () => 42;\n');
+      return { cost: 0.1, tokens: { input: 1, output: 1 }, seconds: 1, turns: 1, denied: [] };
+    },
+  };
+
+  const passResult = await runTask({ task: { ...task, testAll: 'true' }, condition: 'A', deps });
+  assert.equal(passResult.hiddenPass, true);
+  assert.equal(passResult.suitePass, true);
+  assert.equal(passResult.pass, true);
+
+  const failResult = await runTask({ task: { ...task, testAll: 'echo suite-failed && exit 1' }, condition: 'A', deps });
+  assert.equal(failResult.hiddenPass, true);
+  assert.equal(failResult.suitePass, false);
+  assert.equal(failResult.pass, false);
+  assert.match(failResult.scoreTail, /suite-failed/);
+});
+
+test('C commits Sanchalak init with bench identity and records workerUsage', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-oss-run-c-real-'));
+  const prevHome = process.env.SANCHALAK_HOME;
+  process.env.SANCHALAK_HOME = path.join(root, 'sanchalak-home');
+  t.after(() => {
+    if (prevHome === undefined) delete process.env.SANCHALAK_HOME;
+    else process.env.SANCHALAK_HOME = prevHome;
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const { task } = fixture(root);
+  let commitMsg;
+  let commitEmail;
+  let hasClaudeCmds = false;
+  const result = await runTask({ task, condition: 'C', deps: {
+    workspace: (item) => workspace(item, item.base, path.join(root, 'cache')),
+    install: () => ({ ok: true, tail: '' }),
+    claude: (dir) => {
+      commitMsg = git(dir, 'log', '-1', '--pretty=%s');
+      commitEmail = git(dir, 'log', '-1', '--pretty=%ae');
+      hasClaudeCmds = fs.existsSync(path.join(dir, '.claude', 'commands', 'sanchalak-plan.md'));
+      fs.writeFileSync(path.join(dir, 'feature.js'), 'export const answer = () => 42;\n');
+      return { cost: 0.2, tokens: { input: 3, output: 4 }, seconds: 2, turns: 2, denied: [] };
+    },
+  } });
+  assert.equal(commitMsg, 'sanchalak');
+  assert.equal(commitEmail, 'bench@sanchalak.local');
+  assert.equal(hasClaudeCmds, true);
+  assert.equal(result.pass, true);
+  assert.deepEqual(result.workers, { runs: 0, tokens: 0, cost: 0, providers: {} });
+});
+
+test('install failure short-circuits before Claude and CLI handles check and usage errors', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-oss-run-cli-'));
+  try {
+    const { task } = fixture(root);
+    let claudeCalled = false;
+    const failed = await runTask({ task, condition: 'A', deps: {
+      workspace: (item) => workspace(item, item.base, path.join(root, 'cache')),
+      install: () => ({ ok: false, tail: 'install boom' }),
+      claude: () => { claudeCalled = true; return {}; },
+    } });
+    assert.equal(claudeCalled, false);
+    assert.equal(failed.pass, false);
+    assert.equal(failed.claude, null);
+    assert.equal(failed.scoreTail, 'install boom');
+
+    const bad = spawnSync(process.execPath, ['bench/oss/run.mjs', 'B'], { encoding: 'utf8' });
+    assert.equal(bad.status, 2);
+
+    const checkEmpty = spawnSync(process.execPath, ['bench/oss/run.mjs', 'check'], { encoding: 'utf8' });
+    assert.equal(checkEmpty.status, 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
