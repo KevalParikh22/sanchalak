@@ -34,18 +34,19 @@ export function loadTask(id, folder = TASKS) {
   } catch (error) {
     throw new Error(`task ${id}: ${error.message}`);
   }
+  if (!task || typeof task !== 'object' || Array.isArray(task)) throw new Error(`task ${id}: invalid task JSON`);
   const required = ['id', 'repo', 'url', 'base', 'merge', 'pr', 'issue', 'title', 'text', 'hidden', 'install', 'test'];
   for (const field of required) {
     if (!(field in task)) throw new Error(`task ${id}: missing field ${field}`);
   }
   for (const field of ['id', 'repo', 'url', 'title', 'text', 'install', 'test']) {
-    if (typeof task[field] !== 'string' || !task[field]) throw new Error(`task ${id}: invalid field ${field}`);
+    if (typeof task[field] !== 'string' || !task[field].trim()) throw new Error(`task ${id}: invalid field ${field}`);
   }
-  if (!/^[a-f\d]+$/i.test(task.base)) throw new Error(`task ${id}: invalid field base`);
-  if (!/^[a-f\d]+$/i.test(task.merge)) throw new Error(`task ${id}: invalid field merge`);
-  if (!Number.isInteger(task.pr)) throw new Error(`task ${id}: invalid field pr`);
-  if (task.issue !== null && typeof task.issue !== 'string') throw new Error(`task ${id}: invalid field issue`);
-  if (!Array.isArray(task.hidden) || task.hidden.length === 0 || task.hidden.some((file) => typeof file !== 'string' || !file)) {
+  if (typeof task.base !== 'string' || !/^[a-f\d]{7,64}$/i.test(task.base)) throw new Error(`task ${id}: invalid field base`);
+  if (typeof task.merge !== 'string' || !/^[a-f\d]{7,64}$/i.test(task.merge)) throw new Error(`task ${id}: invalid field merge`);
+  if (!Number.isInteger(task.pr) || task.pr <= 0) throw new Error(`task ${id}: invalid field pr`);
+  if (task.issue !== null && (typeof task.issue !== 'string' || !task.issue.trim())) throw new Error(`task ${id}: invalid field issue`);
+  if (!Array.isArray(task.hidden) || task.hidden.length === 0 || task.hidden.some((file) => typeof file !== 'string' || !file.trim())) {
     throw new Error(`task ${id}: invalid field hidden`);
   }
   if (!task.test.includes('{files}')) throw new Error(`task ${id}: invalid field test (must contain {files})`);
@@ -53,15 +54,27 @@ export function loadTask(id, folder = TASKS) {
 }
 
 export function listTasks(folder = TASKS) {
+  if (!fs.existsSync(folder)) return [];
   return fs.readdirSync(folder).filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -5)).sort();
 }
 
-export function workspace(task, commit) {
-  fs.mkdirSync(CACHE, { recursive: true });
-  const cache = path.join(CACHE, task.repo.replace('/', '__'));
+export function workspace(task, commit, cacheRoot = CACHE) {
+  fs.mkdirSync(cacheRoot, { recursive: true });
+  const cache = path.join(cacheRoot, task.repo.replaceAll('/', '__'));
+  if (!path.resolve(cache).startsWith(`${path.resolve(cacheRoot)}${path.sep}`)) {
+    throw new Error(`invalid repo: ${task.repo}`);
+  }
+  if (fs.existsSync(cache)) {
+    const origin = git(cache, 'remote', 'get-url', 'origin');
+    if (origin.status !== 0 || origin.stdout.trim() !== task.url) {
+      fs.rmSync(cache, { recursive: true, force: true });
+    }
+  }
   if (!fs.existsSync(cache)) checked(sh('git', ['clone', '--filter=blob:none', task.url, cache], ROOT), 'git clone');
   if (git(cache, 'cat-file', '-e', `${commit}^{commit}`).status !== 0) {
-    checked(git(cache, 'fetch', 'origin', commit), 'git fetch');
+    if (git(cache, 'fetch', 'origin', commit).status !== 0) {
+      checked(git(cache, 'fetch', 'origin'), 'git fetch');
+    }
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sanchalak-oss-'));
   try {
@@ -86,7 +99,12 @@ function tail(output) {
 function runCommand(command, dir) {
   const started = Date.now();
   const result = sh('bash', ['-lc', command], dir, { env: cleanEnv(), timeout: TIMEOUT });
-  return { result, seconds: Math.round((Date.now() - started) / 1000), tail: tail(`${result.stdout || ''}${result.stderr || ''}`) };
+  const errorMsg = result.error ? `\n${result.error.message}` : '';
+  return {
+    result,
+    seconds: Math.round((Date.now() - started) / 1000),
+    tail: tail(`${result.stdout || ''}${result.stderr || ''}${errorMsg}`),
+  };
 }
 
 export function install(dir, task) {
@@ -97,11 +115,17 @@ export function install(dir, task) {
 export function score(dir, task) {
   const originals = new Map();
   try {
+    if (git(dir, 'cat-file', '-e', `${task.merge}^{commit}`).status !== 0 &&
+        git(dir, 'remote', 'get-url', 'origin').status === 0) {
+      git(dir, 'fetch', 'origin', task.merge);
+    }
     for (const file of task.hidden) {
       const target = path.resolve(dir, file);
       if (!target.startsWith(`${path.resolve(dir)}${path.sep}`)) throw new Error(`invalid hidden path: ${file}`);
-      if (fs.existsSync(target)) originals.set(target, fs.readFileSync(target));
-      else originals.set(target, null);
+      if (!originals.has(target)) {
+        if (fs.existsSync(target)) originals.set(target, fs.readFileSync(target));
+        else originals.set(target, null);
+      }
       fs.mkdirSync(path.dirname(target), { recursive: true });
       const content = git(dir, 'show', `${task.merge}:${file}`);
       checked(content, `git show ${task.merge}:${file}`);
@@ -121,7 +145,8 @@ export function score(dir, task) {
 export function claude(dir, prompt, { model = 'sonnet', allowed = [], disallowed = [], timeoutMs = 60 * 60_000 } = {}) {
   const started = Date.now();
   const result = sh('claude', ['-p', prompt, '--output-format', 'json', '--model', model,
-    '--permission-mode', 'acceptEdits', '--allowedTools', ...allowed,
+    '--permission-mode', 'acceptEdits',
+    ...(allowed.length ? ['--allowedTools', ...allowed] : []),
     ...(disallowed.length ? ['--disallowedTools', ...disallowed] : [])], dir,
   { env: cleanEnv(), timeout: timeoutMs });
   let json = null;
