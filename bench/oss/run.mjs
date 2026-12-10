@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   claude as runClaude, cleanEnv, git, install as runInstall, listTasks, loadTask, score,
-  sh, workerUsage, workspace,
+  sh, verdict, workerUsage, workspace,
 } from './lib.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -47,11 +47,15 @@ export async function runTask({ task, condition, model = 'sonnet', run = 1, deps
     const prompt = `${task.title}\n${task.text}\n\nMake the change and make sure the project's tests pass.${condition === 'C' ? `\n\n${DELEGATE}` : ''}`;
     const claudeResult = await claude(work.dir, prompt, { model, allowed: ALLOWED, disallowed: DISALLOWED, timeoutMs: 45 * 60_000 });
     const hidden = await scoreTask(work.dir, task);
+    const scored = verdict(task, hidden);
     let suite = { pass: true, tail: '' };
     if (task.testAll) suite = await (deps.command || command)(task.testAll, work.dir, 10 * 60_000);
     const suitePass = task.testAll ? Boolean(suite.pass ?? suite.ok) : null;
+    const pass = scored.pass && (suitePass ?? true);
+    const status = scored.status === 'timeout' ? 'timeout' : (pass ? 'pass' : 'fail');
     return {
-      task: task.id, run, condition, model, pass: hidden.pass && (suitePass ?? true), hiddenPass: hidden.pass,
+      task: task.id, run, condition, model, pass, hiddenPass: hidden.pass,
+      status, f2p: scored.f2p, p2p: scored.p2p,
       suitePass,
       claude: { cost: claudeResult.cost, tokens: claudeResult.tokens, seconds: claudeResult.seconds, turns: claudeResult.turns, denied: claudeResult.denied },
       ...(condition === 'C' ? { workers: (deps.workerUsage || workerUsage)(work.dir) } : {}),
@@ -73,11 +77,22 @@ export async function checkTasks(tasks, deps = {}) {
       const work = makeWorkspace(task, commit, deps.cacheRoot);
       try {
         const installed = await install(work.dir, task);
-        const result = installed.ok ? await scoreTask(work.dir, task) : { pass: false, tail: installed.tail };
-        phases.push({ pass: result.pass, tail: result.tail });
+        const result = installed.ok ? await scoreTask(work.dir, task) : { pass: false, tail: installed.tail, tests: null };
+        phases.push({ pass: result.pass, tail: result.tail, tests: result.tests });
       } finally { work.remove(); }
     }
-    rows.push({ task: task.id, basePass: phases[0].pass, mergePass: phases[1].pass, fair: !phases[0].pass && phases[1].pass });
+    const failToPass = task.reporter ? Object.keys(phases[1].tests || {}).filter((name) => phases[0].tests?.[name] !== 'passed' && phases[1].tests?.[name] === 'passed') : undefined;
+    const passToPass = task.reporter ? Object.keys(phases[0].tests || {}).filter((name) => phases[0].tests[name] === 'passed' && phases[1].tests?.[name] === 'passed') : undefined;
+    if (deps.write && task.reporter) {
+      const file = path.join(deps.taskFolder || path.join(ROOT, 'bench', 'oss', 'tasks'), `${task.id}.json`);
+      const existing = JSON.parse(fs.readFileSync(file, 'utf8'));
+      existing.failToPass = failToPass;
+      existing.passToPass = passToPass;
+      fs.writeFileSync(file, `${JSON.stringify(existing, null, 2)}\n`);
+    }
+    rows.push({ task: task.id, basePass: phases[0].pass, mergePass: phases[1].pass,
+      fair: task.reporter ? failToPass.length > 0 : !phases[0].pass && phases[1].pass,
+      ...(task.reporter ? { failToPass, passToPass } : {}) });
   }
   return rows;
 }
@@ -97,9 +112,9 @@ async function main(argv) {
   const selected = tasksArg === null ? listTasks() : tasksArg.split(',').map((id) => id.trim()).filter(Boolean);
   const tasks = selected.map((id) => loadTask(id));
   if (condition === 'check') {
-    const rows = await checkTasks(tasks);
-    console.log('task                 base   merge  fair');
-    for (const row of rows) console.log(`${row.task.padEnd(20)} ${row.basePass ? 'pass' : 'fail'}   ${row.mergePass ? 'pass' : 'fail'}   ${row.fair ? 'yes' : 'NO'}`);
+    const rows = await checkTasks(tasks, { write: argv.includes('--write') });
+    console.log('task                 base   merge  fair  f2p  p2p');
+    for (const row of rows) console.log(`${row.task.padEnd(20)} ${row.basePass ? 'pass' : 'fail'}   ${row.mergePass ? 'pass' : 'fail'}   ${row.fair ? 'yes' : 'NO'}   ${row.failToPass?.length ?? '-'}   ${row.passToPass?.length ?? '-'}`);
     return rows.every((row) => row.fair) ? 0 : 1;
   }
   const model = option(argv, 'model', 'sonnet');
@@ -116,12 +131,12 @@ async function main(argv) {
     catch (error) { result = { task: task.id, run, condition, model, pass: false, hiddenPass: false, suitePass: null, claude: null, workers: null, error: String(error.message || error).slice(0, 2000) }; }
     results.push(result);
     fs.writeFileSync(file, `${JSON.stringify(results, null, 2)}\n`);
-    console.error(`${task.id} run ${run}: ${result.pass ? 'pass' : result.error ? `error: ${result.error.split('\n')[0]}` : 'fail'}${result.claude?.cost != null ? ` · $${result.claude.cost.toFixed(4)}` : ''}`);
+    console.error(`${task.id} run ${run}: ${result.pass ? 'pass' : result.error ? `error: ${result.error.split('\n')[0]}` : (result.status || 'fail')}${result.claude?.cost != null ? ` · $${result.claude.cost.toFixed(4)}` : ''}`);
   }
   const cost = results.reduce((sum, item) => sum + (item.claude?.cost || 0), 0);
   const tokens = results.reduce((sum, item) => sum + (item.claude?.tokens?.input || 0) + (item.claude?.tokens?.output || 0), 0);
-  console.log('task                 run  pass');
-  for (const item of results) console.log(`${item.task.padEnd(20)} ${String(item.run).padEnd(4)} ${item.pass ? 'yes' : 'NO'}`);
+  console.log('task                 run  status   f2p      p2p');
+  for (const item of results) console.log(`${item.task.padEnd(20)} ${String(item.run).padEnd(4)} ${(item.status || (item.pass ? 'pass' : 'fail')).padEnd(8)} ${item.f2p ? `${item.f2p.passed}/${item.f2p.total}`.padEnd(8) : '-'.padEnd(8)} ${item.p2p ? `${item.p2p.passed}/${item.p2p.total}` : '-'}`);
   console.log(`passed ${results.filter((item) => item.pass).length}/${results.length} · Claude $${cost.toFixed(4)} · ${tokens} tokens · ${Math.round((Date.now() - started) / 1000)}s`);
   console.log(`saved: ${file}`);
   return results.every((item) => item.pass) ? 0 : 1;

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -49,6 +50,7 @@ export function loadTask(id, folder = TASKS) {
     throw new Error(`task ${id}: invalid field hidden`);
   }
   if (!task.test.includes('{files}')) throw new Error(`task ${id}: invalid field test (must contain {files})`);
+  if (task.reporter !== undefined && !['vitest', 'node-tap'].includes(task.reporter)) throw new Error(`task ${id}: invalid field reporter`);
   return task;
 }
 
@@ -109,6 +111,39 @@ function runCommand(command, dir) {
   };
 }
 
+export function parseVitestJson(text, dir) {
+  const report = JSON.parse(text);
+  const tests = {};
+  for (const file of report.testResults || []) {
+    const relative = path.relative(dir, path.resolve(dir, file.name)).split(path.sep).join('/');
+    for (const assertion of file.assertionResults || []) {
+      tests[`${relative} > ${assertion.fullName}`] = assertion.status;
+    }
+  }
+  return tests;
+}
+
+export function parseTap(text) {
+  const tests = {};
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const match = line.match(/^\s*(ok|not ok)\s+\d+\s+-\s+(.+?)(?:\s+#\s*(?:SKIP|TODO)\b.*)?\s*$/i);
+    if (match) tests[match[2]] = match[1] === 'ok' ? 'passed' : 'failed';
+  }
+  return tests;
+}
+
+export function verdict(task, scored) {
+  const excluded = new Set((task.excluded || []).map((item) => item.name));
+  if (scored.timedOut) return { status: 'timeout', pass: false, f2p: { passed: 0, total: (task.failToPass || []).filter((name) => !excluded.has(name)).length }, p2p: { passed: 0, total: (task.passToPass || []).length } };
+  if (!task.failToPass) return { status: scored.pass ? 'pass' : 'fail', pass: scored.pass, f2p: { passed: 0, total: 0 }, p2p: { passed: 0, total: 0 } };
+  const tests = scored.tests || {};
+  const f2pNames = task.failToPass.filter((name) => !excluded.has(name));
+  const f2pPassed = f2pNames.filter((name) => tests[name] === 'passed').length;
+  const p2pPassed = (task.passToPass || []).filter((name) => tests[name] === 'passed').length;
+  const pass = f2pPassed === f2pNames.length && p2pPassed === (task.passToPass || []).length;
+  return { status: pass ? 'pass' : 'fail', pass, f2p: { passed: f2pPassed, total: f2pNames.length }, p2p: { passed: p2pPassed, total: (task.passToPass || []).length } };
+}
+
 export function install(dir, task) {
   const { result, seconds, tail: output } = runCommand(task.install, dir);
   return { ok: result.status === 0, seconds, tail: output };
@@ -134,8 +169,22 @@ export function score(dir, task) {
       fs.writeFileSync(target, content.stdout);
     }
     const files = task.hidden.map((file) => `'${file.replaceAll("'", "'\\''")}'`).join(' ');
-    const { result, seconds, tail: output } = runCommand(task.test.replaceAll('{files}', files), dir);
-    return { pass: result.status === 0, code: result.status ?? 1, seconds, tail: output };
+    let command = task.test.replaceAll('{files}', files);
+    let reportFile;
+    if (task.reporter === 'vitest') {
+      reportFile = path.join(os.tmpdir(), `bench-oss-vitest-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`);
+      command += ` --reporter=json --outputFile='${reportFile}'`;
+    }
+    try {
+      const { result, seconds, tail: output } = runCommand(command, dir);
+      let tests = null;
+      if (task.reporter === 'vitest' && fs.existsSync(reportFile)) {
+        try { tests = parseVitestJson(fs.readFileSync(reportFile, 'utf8'), dir); } catch { /* incomplete report */ }
+      }
+      if (task.reporter === 'node-tap') tests = parseTap(result.stdout || '');
+      return { pass: result.status === 0, code: result.status ?? 1, seconds, tail: output,
+        tests, timedOut: result.error?.code === 'ETIMEDOUT' };
+    } finally { if (reportFile) fs.rmSync(reportFile, { force: true }); }
   } finally {
     for (const [file, content] of originals) {
       if (content === null) fs.rmSync(file, { force: true });

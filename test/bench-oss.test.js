@@ -9,10 +9,99 @@ import {
   install,
   listTasks,
   loadTask,
+  parseTap,
+  parseVitestJson,
   score,
+  verdict,
   workerUsage,
   workspace,
 } from '../bench/oss/lib.mjs';
+
+test('report parsers and per-test verdicts', () => {
+  assert.deepEqual(parseVitestJson(JSON.stringify({ testResults: [
+    { name: '/work/a.test.js', assertionResults: [
+      { fullName: 'suite works', status: 'passed' }, { fullName: 'suite breaks', status: 'failed' },
+    ] },
+    { name: '/work/sub/b.test.js', assertionResults: [{ fullName: 'pending case', status: 'skipped' }] },
+  ] }), '/work'), {
+    'a.test.js > suite works': 'passed', 'a.test.js > suite breaks': 'failed',
+    'sub/b.test.js > pending case': 'skipped',
+  });
+  assert.deepEqual(parseTap('TAP version 13\nok 1 - old case\nnot ok 2 - new case\nok 3 - fix #42\nok 4 - skipped case # SKIP\n'), {
+    'old case': 'passed', 'new case': 'failed', 'fix #42': 'passed', 'skipped case': 'passed',
+  });
+  assert.deepEqual(parseTap(''), {});
+  const task = { failToPass: ['new'], passToPass: ['old'] };
+  assert.deepEqual(verdict(task, { tests: { new: 'passed', old: 'passed' }, pass: true }), {
+    status: 'pass', pass: true, f2p: { passed: 1, total: 1 }, p2p: { passed: 1, total: 1 },
+  });
+  assert.deepEqual(verdict(task, { tests: { new: 'failed', old: 'passed' }, pass: false }), {
+    status: 'fail', pass: false, f2p: { passed: 0, total: 1 }, p2p: { passed: 1, total: 1 },
+  });
+  const excludedVerdict = verdict({ ...task, excluded: [{ name: 'new', reason: 'flaky' }] }, { tests: { new: 'failed', old: 'passed' }, pass: false });
+  assert.equal(excludedVerdict.pass, true);
+  assert.equal(excludedVerdict.status, 'pass');
+  assert.deepEqual(excludedVerdict.f2p, { passed: 0, total: 0 });
+  assert.equal(verdict(task, { tests: { new: 'passed', old: 'failed' }, pass: false }).pass, false);
+  assert.equal(verdict(task, { tests: { old: 'passed' }, pass: false }).pass, false);
+  const timeoutVerdict = verdict(task, { timedOut: true, tests: {}, pass: false });
+  assert.equal(timeoutVerdict.status, 'timeout');
+  assert.equal(timeoutVerdict.pass, false);
+  assert.equal(verdict({ id: 'no-f2p' }, { pass: true, tests: null, timedOut: false }).pass, true);
+  assert.equal(verdict({ id: 'no-f2p' }, { pass: false, tests: null, timedOut: false }).status, 'fail');
+});
+
+test('score supports vitest reporter temp file cleanup and node-tap per-test results', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-oss-reporters-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const cache = path.join(root, 'cache');
+  const repo = path.join(root, 'repo');
+  fs.mkdirSync(repo);
+  git(repo, 'init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(repo, 'emit-vitest.mjs'), [
+    "import fs from 'node:fs';",
+    "import path from 'node:path';",
+    "const outArg = process.argv.find((a) => a.startsWith('--outputFile='));",
+    "const outFile = outArg.slice('--outputFile='.length);",
+    "fs.writeFileSync(path.join(process.cwd(), 'report-path.txt'), outFile);",
+    "fs.writeFileSync(outFile, JSON.stringify({ testResults: [{ name: path.join(process.cwd(), 'test/a.test.js'), assertionResults: [{ fullName: 'works', status: 'passed' }] }] }));",
+  ].join('\n'));
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-qm', 'base');
+  const base = git(repo, 'rev-parse', 'HEAD');
+  fs.mkdirSync(path.join(repo, 'test'));
+  fs.writeFileSync(path.join(repo, 'test/a.test.js'), "const { test } = require('node:test');\nconst assert = require('node:assert/strict');\ntest('tap works', () => assert.equal(1, 1));\n");
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-qm', 'merge');
+  const merge = git(repo, 'rev-parse', 'HEAD');
+
+  const work = workspace({ id: 'r', repo: 'fixture/rep', url: repo, base, merge }, base, cache);
+  t.after(() => work.remove());
+
+  const vitestScore = score(work.dir, {
+    id: 'v', merge, hidden: ['test/a.test.js'], reporter: 'vitest',
+    test: 'node emit-vitest.mjs {files}',
+  });
+  const reportPath = fs.readFileSync(path.join(work.dir, 'report-path.txt'), 'utf8');
+  assert.equal(reportPath.startsWith(work.dir), false);
+  assert.equal(fs.existsSync(reportPath), false);
+  assert.deepEqual(vitestScore.tests, { 'test/a.test.js > works': 'passed' });
+  assert.equal(vitestScore.timedOut, false);
+
+  const tapScore = score(work.dir, {
+    id: 't', merge, hidden: ['test/a.test.js'], reporter: 'node-tap',
+    test: 'node --test --test-reporter=tap {files}',
+  });
+  assert.deepEqual(tapScore.tests, { 'tap works': 'passed' });
+  assert.equal(tapScore.timedOut, false);
+
+  const plainScore = score(work.dir, {
+    id: 'p', merge, hidden: ['test/a.test.js'],
+    test: 'node --test {files}',
+  });
+  assert.equal(plainScore.tests, null);
+  assert.equal(plainScore.timedOut, false);
+});
 
 function git(cwd, ...args) {
   const result = spawnSync('git', ['-c', 'user.email=fixture@example.test', '-c', 'user.name=fixture', ...args], {
