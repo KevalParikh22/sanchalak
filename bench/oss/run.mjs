@@ -47,6 +47,8 @@ export async function runTask({ task, condition, model = 'sonnet', run = 1, deps
     }
     const prompt = `${task.title}\n${task.text}\n\nMake the change and make sure the project's tests pass.${condition === 'C' ? `\n\n${DELEGATE}` : ''}`;
     const claudeResult = await claude(work.dir, prompt, { model, allowed: ALLOWED, disallowed: DISALLOWED, timeoutMs: 45 * 60_000 });
+    // a Claude call that failed (usage limit, API error) is not a fail of the task: record it as an error to rerun
+    if (claudeResult.ok === false) throw new Error(`claude failed: ${String(claudeResult.result || '').slice(0, 300)}`);
     const hidden = await scoreTask(work.dir, task, work.cache);
     const scored = verdict(task, hidden);
     let suite = { pass: true, tail: '' };

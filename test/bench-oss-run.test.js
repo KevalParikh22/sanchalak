@@ -228,3 +228,15 @@ test('install failure short-circuits before Claude and CLI handles check and usa
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('a failed Claude call is an error to rerun, not a task fail', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-oss-run-claude-fail-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { task } = fixture(root);
+  const deps = {
+    workspace: (item) => workspace(item, item.base, path.join(root, 'cache')),
+    install: () => ({ ok: true, tail: '' }),
+    claude: () => ({ ok: false, cost: 0, tokens: {}, seconds: 4, turns: 1, result: 'usage limit reached', denied: [] }),
+  };
+  await assert.rejects(runTask({ task, condition: 'A', deps }), /claude failed: usage limit reached/);
+});
