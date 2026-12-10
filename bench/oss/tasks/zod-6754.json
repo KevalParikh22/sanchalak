@@ -1,0 +1,16 @@
+{
+  "id": "zod-6754",
+  "repo": "colinhacks/zod",
+  "url": "https://github.com/colinhacks/zod.git",
+  "base": "19c40d2072288b4cafec851e9d056a72a88e5973",
+  "merge": "b539e16671e0aa7aa1739a2b1102cc26ed5267ee",
+  "pr": 6754,
+  "issue": "https://github.com/colinhacks/zod/issues/6651",
+  "title": "toJSONSchema emits invalid schema keywords for empty tuples",
+  "text": "z.toJSONSchema(z.tuple([])) emits prefixItems: [] for draft-2020-12, items: [] for draft-7, and items: { anyOf: [] } for OpenAPI 3.0. The first two violate their JSON Schema meta-schemas, and the OpenAPI output contains an empty anyOf. Reproduced with Zod 4.6.5 and current main. Expected: valid schemas that accept only empty arrays. For z.tuple([]).rest(z.boolean()), the rest schema should apply to every item, including in older JSON Schema drafts.",
+  "hidden": [
+    "packages/zod/src/v4/classic/tests/to-json-schema.test.ts"
+  ],
+  "install": "COREPACK_ENABLE_STRICT=0 corepack pnpm@10 install --frozen-lockfile",
+  "test": "COREPACK_ENABLE_STRICT=0 corepack pnpm@10 exec vitest run {files}"
+}

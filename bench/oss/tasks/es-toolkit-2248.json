@@ -1,0 +1,16 @@
+{
+  "id": "es-toolkit-2248",
+  "repo": "toss/es-toolkit",
+  "url": "https://github.com/toss/es-toolkit.git",
+  "base": "c6e9b7c5f44d6584a15b693169772e709b123bfa",
+  "merge": "3fa33c95a942b9837f8940487a4ce0055015b09b",
+  "pr": 2248,
+  "issue": "https://github.com/toss/es-toolkit/issues/2225",
+  "title": "`round(1.005, 2)` returns `1`, while `es-toolkit/compat` returns `1.01`",
+  "text": "### es-toolkit version\n\n1.53.2\n\n### Entry point\n\nes-toolkit\n\n### Reproduction\n\n```typescript\nimport { round } from 'es-toolkit';\nimport { round as compatRound } from 'es-toolkit/compat';\n\nconsole.log(round(1.005, 2)); // 1\nconsole.log(compatRound(1.005, 2)); // 1.01\n\nconsole.log(round(5.015, 2)); // 5.01\nconsole.log(compatRound(5.015, 2)); // 5.02\n\nconsole.log(round(1.555, 2)); // 1.56, this one is rounded up\n\nconsole.log(round(1e21, 2)); // 999999999999999900000\nconsole.log(compatRound(1e21, 2)); // 1e+21\n```\n\n### Current vs. expected behavior\n\n`round(1.005, 2)` returns `1`. I expected `1.01`, which is what `es-toolkit/compat` and lodash return.\n\n`round` multiplies the value by `10 ** precision` and then calls `Math.round`. `1.005 * 100` is `100.49999999999999`, so it is rounded down. `1.555 * 100` is exactly `155.5`, so that one is rounded up. The result depends on the floating point error of the multiplication. I compared every value from `0.005` to `99.995` in steps of `0.01` with precision 2, and 572 out of 10,000 differ from compat.\n\nThe multiplication also changes large numbers: `round(1e21, 2)` returns `999999999999999900000`.\n\nThe docs describe `round` as useful in price calculations, so I don't think this is intended. compat avoids it in `decimalAdjust` by shifting the exponent (`Number('1.005e2')`) instead of multiplying. If you agree it should be fixed, I can send a PR. If it is intended for performance, a note in the docs would help.\n\nImplementation:\nhttps://github.com/toss/es-toolkit/blob/24e7a7b8cb8035fae1ea2e7b507aab96698a38b9/src/math/round.ts#L18-L24\n\ncompat:\nhttps://github.com/toss/es-toolkit/blob/24e7a7b8cb8035fae1ea2e7b507aab96698a38b9/src/compat/_internal/decimalAdjust.ts#L16-L23\n\n### Validations\n\n- [x] I searched the existing issues and discussions.\n- [x] I read the [Contributing Guidelines](https://github.com/toss/es-toolkit/blob/main/.github/CONTRIBUTING.md).\n- [x] I wrote this description myself.",
+  "hidden": [
+    "src/math/round.spec.ts"
+  ],
+  "install": "corepack yarn install --immutable",
+  "test": "corepack yarn vitest run {files}"
+}

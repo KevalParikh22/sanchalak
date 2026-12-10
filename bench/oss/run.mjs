@@ -107,10 +107,17 @@ async function main(argv) {
   if (!Number.isInteger(runs) || runs < 1) throw new Error('--runs must be a positive integer');
   const results = [];
   const started = Date.now();
-  for (const task of tasks) for (let run = 1; run <= runs; run++) results.push(await runTask({ task, condition, model, run }));
   fs.mkdirSync(RESULTS, { recursive: true });
   const file = path.join(RESULTS, `${new Date().toISOString().replace(/[:.]/g, '-')}-${condition}.json`);
-  fs.writeFileSync(file, `${JSON.stringify(results, null, 2)}\n`);
+  // saved after every run, and one task's error doesn't stop the rest: a pilot runs for hours
+  for (const task of tasks) for (let run = 1; run <= runs; run++) {
+    let result;
+    try { result = await runTask({ task, condition, model, run }); }
+    catch (error) { result = { task: task.id, run, condition, model, pass: false, hiddenPass: false, suitePass: null, claude: null, workers: null, error: String(error.message || error).slice(0, 2000) }; }
+    results.push(result);
+    fs.writeFileSync(file, `${JSON.stringify(results, null, 2)}\n`);
+    console.error(`${task.id} run ${run}: ${result.pass ? 'pass' : result.error ? `error: ${result.error.split('\n')[0]}` : 'fail'}${result.claude?.cost != null ? ` · $${result.claude.cost.toFixed(4)}` : ''}`);
+  }
   const cost = results.reduce((sum, item) => sum + (item.claude?.cost || 0), 0);
   const tokens = results.reduce((sum, item) => sum + (item.claude?.tokens?.input || 0) + (item.claude?.tokens?.output || 0), 0);
   console.log('task                 run  pass');

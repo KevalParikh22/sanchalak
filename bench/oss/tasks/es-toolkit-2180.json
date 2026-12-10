@@ -1,0 +1,16 @@
+{
+  "id": "es-toolkit-2180",
+  "repo": "toss/es-toolkit",
+  "url": "https://github.com/toss/es-toolkit.git",
+  "base": "30a20951077ac4e3a1629d74b6641db731137560",
+  "merge": "9321d1050749133592053e7e702fd876eec8a95f",
+  "pr": 2180,
+  "issue": "https://github.com/toss/es-toolkit/issues/2172",
+  "title": "compat/truncate: separator handling differs from lodash when the cut lands on a separator",
+  "text": "### es-toolkit version\n\n1.53.0\n\n### Entry point\n\nes-toolkit/compat\n\n### Reproduction\n\n```typescript\nimport { truncate } from 'es-toolkit/compat';\nimport lodash from 'lodash';\n\nconst cases = [\n  ['a-bc-d', { length: 4, omission: '', separator: '-' }],\n  ['a bc d', { length: 4, omission: '', separator: / / }],\n  ['-abcdef', { length: 5, separator: '-' }],\n  [' abcdef', { length: 5, separator: / / }],\n];\n\nfor (const [string, options] of cases) {\n  console.log(JSON.stringify(truncate(string, options)), JSON.stringify(lodash.truncate(string, options)));\n}\n// es-toolkit/compat 1.53.0  lodash 4.18.1\n// \"a\"     \"a-bc\"\n// \"a\"     \"a bc\"\n// \"-a...\" \"...\"\n// \" a...\" \"...\"\n```\n\n### Current vs. expected behavior\n\nI noticed that `es-toolkit`'s `truncate` behaves differently from lodash when a separator is specified. Both libraries generally truncate at the character limit and snap back to the last separator, but `es-toolkit` diverges in two specific edge cases. These discrepancies appear when the cut lands right before a separator or when the only separator is the first character of the kept part, resulting in different outputs from lodash.\n\n| Input | es-toolkit | lodash |\n|---|---|---|\n| `truncate('a-bc-d', { length: 4, omission: '', separator: '-' })` | `'a'` | `'a-bc'` |\n| `truncate('a bc d', { length: 4, omission: '', separator: / / })` | `'a'` | `'a bc'` |\n| `truncate('-abcdef', { length: 5, separator: '-' })` | `'-a...'` | `'...'` |\n| `truncate(' abcdef', { length: 5, separator: / / })` | `' a...'` | `'...'` |\n\nFound via differential testing against lodash using twincheck (https://github.com/theRizwan/twincheck).\n\n\n### Validations\n\n- [x] I searched the existing issues and discussions.\n- [x] I read the [Contributing Guidelines](https://github.com/toss/es-toolkit/blob/main/.github/CONTRIBUTING.md).\n- [x] I wrote this description myself.",
+  "hidden": [
+    "src/compat/string/truncate.spec.ts"
+  ],
+  "install": "corepack yarn install --immutable",
+  "test": "corepack yarn vitest run {files}"
+}

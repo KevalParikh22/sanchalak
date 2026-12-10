@@ -167,7 +167,8 @@ test('install failure short-circuits before Claude and CLI handles check and usa
     const bad = spawnSync(process.execPath, ['bench/oss/run.mjs', 'B'], { encoding: 'utf8' });
     assert.equal(bad.status, 2);
 
-    const checkEmpty = spawnSync(process.execPath, ['bench/oss/run.mjs', 'check'], { encoding: 'utf8' });
+    // an explicitly empty selection: without --tasks, check would clone and install the real benchmark tasks
+    const checkEmpty = spawnSync(process.execPath, ['bench/oss/run.mjs', 'check', '--tasks', ','], { encoding: 'utf8' });
     assert.equal(checkEmpty.status, 0);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
