@@ -1,0 +1,156 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const TASKS = path.join(ROOT, 'bench', 'oss', 'tasks');
+const CACHE = path.join(ROOT, 'lab', 'bench', 'oss-cache');
+const TIMEOUT = 10 * 60_000;
+
+export const sh = (cmd, args, cwd, extra = {}) => spawnSync(cmd, args, {
+  cwd, encoding: 'utf8', maxBuffer: 64 << 20, ...extra,
+});
+export const git = (cwd, ...args) => sh('git', [
+  '-c', 'user.email=bench@conductor-ai.local', '-c', 'user.name=bench', ...args,
+], cwd);
+export const cleanEnv = () => {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  return env;
+};
+
+function checked(result, command) {
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`${command} failed: ${String(result.stderr || result.stdout).trim()}`);
+  return result;
+}
+
+export function loadTask(id, folder = TASKS) {
+  let task;
+  try {
+    task = JSON.parse(fs.readFileSync(path.join(folder, `${id}.json`), 'utf8'));
+  } catch (error) {
+    throw new Error(`task ${id}: ${error.message}`);
+  }
+  const required = ['id', 'repo', 'url', 'base', 'merge', 'pr', 'issue', 'title', 'text', 'hidden', 'install', 'test'];
+  for (const field of required) {
+    if (!(field in task)) throw new Error(`task ${id}: missing field ${field}`);
+  }
+  for (const field of ['id', 'repo', 'url', 'title', 'text', 'install', 'test']) {
+    if (typeof task[field] !== 'string' || !task[field]) throw new Error(`task ${id}: invalid field ${field}`);
+  }
+  if (!/^[a-f\d]+$/i.test(task.base)) throw new Error(`task ${id}: invalid field base`);
+  if (!/^[a-f\d]+$/i.test(task.merge)) throw new Error(`task ${id}: invalid field merge`);
+  if (!Number.isInteger(task.pr)) throw new Error(`task ${id}: invalid field pr`);
+  if (task.issue !== null && typeof task.issue !== 'string') throw new Error(`task ${id}: invalid field issue`);
+  if (!Array.isArray(task.hidden) || task.hidden.length === 0 || task.hidden.some((file) => typeof file !== 'string' || !file)) {
+    throw new Error(`task ${id}: invalid field hidden`);
+  }
+  if (!task.test.includes('{files}')) throw new Error(`task ${id}: invalid field test (must contain {files})`);
+  return task;
+}
+
+export function listTasks(folder = TASKS) {
+  return fs.readdirSync(folder).filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -5)).sort();
+}
+
+export function workspace(task, commit) {
+  fs.mkdirSync(CACHE, { recursive: true });
+  const cache = path.join(CACHE, task.repo.replace('/', '__'));
+  if (!fs.existsSync(cache)) checked(sh('git', ['clone', '--filter=blob:none', task.url, cache], ROOT), 'git clone');
+  if (git(cache, 'cat-file', '-e', `${commit}^{commit}`).status !== 0) {
+    checked(git(cache, 'fetch', 'origin', commit), 'git fetch');
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sanchalak-oss-'));
+  try {
+    checked(git(cache, 'worktree', 'add', '--detach', dir, commit), 'git worktree add');
+  } catch (error) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
+  return {
+    dir,
+    remove() {
+      git(cache, 'worktree', 'remove', '--force', dir);
+      fs.rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+function tail(output) {
+  return String(output || '').trimEnd().split(/\r?\n/).slice(-60).join('\n');
+}
+
+function runCommand(command, dir) {
+  const started = Date.now();
+  const result = sh('bash', ['-lc', command], dir, { env: cleanEnv(), timeout: TIMEOUT });
+  return { result, seconds: Math.round((Date.now() - started) / 1000), tail: tail(`${result.stdout || ''}${result.stderr || ''}`) };
+}
+
+export function install(dir, task) {
+  const { result, seconds, tail: output } = runCommand(task.install, dir);
+  return { ok: result.status === 0, seconds, tail: output };
+}
+
+export function score(dir, task) {
+  const originals = new Map();
+  try {
+    for (const file of task.hidden) {
+      const target = path.resolve(dir, file);
+      if (!target.startsWith(`${path.resolve(dir)}${path.sep}`)) throw new Error(`invalid hidden path: ${file}`);
+      if (fs.existsSync(target)) originals.set(target, fs.readFileSync(target));
+      else originals.set(target, null);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      const content = git(dir, 'show', `${task.merge}:${file}`);
+      checked(content, `git show ${task.merge}:${file}`);
+      fs.writeFileSync(target, content.stdout);
+    }
+    const files = task.hidden.map((file) => `'${file.replaceAll("'", "'\\''")}'`).join(' ');
+    const { result, seconds, tail: output } = runCommand(task.test.replaceAll('{files}', files), dir);
+    return { pass: result.status === 0, code: result.status ?? 1, seconds, tail: output };
+  } finally {
+    for (const [file, content] of originals) {
+      if (content === null) fs.rmSync(file, { force: true });
+      else fs.writeFileSync(file, content);
+    }
+  }
+}
+
+export function claude(dir, prompt, { model = 'sonnet', allowed = [], disallowed = [], timeoutMs = 60 * 60_000 } = {}) {
+  const started = Date.now();
+  const result = sh('claude', ['-p', prompt, '--output-format', 'json', '--model', model,
+    '--permission-mode', 'acceptEdits', '--allowedTools', ...allowed,
+    ...(disallowed.length ? ['--disallowedTools', ...disallowed] : [])], dir,
+  { env: cleanEnv(), timeout: timeoutMs });
+  let json = null;
+  try { json = JSON.parse(result.stdout); } catch { /* output was not JSON */ }
+  const usage = json?.usage || {};
+  return {
+    ok: !!json && !json.is_error, cost: json?.total_cost_usd ?? null,
+    tokens: { input: usage.input_tokens || 0, output: usage.output_tokens || 0,
+      cacheRead: usage.cache_read_input_tokens || 0, cacheWrite: usage.cache_creation_input_tokens || 0 },
+    seconds: Math.round((Date.now() - started) / 1000), turns: json?.num_turns ?? null,
+    result: String(json?.result || result.stderr || result.stdout || '').slice(0, 4000),
+    denied: (json?.permission_denials || []).map((denial) => ({ tool: denial.tool_name, input: JSON.stringify(denial.tool_input || {}).slice(0, 300) })),
+  };
+}
+
+export function workerUsage(dir) {
+  const runs = path.join(dir, '.sanchalak', 'runs');
+  const output = { runs: 0, tokens: 0, cost: 0, providers: {} };
+  let names = [];
+  try { names = fs.readdirSync(runs); } catch { return output; }
+  for (const name of names) {
+    let summary;
+    try { summary = JSON.parse(fs.readFileSync(path.join(runs, name, 'summary.json'), 'utf8')); } catch { continue; }
+    output.runs++;
+    for (const attempt of summary.attempts || []) {
+      output.tokens += (attempt.tokens?.input || 0) + (attempt.tokens?.output || 0);
+      output.cost += attempt.cost || 0;
+      if (!attempt.skipped) output.providers[attempt.provider] = (output.providers[attempt.provider] || 0) + 1;
+    }
+  }
+  return output;
+}
