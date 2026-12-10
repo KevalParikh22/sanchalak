@@ -51,9 +51,11 @@ export async function runTask({ task, condition, model = 'sonnet', run = 1, deps
     let suite = { pass: true, tail: '' };
     if (task.testAll) suite = await (deps.command || command)(task.testAll, work.dir, 10 * 60_000);
     const suitePass = task.testAll ? Boolean(suite.pass ?? suite.ok) : null;
+    const pass = scored.pass && (suitePass ?? true);
+    const status = scored.status === 'timeout' ? 'timeout' : (pass ? 'pass' : 'fail');
     return {
-      task: task.id, run, condition, model, pass: scored.pass && (suitePass ?? true), hiddenPass: hidden.pass,
-      status: scored.status, f2p: scored.f2p, p2p: scored.p2p,
+      task: task.id, run, condition, model, pass, hiddenPass: hidden.pass,
+      status, f2p: scored.f2p, p2p: scored.p2p,
       suitePass,
       claude: { cost: claudeResult.cost, tokens: claudeResult.tokens, seconds: claudeResult.seconds, turns: claudeResult.turns, denied: claudeResult.denied },
       ...(condition === 'C' ? { workers: (deps.workerUsage || workerUsage)(work.dir) } : {}),
@@ -129,7 +131,7 @@ async function main(argv) {
     catch (error) { result = { task: task.id, run, condition, model, pass: false, hiddenPass: false, suitePass: null, claude: null, workers: null, error: String(error.message || error).slice(0, 2000) }; }
     results.push(result);
     fs.writeFileSync(file, `${JSON.stringify(results, null, 2)}\n`);
-    console.error(`${task.id} run ${run}: ${result.pass ? 'pass' : result.error ? `error: ${result.error.split('\n')[0]}` : 'fail'}${result.claude?.cost != null ? ` · $${result.claude.cost.toFixed(4)}` : ''}`);
+    console.error(`${task.id} run ${run}: ${result.pass ? 'pass' : result.error ? `error: ${result.error.split('\n')[0]}` : (result.status || 'fail')}${result.claude?.cost != null ? ` · $${result.claude.cost.toFixed(4)}` : ''}`);
   }
   const cost = results.reduce((sum, item) => sum + (item.claude?.cost || 0), 0);
   const tokens = results.reduce((sum, item) => sum + (item.claude?.tokens?.input || 0) + (item.claude?.tokens?.output || 0), 0);

@@ -58,9 +58,15 @@ test('check --write stores fail-to-pass and pass-to-pass while preserving other 
     workspace: (item, commit) => workspace(item, commit, path.join(root, 'cache')),
     write: true, taskFolder: folder,
   });
-  assert.deepEqual(rows[0].failToPass, ['test/hidden.test.js > new feature']);
-  assert.deepEqual(rows[0].passToPass, ['test/existing.test.js > old behavior']);
-  const saved = JSON.parse(fs.readFileSync(path.join(folder, `${task.id}.json`), 'utf8'));
+  assert.deepEqual(rows[0].failToPass, ['new feature']);
+  assert.deepEqual(rows[0].passToPass, ['old behavior']);
+  assert.equal(rows[0].fair, true);
+  const rawSaved = fs.readFileSync(path.join(folder, `${task.id}.json`), 'utf8');
+  assert.ok(rawSaved.endsWith('\n'));
+  const saved = JSON.parse(rawSaved);
+  assert.equal(rawSaved, `${JSON.stringify(saved, null, 2)}\n`);
+  assert.deepEqual(saved.failToPass, ['new feature']);
+  assert.deepEqual(saved.passToPass, ['old behavior']);
   assert.deepEqual(saved.excluded, task.excluded);
   assert.equal(saved.reporter, 'node-tap');
 });
@@ -117,7 +123,9 @@ test('partial feature fix reports fail with f2p 1/2', async (t) => {
     score: async () => ({ pass: true, tests: { one: 'passed', two: 'failed' }, timedOut: false }),
   } });
   assert.equal(result.pass, false);
+  assert.equal(result.status, 'fail');
   assert.deepEqual(result.f2p, { passed: 1, total: 2 });
+  assert.deepEqual(result.p2p, { passed: 0, total: 0 });
 });
 
 test('C initializes Sanchalak and includes delegation in prompt', async (t) => {
@@ -154,11 +162,13 @@ test('testAll suite command gates final pass status', async (t) => {
   assert.equal(passResult.hiddenPass, true);
   assert.equal(passResult.suitePass, true);
   assert.equal(passResult.pass, true);
+  assert.equal(passResult.status, 'pass');
 
   const failResult = await runTask({ task: { ...task, testAll: 'echo suite-failed && exit 1' }, condition: 'A', deps });
   assert.equal(failResult.hiddenPass, true);
   assert.equal(failResult.suitePass, false);
   assert.equal(failResult.pass, false);
+  assert.equal(failResult.status, 'fail');
   assert.match(failResult.scoreTail, /suite-failed/);
 });
 

@@ -115,7 +115,7 @@ export function parseVitestJson(text, dir) {
   const report = JSON.parse(text);
   const tests = {};
   for (const file of report.testResults || []) {
-    const relative = path.relative(dir, file.name).split(path.sep).join('/');
+    const relative = path.relative(dir, path.resolve(dir, file.name)).split(path.sep).join('/');
     for (const assertion of file.assertionResults || []) {
       tests[`${relative} > ${assertion.fullName}`] = assertion.status;
     }
@@ -125,8 +125,8 @@ export function parseVitestJson(text, dir) {
 
 export function parseTap(text) {
   const tests = {};
-  for (const line of String(text).split(/\r?\n/)) {
-    const match = line.match(/^\s*(ok|not ok)\s+\d+\s+-\s+(.+?)(?:\s+#.*)?\s*$/);
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const match = line.match(/^\s*(ok|not ok)\s+\d+\s+-\s+(.+?)(?:\s+#\s*(?:SKIP|TODO)\b.*)?\s*$/i);
     if (match) tests[match[2]] = match[1] === 'ok' ? 'passed' : 'failed';
   }
   return tests;
@@ -172,13 +172,15 @@ export function score(dir, task) {
     let command = task.test.replaceAll('{files}', files);
     let reportFile;
     if (task.reporter === 'vitest') {
-      reportFile = path.join(os.tmpdir(), `bench-oss-vitest-${process.pid}-${Date.now()}.json`);
+      reportFile = path.join(os.tmpdir(), `bench-oss-vitest-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`);
       command += ` --reporter=json --outputFile='${reportFile}'`;
     }
     try {
       const { result, seconds, tail: output } = runCommand(command, dir);
       let tests = null;
-      if (task.reporter === 'vitest' && fs.existsSync(reportFile)) tests = parseVitestJson(fs.readFileSync(reportFile, 'utf8'), dir);
+      if (task.reporter === 'vitest' && fs.existsSync(reportFile)) {
+        try { tests = parseVitestJson(fs.readFileSync(reportFile, 'utf8'), dir); } catch { /* incomplete report */ }
+      }
       if (task.reporter === 'node-tap') tests = parseTap(result.stdout || '');
       return { pass: result.status === 0, code: result.status ?? 1, seconds, tail: output,
         tests, timedOut: result.error?.code === 'ETIMEDOUT' };
