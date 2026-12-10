@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +12,7 @@ export const sh = (cmd, args, cwd, extra = {}) => spawnSync(cmd, args, {
   cwd, encoding: 'utf8', maxBuffer: 64 << 20, ...extra,
 });
 export const git = (cwd, ...args) => sh('git', [
-  '-c', 'user.email=bench@conductor-ai.local', '-c', 'user.name=bench', ...args,
+  '-c', 'user.email=bench@sanchalak.local', '-c', 'user.name=bench', ...args,
 ], cwd);
 export const cleanEnv = () => {
   const env = { ...process.env };
@@ -76,7 +75,10 @@ export function workspace(task, commit, cacheRoot = CACHE) {
       checked(git(cache, 'fetch', 'origin'), 'git fetch');
     }
   }
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sanchalak-oss-'));
+  // on the real disk, not os.tmpdir(): /tmp can be a small RAM disk, and each workspace installs a project's dependencies
+  const workRoot = path.join(cacheRoot, '..', 'oss-work');
+  fs.mkdirSync(workRoot, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(workRoot, 'run-'));
   try {
     checked(git(cache, 'worktree', 'add', '--detach', dir, commit), 'git worktree add');
   } catch (error) {
