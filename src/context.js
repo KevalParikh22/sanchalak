@@ -4,12 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const CODE = /\.(m?js|cjs|jsx|tsx?|py|php|go|rb|java|kt|rs|cs|swift)$/i;
-const SKIP = /(^|\/)(node_modules|vendor|dist|build|coverage|\.git|\.sanchalak|\.claude|\.agents|\.gemini|docs\/plan)\//;
-const SECRET = /(^|\/)(\.env[^/]*|auth\.json|secrets?\.[^/]+|env\.php|id_[a-z0-9]+|[^/]+\.pem|[^/]+\.key)$/i;
+export const CODE = /\.(m?js|cjs|jsx|tsx?|py|php|go|rb|java|kt|rs|cs|swift)$/i;
+export const SKIP = /(^|\/)(node_modules|vendor|dist|build|coverage|\.git|\.sanchalak|\.claude|\.agents|\.gemini|docs\/plan)\//;
+export const SECRET = /(^|\/)(\.env[^/]*|auth\.json|secrets?\.[^/]+|env\.php|id_[a-z0-9]+|[^/]+\.pem|[^/]+\.key)$/i;
 
 // top-level definitions: export/function/class/const in JS/TS, def/class in Python, function/class in PHP, func in Go
-const DEFS = [
+export const DEFS = [
   /^\s*export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|interface|type|enum)\s+([A-Za-z_$][\w$]*)/gm,
   /^\s*export\s*\{([^}]*)\}/gm,
   /^(?:async\s+)?(?:function\*?|class)\s+([A-Za-z_$][\w$]*)/gm,
@@ -31,7 +31,7 @@ export function fileSymbols(text) {
   return names;
 }
 
-function projectFiles(root) {
+export function projectFiles(root) {
   try {
     return execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 32 << 20 })
       .toString().split('\n').filter(Boolean);
