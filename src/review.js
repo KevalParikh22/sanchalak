@@ -9,6 +9,17 @@ import { execFileSync } from 'node:child_process';
 import { compactDiff } from './diffview.js';
 import { providerKind, readOnlyEnforced } from './config.js';
 import { agreeFindings, swarmVerdict } from './swarm.js';
+import { estimateCost } from './usage.js';
+
+function addUsage(total, res, provider) {
+  if (res?.tokens) for (const [key, value] of Object.entries(res.tokens)) total.tokens[key] = (total.tokens[key] || 0) + (value || 0);
+  const cost = res?.cost ?? (res?.tokens ? estimateCost(provider, res.tokens) : null);
+  if (cost != null) { total.cost += cost; total.costKnown = true; }
+}
+
+function usageFields(total) {
+  return { ...(Object.keys(total.tokens).length ? { tokens: total.tokens } : {}), ...(total.costKnown ? { cost: total.cost } : {}) };
+}
 
 // model family from the model id, else from the CLI preset; unknown → the provider's own name (never "different")
 const FAMILIES = [
@@ -130,15 +141,17 @@ export async function independentReview({ work, base, worker, workerModel, secti
   const review = reviewPrompt({ work, base, worker, wf, section, cfg, loadPrompt, makeDiff: deps.compactDiff });
   if (!review) return null;
   const { prompt, system } = review;
+  const usage = { tokens: {}, cost: 0, costKnown: false };
   for (const c of candidates.slice(0, 2)) {
     const res = await runProvider(c.name, c.p, { mode: 'read', prompt, system, cwd: work, runDir, quotaRe, timeoutMs });
+    addUsage(usage, res, c.p);
     fs.writeFileSync(path.join(runDir, `review-${c.name}.log`), res.log || '');
     if (!res.ok) continue;
     fs.writeFileSync(path.join(runDir, 'review.md'), res.text);
     const parsed = parseReviewAnswer(res.text, (deps.changedRanges || changedRanges)(work, base));
-    return { reviewer: c.name, family: modelFamily(c.name, c.p), workerFamily: wf, reasons, ...parsed, report: path.join(runDir, 'review.md') };
+    return { reviewer: c.name, family: modelFamily(c.name, c.p), workerFamily: wf, reasons, ...parsed, ...usageFields(usage), report: path.join(runDir, 'review.md') };
   }
-  return { skipped: 'every reviewer failed', reasons };
+  return { skipped: 'every reviewer failed', reasons, ...usageFields(usage) };
 }
 
 /** Run settings.reviewSwarm (2–5, default 3) reviewers from distinct families in parallel; a finding counts when two agree. */
@@ -156,9 +169,11 @@ export async function swarmReview({ work, base, worker, workerModel, section, re
   const review = reviewPrompt({ work, base, worker, wf, section, cfg, loadPrompt, makeDiff: deps.compactDiff });
   if (!review) return null;
   const ranges = (deps.changedRanges || changedRanges)(work, base);
+  const usage = { tokens: {}, cost: 0, costKnown: false };
   const results = await Promise.all(distinct.map(async (c) => {
     try {
       const res = await runProvider(c.name, c.p, { mode: 'read', ...review, cwd: work, runDir, quotaRe, timeoutMs });
+      addUsage(usage, res, c.p);
       fs.writeFileSync(path.join(runDir, `review-${c.name}.log`), res.log || '');
       if (!res.ok) return null;
       fs.writeFileSync(path.join(runDir, `review-${c.name}.md`), res.text);
@@ -175,7 +190,7 @@ export async function swarmReview({ work, base, worker, workerModel, section, re
     const [r] = successful;
     const one = path.join(runDir, 'review.md');
     fs.copyFileSync(path.join(runDir, `review-${r.name}.md`), one);
-    return { reviewer: r.name, family: r.family, workerFamily: wf, reasons, verdict: r.verdict, findings: r.findings, dropped: r.dropped, report: one };
+    return { reviewer: r.name, family: r.family, workerFamily: wf, reasons, verdict: r.verdict, findings: r.findings, dropped: r.dropped, ...usageFields(usage), report: one };
   }
   const { agreed, single } = agreeFindings(successful);
   const verdict = swarmVerdict(successful, agreed);
@@ -185,5 +200,5 @@ export async function swarmReview({ work, base, worker, workerModel, section, re
     `## Raised by one reviewer only (${single.length}): advisory`, ...(single.length ? single.map(line) : ['(none)']), '',
     '## Reviewers', ...successful.map((r) => `- ${r.name} (${r.family}): ${r.verdict || 'no verdict'}, full answer in review-${r.name}.md`)].join('\n') + '\n');
   return { swarm: true, reviewers: successful.map(({ name, family }) => ({ name, family })), workerFamily: wf, reasons, verdict,
-    findings: agreed, single, dropped: successful.reduce((n, r) => n + r.dropped, 0), report };
+    findings: agreed, single, dropped: successful.reduce((n, r) => n + r.dropped, 0), ...usageFields(usage), report };
 }

@@ -67,8 +67,17 @@ export async function runPair(cfg, opts, impl, deps) {
   const result = { adversary: adversary.name, testsAdded: [], reverted: [], dropped: [], failedBefore: 0, fixed: null, rounds: 0 };
 
   // the adversary: test role, its own provider only, continuing the implementer's worktree; we run verify ourselves
-  await dispatchOnce(cfg, { role: 'test', task: adversaryTask(section, diff.text), chain: [adversary.name], provider: undefined,
+  const pairRun = await dispatchOnce(cfg, { role: 'test', task: adversaryTask(section, diff.text), chain: [adversary.name], provider: undefined,
     worktree: true, continue: true, worktreeId: impl.worktree.id, noVerify: true, planPath: undefined, taskId: undefined, note: undefined, onEvent: opts.onEvent });
+  const pairAttempts = pairRun?.attempts || [];
+  const pairTokens = {};
+  let pairCost = 0, pairCostKnown = false;
+  for (const attempt of pairAttempts) {
+    for (const [key, value] of Object.entries(attempt.tokens || {})) pairTokens[key] = (pairTokens[key] || 0) + (value || 0);
+    if (attempt.cost != null) { pairCost += attempt.cost; pairCostKnown = true; }
+  }
+  if (Object.keys(pairTokens).length) result.tokens = pairTokens;
+  if (pairCostKnown) result.cost = pairCost;
   const changed = (git(dir, ['diff', '--name-only', `${implHead}..HEAD`]) || '').split('\n').filter(Boolean)
     .concat((git(dir, ['status', '--porcelain', '--untracked-files=all']) || '').split('\n').filter(Boolean).map((l) => l.slice(3)));
   const touched = [...new Set(changed)];
