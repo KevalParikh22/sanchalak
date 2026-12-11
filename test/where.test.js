@@ -31,3 +31,17 @@ test('over budget results retain locations and omit snippets', () => {
 test('formats empty result with the query hint', () => {
   assert.equal(formatWhere([], 'zzz'), 'Nothing found for "zzz". Try a function or file name.');
 });
+
+test('ranking: words run together, more words matched, one credit per word, plurals, question words', () => {
+  const body = Array.from({ length: 40 }, () => '  run(); run(); verify();').join('\n');
+  const { dir } = makeRepo({ files: {
+    'src/prices.js': 'export const CATALOG = {\n  claude: 1, price: 2, claudes: 3,\n};\nexport function claudePrice(m) {\n  return m;\n}\n',
+    'src/verify.js': 'export function run() {\n  return 1;\n}\nexport function runVerify(cmd) {\n  return cmd;\n}\n',
+    'src/big.js': `export function big() {\n${body}\n}\n`,
+    'src/lessons.js': 'export function promoteLesson(id) {\n  return id;\n}\n',
+  } });
+  assert.equal(where(dir, 'claude price')[0].name, 'claudePrice');
+  assert.equal(where(dir, 'where is the verify command run')[0].name, 'runVerify');
+  assert.equal(where(dir, 'lessons promote')[0].name, 'promoteLesson');
+  assert.deepEqual(where(dir, 'where is the'), []);
+});

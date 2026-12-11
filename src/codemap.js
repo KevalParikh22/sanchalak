@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CODE, SKIP, SECRET, DEFS, projectFiles } from './context.js';
 
+// bump when fileDefs or fileImports change, so maps built by the old parser are rebuilt
+const MAP_VERSION = 2;
+
 const BRACE = /\.(m?js|cjs|jsx|tsx?|php|go|java|kt|rs|cs|swift)$/i;
 const words = (s) => s.split(/(?<=[a-z0-9])(?=[A-Z])|[_\s-]+/).filter((x) => x.length >= 3);
 
@@ -60,8 +63,9 @@ function rangeEnd(lines, start, file, clean = null) {
     for (const c of clean[i]) {
       if (c === '(' || c === '[') paren++;
       else if (c === ')' || c === ']') paren--;
-      else if (c === '{') { depth++; opened = true; }
-      else if (c === '}' && opened && --depth === 0) return i + 1;
+      // braces inside ( ) are destructured parameters or object arguments, not the body
+      else if (c === '{' && paren <= 0) { depth++; opened = true; }
+      else if (c === '}' && paren <= 0 && opened && --depth === 0) return i + 1;
       // a statement that ends before any brace opens (export const a = 1;) is one line long
       else if (c === ';' && !opened && paren <= 0) return i + 1;
     }
@@ -145,7 +149,7 @@ export function fileImports(text, file, exists) {
 export function loadMap(root) {
   const mapPath = path.join(root, '.sanchalak', 'map.json');
   let old = { files: {} };
-  try { old = JSON.parse(fs.readFileSync(mapPath, 'utf8')); if (old.version !== 1 || !old.files) old = { files: {} }; } catch {}
+  try { old = JSON.parse(fs.readFileSync(mapPath, 'utf8')); if (old.version !== MAP_VERSION || !old.files) old = { files: {} }; } catch {}
   const files = {};
   const listed = projectFiles(root).filter((f) => CODE.test(f) && !SKIP.test(f) && !SECRET.test(f));
   const known = new Set(listed);
@@ -157,7 +161,7 @@ export function loadMap(root) {
     if (stat.size < 400_000) { try { text = fs.readFileSync(path.join(root, file), 'utf8'); } catch { continue; } }
     files[file] = { mtimeMs: stat.mtimeMs, size: stat.size, defs: text ? fileDefs(text, file) : [], imports: text ? fileImports(text, file, (p) => known.has(p)) : [] };
   }
-  const result = { version: 1, files };
+  const result = { version: MAP_VERSION, files };
   fs.mkdirSync(path.dirname(mapPath), { recursive: true });
   fs.writeFileSync(mapPath, JSON.stringify(result, null, 2) + '\n');
   return result;
