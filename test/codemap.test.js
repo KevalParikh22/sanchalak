@@ -38,3 +38,25 @@ test('testsFor returns test files importing the requested file', () => {
   const { dir } = makeRepo({ files: { 'src/util.js': 'export const x = 1;', 'test/util.test.js': "import { x } from '../src/util.js';" } });
   assert.deepEqual(testsFor(loadMap(dir), 'src/util.js'), ['test/util.test.js']);
 });
+
+test('a one-line statement ends on its own line, and export lists are not definitions', () => {
+  const defs = fileDefs('export const a = 1;\nexport function b() {\n  return 1;\n}\nexport { b as c };\n', 'a.js');
+  assert.deepEqual(defs.map((d) => [d.name, d.start, d.end]), [['a', 1, 1], ['b', 2, 4]]);
+  // a call spread over lines still ends at its semicolon, and an object literal at its closing brace
+  assert.deepEqual(fileDefs('export const x = f(\n  1,\n);\nexport const o = {\n  k: 1,\n};\n', 'a.js').map((d) => d.end), [3, 6]);
+});
+
+test('an unchanged file is not parsed again', () => {
+  const { dir } = makeRepo({ files: { 'src/a.js': 'export const a = 1;' } });
+  loadMap(dir);
+  const mapPath = path.join(dir, '.sanchalak/map.json');
+  const stored = JSON.parse(fs.readFileSync(mapPath, 'utf8'));
+  stored.files['src/a.js'].defs = [{ name: 'kept', kind: 'const', start: 1, end: 1 }];
+  fs.writeFileSync(mapPath, JSON.stringify(stored));
+  assert.deepEqual(loadMap(dir).files['src/a.js'].defs.map((d) => d.name), ['kept']);
+});
+
+test("quotes and braces inside comments don't change a range", () => {
+  const text = "/**\n * the worker's {reply\n */\nexport function a() {\n  return 1; // it's {\n}\nexport function b() {\n}\n";
+  assert.deepEqual(fileDefs(text, 'a.js').map((d) => [d.name, d.start, d.end]), [['a', 4, 6], ['b', 7, 8]]);
+});
