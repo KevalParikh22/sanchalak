@@ -19,6 +19,7 @@ A dash means the action is left out of that surface on purpose, with the reason.
 | Run verify again for runs that failed it | `sanchalak runs recheck [<run>…]` | — *slow, and it rewrites run records: run it yourself, from cron or from the Runs page* | `POST /api/recheck` |
 | Compact diff to review | `sanchalak diff [branch]` | `sanchalak_diff` | `GET /api/run` |
 | Quality numbers: first-try accept rate, alpha gate, failure causes | `sanchalak stats [--failures]` | `sanchalak_stats` | `GET /api/stats` |
+| Accepted changes and Claude/worker cost | `sanchalak ledger [--days 7] [--plan <file>]` | — *cost ledger is a local report: run it in the terminal* | — *cost ledger is a terminal report* |
 | Runs, tokens, cost and time per provider | `sanchalak usage` | `sanchalak_stats` | `GET /api/runs` |
 | One provider's success rate, median time, roles and recent errors | `sanchalak usage` | `sanchalak_stats` | `GET /api/provider-stats` |
 | Lessons: list, add, remove, promote to a rule | `sanchalak lessons [add\|rm\|promote]` | `sanchalak_lessons` | `GET /api/lessons` |

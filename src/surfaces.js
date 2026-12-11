@@ -20,6 +20,7 @@ export const ACTIONS = [
   { id: 'recheck', title: 'Run verify again for runs that failed it', cli: 'sanchalak runs recheck [<run>…]', mcp: { na: 'slow, and it rewrites run records: run it yourself, from cron or from the Runs page' }, ui: 'POST /api/recheck' },
   { id: 'diff', title: 'Compact diff to review', cli: 'sanchalak diff [branch]', mcp: 'sanchalak_diff', ui: 'GET /api/run' },
   { id: 'stats', title: 'Quality numbers: first-try accept rate, alpha gate, failure causes', cli: 'sanchalak stats [--failures]', mcp: 'sanchalak_stats', ui: 'GET /api/stats' },
+  { id: 'ledger', title: 'Accepted changes and Claude/worker cost', cli: 'sanchalak ledger [--days 7] [--plan <file>]', mcp: { na: 'cost ledger is a local report: run it in the terminal' }, ui: { na: 'cost ledger is a terminal report' } },
   { id: 'usage', title: 'Runs, tokens, cost and time per provider', cli: 'sanchalak usage', mcp: 'sanchalak_stats', ui: 'GET /api/runs' },
   { id: 'provider-stats', title: 'One provider\'s success rate, median time, roles and recent errors', cli: 'sanchalak usage', mcp: 'sanchalak_stats', ui: 'GET /api/provider-stats' },
   // ---- the team's memory

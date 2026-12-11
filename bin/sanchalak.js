@@ -734,7 +734,8 @@ async function main() {
     }
     case 'ledger': {
       const cfg = loadConfig();
-      const ledger = buildLedger({ root: findProjectRoot(), days: Math.max(1, Number(o.days) || 7), plan: o.plan, settings: cfg.settings });
+      const days = o.days === undefined ? 7 : Number(o.days);
+      const ledger = buildLedger({ root: findProjectRoot(), days: Number.isFinite(days) && days >= 0 ? days : 7, plan: o.plan, settings: cfg.settings });
       console.log(o.json ? JSON.stringify(ledger, null, 2) : formatLedger(ledger));
       return 0;
     }
