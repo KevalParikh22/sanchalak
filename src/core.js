@@ -451,9 +451,25 @@ async function dispatchOnce(cfg, opts) {
   let packet;
   const packetFor = () => {
     if (settings.packet === false) return '';
-    return packet ??= timed('context', () => taskPacket(work, {
-      files: [...(opts.files || []), ...taskFiles(section)].flatMap(expandBraces), text: `${section}\n${body}`, budget: settings.packetBytes || 24000,
-    }));
+    return packet ??= timed('context', () => {
+      const mapRel = `${PROJECT_DIRNAME}/map.json`;
+      const mapPath = path.join(work, mapRel);
+      const hadMap = inRepo && fs.existsSync(mapPath);
+      const priorMap = hadMap ? fs.readFileSync(mapPath) : null;
+      const wasDirty = hadMap && git.changedFiles(work).includes(mapRel);
+      const out = taskPacket(work, {
+        files: [...(opts.files || []), ...taskFiles(section)].flatMap(expandBraces), text: `${section}\n${body}`, budget: settings.packetBytes || 24000,
+      });
+      // loadMap writes .sanchalak/map.json; remove or restore it if git doesn't ignore it, so it never trips scope/dirty checks
+      if (inRepo && !wasDirty && fs.existsSync(mapPath) && git.changedFiles(work).includes(mapRel)) {
+        if (hadMap) fs.writeFileSync(mapPath, priorMap);
+        else {
+          fs.rmSync(mapPath, { force: true });
+          try { if (!fs.readdirSync(path.dirname(mapPath)).length) fs.rmdirSync(path.dirname(mapPath)); } catch {}
+        }
+      }
+      return out;
+    });
   };
   // E3: a short task that names no files gets up to 3 likely ones as context (never as allowed files); found once per run
   let likely;

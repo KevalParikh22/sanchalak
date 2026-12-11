@@ -22,34 +22,84 @@ test('packet includes short files whole and names importing tests', () => {
 test('packet selects matching definitions in large files and lists over-budget ranges', () => {
   const src = ['export function alpha() { return 1; }', ...Array.from({ length: 149 }, (_, i) => `// filler ${i}`), 'export function target() { return 2; }', ...Array.from({ length: 149 }, (_, i) => `// tail ${i}`), 'export function final() { return 3; }'].join('\n');
   const repo = makeRepo({ files: { 'src/large.js': src } });
-  const packet = taskPacket(repo.dir, { files: ['src/large.js'], text: 'target', budget: 600 });
+  const packet = taskPacket(repo.dir, { files: ['src/large.js'], text: 'update target and final', budget: 330 });
   assert.match(packet, /### src\/large\.js:151-151/);
+  assert.doesNotMatch(packet, /alpha/);
+  assert.doesNotMatch(packet, /return 3/);
   assert.match(packet, /Not included \(read these ranges if you need them\):/);
   assert.match(packet, /- src\/large\.js:301-301 final/);
 });
 
-test('packet leaves missing, non-code, and secret files out', () => {
-  const repo = makeRepo({ files: { 'src/ok.js': 'export const ok = true;\n', 'README.md': '# docs\n', '.env': 'SECRET=never-read\n' } });
-  assert.equal(taskPacket(repo.dir, { files: ['src/missing.js', 'README.md', '.env'] }), '');
+test('packet enforces 150-line boundary, matching rules, 8-def cap, and 3-test cap', () => {
+  const exact150 = Array.from({ length: 150 }, (_, i) => `export const c${i} = ${i};`).join('\n');
+  const manyDefs = [
+    ...Array.from({ length: 10 }, (_, i) => `export function itemAlpha${i}() { return ${i}; }`),
+    'export function run() { return "short"; }',
+    'export function myfoobar() { return "3char"; }',
+    'export function buildPacket() { return "4char"; }',
+    ...Array.from({ length: 140 }, (_, i) => `// pad ${i}`),
+  ].join('\n');
+  const repo = makeRepo({ files: {
+    'src/exact150.js': exact150,
+    'src/many.py': manyDefs.replaceAll('export function ', 'def ').replaceAll('() {', '():').replaceAll('}', ''),
+    'src/many.js': manyDefs,
+    'test/t1.test.js': "import { buildPacket } from '../src/many.js';\n",
+    'test/t2.test.js': "import { buildPacket } from '../src/many.js';\n",
+    'test/t3.test.js': "import { buildPacket } from '../src/many.js';\n",
+    'test/t4.test.js': "import { buildPacket } from '../src/many.js';\n",
+  } });
+
+  const p150 = taskPacket(repo.dir, { files: ['src/exact150.js'], text: 'unrelated' });
+  assert.match(p150, /### src\/exact150\.js:1-150/);
+  assert.doesNotMatch(p150, /Tests that import it:/);
+
+  const pMany = taskPacket(repo.dir, { files: ['src/many.js', './src/many.js'], text: 'alpha RUN foo packet' });
+  // first 8 matches in file order: itemAlpha0..itemAlpha7; itemAlpha8..9 and buildPacket exceed the 8-def cap
+  assert.equal((pMany.match(/### src\/many\.js:/g) || []).length, 8);
+  assert.match(pMany, /itemAlpha0/);
+  assert.match(pMany, /itemAlpha7/);
+  assert.doesNotMatch(pMany, /itemAlpha8/);
+
+  const pTokens = taskPacket(repo.dir, { files: ['src/many.js'], text: 'RUN running foo packet' });
+  assert.match(pTokens, /function run\(\)/);
+  assert.match(pTokens, /function buildPacket\(\)/);
+  assert.doesNotMatch(pTokens, /myfoobar/);
+  const testsLine = pTokens.match(/Tests that import it: ([^\n]+)/)?.[1] || '';
+  assert.equal(testsLine.split(', ').length, 3);
+});
+
+test('packet leaves missing, non-code, secret, empty, and unmatched large files out', () => {
+  const bigNoMatch = ['export function alpha() { return 1; }', ...Array.from({ length: 155 }, (_, i) => `// line ${i}`)].join('\n');
+  const repo = makeRepo({ files: { 'src/ok.js': 'export const ok = true;\n', 'src/big.js': bigNoMatch, 'README.md': '# docs\n', '.env': 'SECRET=never-read\n', 'auth.json': '{}\n' } });
+  assert.equal(taskPacket(repo.dir, { files: ['src/missing.js', 'README.md', '.env', 'auth.json', '', null] }), '');
+  assert.equal(taskPacket(repo.dir, { files: [] }), '');
+  assert.equal(taskPacket(repo.dir, { files: ['src/big.js'], text: 'unrelated' }), '');
 });
 
 test('tokens remains exported for packet matching', () => {
   assert.ok(tokens('where does targetThing live').includes('targetThing'));
 });
 
-test('write agent prompts include the packet unless settings.packet is false', async () => {
+test('write agent prompts include the packet unless settings.packet is false, and read prompts omit it', async () => {
   const { loadConfig } = await import('../src/config.js');
   const { dispatch } = await import('../src/core.js');
-  const run = async (packetSetting) => {
-    const repo = makeRepo({ files: { 'src/small.js': 'export const small = 1;\n' } });
+  const run = async (packetSetting, extraOpts = {}, extraSettings = {}) => {
+    const repo = makeRepo({ files: { 'src/small.js': 'export const small = 1;\nexport const second = 2;\n' } });
     const cfg = loadConfig(repo.dir);
     cfg.providers['codex-cli'] = { ...cfg.providers['codex-cli'], enabled: true, bin: 'codex', model: '' };
     cfg.roles.build = ['codex-cli'];
-    cfg.settings = { ...cfg.settings, packet: packetSetting, planGate: false, autoVerify: false, lessons: false, requireRepro: false };
-    const summary = await dispatch(cfg, { role: 'build', task: 'change small', files: ['src/small.js'], chain: ['codex-cli'], noVerify: true, noReview: true });
+    cfg.roles.ask = ['codex-cli'];
+    cfg.settings = { ...cfg.settings, packet: packetSetting, ...extraSettings, planGate: false, autoVerify: false, lessons: false, requireRepro: false };
+    const summary = await dispatch(cfg, { role: 'build', task: 'change small', files: ['src/small.js'], chain: ['codex-cli'], noVerify: true, noReview: true, ...extraOpts });
+    assert.deepEqual(summary.changed || [], []);
     const prompt = fs.readFileSync(path.join(repo.dir, summary.runDir, 'codex-cli.prompt.md'), 'utf8');
     return prompt;
   };
-  assert.match(await run(undefined), /# Packet: the code this task touches/);
+  const writePrompt = await run(undefined);
+  assert.match(writePrompt, /# Packet: the code this task touches/);
+  assert.ok(writePrompt.indexOf('## Context') < writePrompt.indexOf('# Packet: the code this task touches'));
   assert.doesNotMatch(await run(false), /# Packet: the code this task touches/);
+  assert.doesNotMatch(await run(undefined, { role: 'ask', files: ['src/small.js'], task: 'explain small' }), /# Packet: the code this task touches/);
+  const tinyBudgetPrompt = await run(undefined, {}, { packetBytes: 100 });
+  assert.match(tinyBudgetPrompt, /Not included \(read these ranges if you need them\):/);
 });
