@@ -718,13 +718,6 @@ async function dispatchOnce(cfg, opts) {
         fs.writeFileSync(path.join(runDir, `${logBase}.log`), res.log || '');
         fs.rmSync(liveLog, { force: true }); // the full log above replaces it
 
-        if (String(res.reason || '').startsWith('over token budget')) {
-          attempt.next = 'the worker read more than the budget allows: give it a smaller task, list the files it needs, or raise --token-budget';
-          summary.attempts.push(attempt);
-          emit({ type: 'fail', provider: c.name, reason: attempt.reason });
-          break providers;
-        }
-
         if (res.ok && kind === 'chat' && mode === 'write') {
           let { applied, rejected, edits } = applyFileBlocks(work, parseFileBlocks(res.text), protectedExtra);
           // H7: a reply without file blocks, or with an EDIT whose SEARCH didn't match, gets one repair turn
@@ -881,6 +874,8 @@ async function dispatchOnce(cfg, opts) {
           continue;
         }
         emit({ type: 'fail', provider: c.name, reason: attempt.reason + (tryNext ? `, trying model ${nextModel}` : '') });
+        // another worker in the chain would explore the same task the same way, so stop here
+        if (String(res.reason || '').startsWith('over token budget')) break providers;
         if (!tryNext) break modelsLoop;
         break;
       }

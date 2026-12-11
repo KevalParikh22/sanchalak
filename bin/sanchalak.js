@@ -346,7 +346,8 @@ function timeoutOpt(o) {
 }
 function tokenBudgetOpt(o) {
   if (o['token-budget'] === undefined) return undefined;
-  const n = Number(o['token-budget']);
+  const raw = String(o['token-budget']).trim();
+  const n = raw ? Number(raw) : NaN;
   if (!Number.isSafeInteger(n) || n < 0) throw new UsageError('--token-budget must be a non-negative integer');
   return n;
 }

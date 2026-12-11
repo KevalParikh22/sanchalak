@@ -228,7 +228,7 @@ async function runCliOnce(name, p, { mode, prompt, cwd, timeoutMs, idleTimeoutMs
     const lines = pending.split('\n'); pending = lines.pop();
     for (const line of lines) {
       if (!line.includes('"type":"item.completed"')) continue;
-      context += line.length + 1;
+      context += line.length;
       estimate += context / 4 * 2;
       if (estimate > tokenBudget) { budgetStopped = true; controller.abort(); break; }
     }
