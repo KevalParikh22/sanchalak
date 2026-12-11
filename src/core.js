@@ -39,6 +39,7 @@ import { localWindow, estimateTokens } from './local.js';
 import { listAccounts, markSignedIn } from './accounts.js';
 import { workerAgentsMd, mapWithout, squeeze, thinTaskFiles } from './promptopt.js';
 import { isPartWay, prepareHandover } from './handover.js';
+import { taskPacket } from './packet.js';
 // moved out unchanged (V12); re-exported so every importer of core.js keeps working
 export { extractTask, extractSection, openQuestions, taskFiles, expandBraces, notesForFiles, parseDuration } from './plan.js';
 export { getCooldowns, setCooldown, clearCooldowns, withSlot } from './cooldowns.js';
@@ -447,6 +448,13 @@ async function dispatchOnce(cfg, opts) {
     }
     return packs[k];
   };
+  let packet;
+  const packetFor = () => {
+    if (settings.packet === false) return '';
+    return packet ??= timed('context', () => taskPacket(work, {
+      files: [...(opts.files || []), ...taskFiles(section)].flatMap(expandBraces), text: `${section}\n${body}`, budget: settings.packetBytes || 24000,
+    }));
+  };
   // E3: a short task that names no files gets up to 3 likely ones as context (never as allowed files); found once per run
   let likely;
   const likelyFiles = () => (likely ??= mode === 'write' && settings.promptOptimizer !== false && ![...(opts.files || []), ...taskFiles(section)].length
@@ -615,7 +623,7 @@ async function dispatchOnce(cfg, opts) {
       const attemptAgentPrompt = `${agentPrompt}${handoverNote}`;
       const userPrompt = inline
         ? `${stable}\n---\n# TASK (role: ${role})\n${chatBody}${skillsChat.text ? `\n${skillsChat.text}` : ''}${extra}${recite}${mode === 'write' ? CHAT_CLOSE : ''}`
-        : attemptAgentPrompt + likelyList + (mode === 'write' ? packFor('agent') : '') + extra + recite;
+        : attemptAgentPrompt + likelyList + (mode === 'write' ? packFor('agent') + packetFor() : '') + extra + recite;
       return { chatBody, userPrompt };
     };
     let { chatBody, userPrompt } = promptFor();

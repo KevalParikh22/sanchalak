@@ -6,7 +6,7 @@ import { loadMap, testsFor } from './codemap.js';
 // question words that say nothing about where the code is
 const STOP = new Set(['where', 'what', 'which', 'how', 'why', 'the', 'and', 'for', 'does', 'did', 'are', 'was', 'with', 'from', 'into', 'this', 'that', 'code', 'file', 'function', 'find', 'show', 'get']);
 
-function tokens(query) {
+export function tokens(query) {
   const all = (String(query).match(/[A-Za-z0-9_$]+/g) || []).filter((w) => !STOP.has(w.toLowerCase()));
   const words = all.flatMap((word) => [word, ...word.replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[_\s-]+/)]);
   // "lessons" also finds promoteLesson
