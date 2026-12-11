@@ -704,7 +704,7 @@ async function dispatchOnce(cfg, opts) {
           ? { ok: false, text: '', reason: 'no model set, and its model list could not be fetched', log: '' }
           : tooBig ? { ok: false, text: '', reason: `context too small: the prompt needs ~${promptTokens + (p.maxTokens || 2048)} tokens with the answer, ${p.model} runs with ${win.window} (${win.server})`, log: '' }
           : await withSlot(slotKey, c.p.maxParallel ?? CLI_PRESETS[c.p.preset]?.maxParallel ?? (local ? 1 : undefined), () => runProvider(c.name, p, { mode, prompt: userPrompt, stableChars: stable.length, system: chatSystem, cwd: work, runDir: ioDir, quotaRe, account: c.account,
-            allowCommands: buildCommands(settings), ...limitFor(c.p, kind), signal: opts.signal, manualAnswer: opts.manualAnswer, liveLog }), () => emit({ type: 'wait', provider: c.name }));
+            allowCommands: buildCommands(settings), ...limitFor(c.p, kind), signal: opts.signal, tokenBudget: opts.tokenBudget ?? settings.workerTokenBudget ?? 800000, manualAnswer: opts.manualAnswer, liveLog }), () => emit({ type: 'wait', provider: c.name }));
         if (p !== c.p && p.model && !res.model) res.model = p.model;
         // V13: the server counted far fewer prompt tokens than were sent: it cut the prompt (any server, window known or not)
         if (local && res.ok && res.tokens?.input && res.tokens.input < promptTokens * 0.5) {
@@ -717,6 +717,13 @@ async function dispatchOnce(cfg, opts) {
         if (headBefore && git.head(work) !== headBefore) summary.warnings.push(`${c.name} made git commits itself (HEAD moved from ${headBefore.slice(0, 8)}). Check them with git log before merging`);
         fs.writeFileSync(path.join(runDir, `${logBase}.log`), res.log || '');
         fs.rmSync(liveLog, { force: true }); // the full log above replaces it
+
+        if (String(res.reason || '').startsWith('over token budget')) {
+          attempt.next = 'the worker read more than the budget allows: give it a smaller task, list the files it needs, or raise --token-budget';
+          summary.attempts.push(attempt);
+          emit({ type: 'fail', provider: c.name, reason: attempt.reason });
+          break providers;
+        }
 
         if (res.ok && kind === 'chat' && mode === 'write') {
           let { applied, rejected, edits } = applyFileBlocks(work, parseFileBlocks(res.text), protectedExtra);
