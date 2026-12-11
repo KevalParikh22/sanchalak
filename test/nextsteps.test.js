@@ -29,6 +29,7 @@ const REASONS = {
   cancelled: /passed first/,
   'waiting for your answer': /sanchalak import x-run <answer file>/,
   'prompt too long for DeepSeek web: 120000 characters, its limit is 60000': /over DeepSeek web's limit \(60000\)/,
+  'over token budget (~55000 tokens, limit 50000)': /the worker read more than the budget allows.*--token-budget/,
   'context too small: the prompt needs ~9000 tokens with the answer, qwen3.5:2b runs with 4096 (Ollama 0.40.13)': /OLLAMA_CONTEXT_LENGTH=16384/,
   'quota (cooldown 30m)': /rate limit or its quota/,
   'denied: command (add an allow rule, e.g. settings.allowCommands)': /refused `command`.*allowCommands/,

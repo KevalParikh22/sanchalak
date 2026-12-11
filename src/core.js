@@ -704,7 +704,7 @@ async function dispatchOnce(cfg, opts) {
           ? { ok: false, text: '', reason: 'no model set, and its model list could not be fetched', log: '' }
           : tooBig ? { ok: false, text: '', reason: `context too small: the prompt needs ~${promptTokens + (p.maxTokens || 2048)} tokens with the answer, ${p.model} runs with ${win.window} (${win.server})`, log: '' }
           : await withSlot(slotKey, c.p.maxParallel ?? CLI_PRESETS[c.p.preset]?.maxParallel ?? (local ? 1 : undefined), () => runProvider(c.name, p, { mode, prompt: userPrompt, stableChars: stable.length, system: chatSystem, cwd: work, runDir: ioDir, quotaRe, account: c.account,
-            allowCommands: buildCommands(settings), ...limitFor(c.p, kind), signal: opts.signal, manualAnswer: opts.manualAnswer, liveLog }), () => emit({ type: 'wait', provider: c.name }));
+            allowCommands: buildCommands(settings), ...limitFor(c.p, kind), signal: opts.signal, tokenBudget: opts.tokenBudget ?? settings.workerTokenBudget ?? 800000, manualAnswer: opts.manualAnswer, liveLog }), () => emit({ type: 'wait', provider: c.name }));
         if (p !== c.p && p.model && !res.model) res.model = p.model;
         // V13: the server counted far fewer prompt tokens than were sent: it cut the prompt (any server, window known or not)
         if (local && res.ok && res.tokens?.input && res.tokens.input < promptTokens * 0.5) {
@@ -874,6 +874,8 @@ async function dispatchOnce(cfg, opts) {
           continue;
         }
         emit({ type: 'fail', provider: c.name, reason: attempt.reason + (tryNext ? `, trying model ${nextModel}` : '') });
+        // another worker in the chain would explore the same task the same way, so stop here
+        if (String(res.reason || '').startsWith('over token budget')) break providers;
         if (!tryNext) break modelsLoop;
         break;
       }

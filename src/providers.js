@@ -190,7 +190,7 @@ export async function runCli(name, p, opts) {
   return res;
 }
 
-async function runCliOnce(name, p, { mode, prompt, cwd, timeoutMs, idleTimeoutMs = 0, runDir, quotaRe, allowCommands = [], signal, liveLog, account }) {
+async function runCliOnce(name, p, { mode, prompt, cwd, timeoutMs, idleTimeoutMs = 0, runDir, quotaRe, allowCommands = [], signal, liveLog, account, tokenBudget = 800000 }) {
   const preset = { ...(CLI_PRESETS[p.preset] || {}), ...p };
   if (!which(preset.bin)) return { ok: false, text: '', reason: 'not installed', log: '' };
   const promptFile = path.join(runDir, `${name}.prompt.md`);
@@ -216,8 +216,26 @@ async function runCliOnce(name, p, { mode, prompt, cwd, timeoutMs, idleTimeoutMs
   const args = expandArgs(template, { prompt: promptArg, promptFile, outFile, ioDir: path.dirname(promptFile), cwd: realCwd, model: p.model, sessionSettings, gatewayArgs,
     timeout: timeoutMs ? `${Math.max(1, Math.round(timeoutMs / 60_000))}m` : '0' }, preset.modelArgs || []);
   const env = workerEnv(preset, mode, realCwd, accountEnv(p.preset, account));
-  const onData = liveLog ? (d) => { try { fs.appendFileSync(liveLog, d); } catch { /* the page just shows less */ } } : undefined;
-  const r = await run(preset.bin, args, { cwd, input: preset.stdin ? prompt : undefined, timeoutMs, idleTimeoutMs, env, signal, onData });
+  let context = prompt.length + 40_000, estimate = 0, pending = '', budgetStopped = false;
+  const budgeted = preset.output === 'codex-json' && Number(tokenBudget) > 0;
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  if (signal?.aborted) onAbort(); else signal?.addEventListener('abort', onAbort, { once: true });
+  const onData = (d) => {
+    try { if (liveLog) fs.appendFileSync(liveLog, d); } catch { /* the page just shows less */ }
+    if (!budgeted || budgetStopped || signal?.aborted) return;
+    pending += String(d);
+    const lines = pending.split('\n'); pending = lines.pop();
+    for (const line of lines) {
+      if (!line.includes('"type":"item.completed"')) continue;
+      context += line.length;
+      estimate += context / 4 * 2;
+      if (estimate > tokenBudget) { budgetStopped = true; controller.abort(); break; }
+    }
+  };
+  const r = await run(preset.bin, args, { cwd, input: preset.stdin ? prompt : undefined, timeoutMs, idleTimeoutMs, env, signal: controller.signal, onData });
+  signal?.removeEventListener('abort', onAbort);
+  if (budgetStopped && !signal?.aborted) return { ok: false, text: '', reason: `over token budget (~${Math.ceil(estimate)} tokens, limit ${tokenBudget})`, tokens: { input: Math.ceil(estimate), output: 0 }, log: `$ ${preset.bin} (stopped: token budget)` };
   if (r.cancelled) return { ok: false, text: '', reason: 'cancelled', log: `$ ${preset.bin} (stopped: another attempt finished first)` };
   const log = `$ ${preset.bin} ${args.map((a) => (a.length > 80 ? JSON.stringify(a.slice(0, 77) + '...') : a)).join(' ')}\n` +
     `--- exit ${r.code}${r.timedOut ? (r.idle ? ' (stopped: no output)' : ' (stopped: time limit)') : ''}\n--- stdout\n${r.stdout}\n--- stderr\n${r.stderr}`;

@@ -104,6 +104,7 @@ Work (normally called by the controller)
      --worktree [--replace]      run in its own checkout on branch sanchalak/<id> and commit there
      --continue                  keep working in the task's existing worktree (same worker by default; add --note)
      --timeout 45m               stop a worker after this and try the next (default: settings.timeoutSec, or 2× the task eta)
+     --token-budget N            stop a Codex worker after this estimated token use (0 disables)
      --priority save|balanced    tokens against time (default: settings.priority, balanced). See docs/CONFIGURATION.md
      --review / --no-review      force or skip the independent review (default: only for risky work)
      --no-verify --no-escalate --allow-no-repro --allow-unverified --allow-scope --allow-weak-plan --allow-dirty --allow-open-questions --json
@@ -342,6 +343,13 @@ function timeoutOpt(o) {
   const ms = parseDuration(o.timeout);
   if (!ms) throw new UsageError(`--timeout: can't read "${o.timeout}" (try 45m, 2h or 1h30m)`);
   return ms;
+}
+function tokenBudgetOpt(o) {
+  if (o['token-budget'] === undefined) return undefined;
+  const raw = String(o['token-budget']).trim();
+  const n = raw ? Number(raw) : NaN;
+  if (!Number.isSafeInteger(n) || n < 0) throw new UsageError('--token-budget must be a non-negative integer');
+  return n;
 }
 
 function parseArgs(argv) {
@@ -831,7 +839,7 @@ async function main() {
         role, task: o._.join(' ') || undefined, planPath: o.plan, taskId: o.task, provider: o.provider,
         chain: o.chain ? o.chain.split(',').map((x) => x.trim()).filter(Boolean) : undefined,
         note: o.note, files: o.files ? o.files.split(',').map((x) => x.trim()) : [], base: o.base, focus: o.focus,
-        save: o.save, noVerify: o['no-verify'], allowUnverified: o['allow-unverified'], allowScope: o['allow-scope'], allowWeakPlan: o['allow-weak-plan'], noEscalate: o['no-escalate'], allowNoRepro: o['allow-no-repro'], samples: o.samples ? Number(o.samples) : undefined, race: o.race ? true : o['no-race'] ? false : undefined, priority: priorityOpt(o), review: o.review, noReview: o['no-review'], pair: o.pair ? true : o['no-pair'] ? false : undefined, allowDirty: o['allow-dirty'], worktree: o.worktree, continue: o.continue, worktreeId: o.worktreeId, timeoutMs: timeoutOpt(o), replace: o.replace, allowOpenQuestions: o['allow-open-questions'],
+        save: o.save, noVerify: o['no-verify'], allowUnverified: o['allow-unverified'], allowScope: o['allow-scope'], allowWeakPlan: o['allow-weak-plan'], noEscalate: o['no-escalate'], allowNoRepro: o['allow-no-repro'], tokenBudget: tokenBudgetOpt(o), samples: o.samples ? Number(o.samples) : undefined, race: o.race ? true : o['no-race'] ? false : undefined, priority: priorityOpt(o), review: o.review, noReview: o['no-review'], pair: o.pair ? true : o['no-pair'] ? false : undefined, allowDirty: o['allow-dirty'], worktree: o.worktree, continue: o.continue, worktreeId: o.worktreeId, timeoutMs: timeoutOpt(o), replace: o.replace, allowOpenQuestions: o['allow-open-questions'],
         onEvent: o.json ? undefined : (e) => {
           const m = { worktree: `working in ${e.dir} (branch ${e.branch})`, wait: `waiting for ${e.provider} (one task at a time on it)…`, try: `trying ${e.provider} (${e.kind})…`, skip: `skip ${e.provider}: ${e.reason}`, 'race-won': `${e.provider} passed every check first: stopping the others…`, fail: `${e.provider} failed: ${e.reason}`, ok: `${e.provider} finished`, verify: 'running verify…', repro: 'running the repro…', review: 'independent review by another model family…', isolate: 'verify failed: checking the code alone against the original tests…', base: 'checking the starting commit (verify, cached per commit)…', escalate: `verify failed: handing ${e.from}'s work to ${e.provider}…`, repair: `${e.provider} sent no files: asking once more…` }[e.type];
           // the event line as before; on a terminal also a live status line (spinner, step, time against the limit)
@@ -872,7 +880,7 @@ async function main() {
       if (o.all) tasks = planBatch(cfg, { planPath: o.plan, all: true, merge: true, role: o.role, allowOpenQuestions: o['allow-open-questions'], allowWeakPlan: o['allow-weak-plan'] }).items.map((t) => t.id);
       const table = batchProgress(tasks);
       const b = await runBatch(cfg, {
-        planPath: o.plan, tasks, role: o.role, provider: o.provider, concurrency: o.concurrency, noVerify: o['no-verify'], allowUnverified: o['allow-unverified'], allowScope: o['allow-scope'], allowWeakPlan: o['allow-weak-plan'], noEscalate: o['no-escalate'], allowNoRepro: o['allow-no-repro'], review: o.review, noReview: o['no-review'], pair: o.pair ? true : o['no-pair'] ? false : undefined, timeoutMs: timeoutOpt(o), replace: o.replace, note: o.note, allowOpenQuestions: o['allow-open-questions'], priority: priorityOpt(o), all: o.all, merge: o.merge,
+        planPath: o.plan, tasks, role: o.role, provider: o.provider, tokenBudget: tokenBudgetOpt(o), concurrency: o.concurrency, noVerify: o['no-verify'], allowUnverified: o['allow-unverified'], allowScope: o['allow-scope'], allowWeakPlan: o['allow-weak-plan'], noEscalate: o['no-escalate'], allowNoRepro: o['allow-no-repro'], review: o.review, noReview: o['no-review'], pair: o.pair ? true : o['no-pair'] ? false : undefined, timeoutMs: timeoutOpt(o), replace: o.replace, note: o.note, allowOpenQuestions: o['allow-open-questions'], priority: priorityOpt(o), all: o.all, merge: o.merge,
         onEvent: o.json ? undefined : (e) => table.event(e), // a live table on a terminal, plain lines otherwise
       });
       table.stop();
