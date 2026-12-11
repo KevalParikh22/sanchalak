@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isolateHome, makeRepo, fakeBins } from './helpers.js';
-import { taskPacket } from '../src/packet.js';
+import { redactSecrets, taskPacket } from '../src/packet.js';
 import { tokens } from '../src/where.js';
 
 isolateHome();
@@ -111,4 +111,14 @@ test('write agent prompts include the packet unless settings.packet is false, an
   assert.doesNotMatch(await run(undefined, { role: 'ask', files: ['src/small.js'], task: 'explain small' }), /# Packet: the code this task touches/);
   const tinyBudgetPrompt = await run(undefined, {}, { packetBytes: 100 });
   assert.match(tinyBudgetPrompt, /Not included \(read these ranges if you need them\):/);
+});
+
+test("the user's key values and key-shaped strings never go into a packet", () => {
+  const mine = 'my-own-provider-key-1234567890';
+  const repo = makeRepo({ files: { 'src/cfg.js': `export const a = '${mine}';\nexport const b = 'sk-ant-abcdefghijklmnopqrstuv';\nexport const c = 'AKIAABCDEFGHIJKLMNOP';\nexport const sha = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';\n` } });
+  const p = taskPacket(repo.dir, { files: ['src/cfg.js'], text: 'fix a', secrets: [mine] });
+  assert.doesNotMatch(p, new RegExp(mine));
+  assert.doesNotMatch(p, /sk-ant-abcdef|AKIAABCDEFGHIJKLMNOP/);
+  assert.match(p, /e3b0c44298fc1c149afbf4c8996fb924/, 'an ordinary hash is left alone');
+  assert.equal(redactSecrets('short', ['abc']), 'short', 'values under 8 characters are not treated as keys');
 });

@@ -40,6 +40,7 @@ import { listAccounts, markSignedIn } from './accounts.js';
 import { workerAgentsMd, mapWithout, squeeze, thinTaskFiles } from './promptopt.js';
 import { isPartWay, prepareHandover } from './handover.js';
 import { taskPacket } from './packet.js';
+import { secretValues } from './assistant.js';
 // moved out unchanged (V12); re-exported so every importer of core.js keeps working
 export { extractTask, extractSection, openQuestions, taskFiles, expandBraces, notesForFiles, parseDuration } from './plan.js';
 export { getCooldowns, setCooldown, clearCooldowns, withSlot } from './cooldowns.js';
@@ -452,7 +453,7 @@ async function dispatchOnce(cfg, opts) {
   const packetFor = () => {
     if (settings.packet === false) return '';
     return packet ??= timed('context', () => taskPacket(work, {
-      files: [...(opts.files || []), ...taskFiles(section)].flatMap(expandBraces), text: `${section}\n${body}`, budget: settings.packetBytes || 24000,
+      files: [...(opts.files || []), ...taskFiles(section)].flatMap(expandBraces), text: `${section}\n${body}`, budget: settings.packetBytes || 24000, secrets: secretValues(cfg),
     }));
   };
   // E3: a short task that names no files gets up to 3 likely ones as context (never as allowed files); found once per run

@@ -27,6 +27,7 @@ test('codex live estimate stops at the budget and zero disables it', async () =>
   const stopped = await runCli('codex-cli', { type: 'cli', preset: 'codex' }, { ...base, tokenBudget: 50000 });
   assert.equal(stopped.ok, false);
   assert.match(stopped.reason, /^over token budget \(~\d+ tokens, limit 50000\)/);
+  assert.match(stopped.log, /stopped: token budget[\s\S]*item\.completed/, "the log keeps what the worker did before the stop");
   assert.ok(stopped.tokens.input > 50000);
   assert.equal(stopped.tokens.output, 0);
 

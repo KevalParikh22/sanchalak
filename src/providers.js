@@ -235,10 +235,11 @@ async function runCliOnce(name, p, { mode, prompt, cwd, timeoutMs, idleTimeoutMs
   };
   const r = await run(preset.bin, args, { cwd, input: preset.stdin ? prompt : undefined, timeoutMs, idleTimeoutMs, env, signal: controller.signal, onData });
   signal?.removeEventListener('abort', onAbort);
-  if (budgetStopped && !signal?.aborted) return { ok: false, text: '', reason: `over token budget (~${Math.ceil(estimate)} tokens, limit ${tokenBudget})`, tokens: { input: Math.ceil(estimate), output: 0 }, log: `$ ${preset.bin} (stopped: token budget)` };
-  if (r.cancelled) return { ok: false, text: '', reason: 'cancelled', log: `$ ${preset.bin} (stopped: another attempt finished first)` };
+  if (r.cancelled && !budgetStopped) return { ok: false, text: '', reason: 'cancelled', log: `$ ${preset.bin} (stopped: another attempt finished first)` };
   const log = `$ ${preset.bin} ${args.map((a) => (a.length > 80 ? JSON.stringify(a.slice(0, 77) + '...') : a)).join(' ')}\n` +
     `--- exit ${r.code}${r.timedOut ? (r.idle ? ' (stopped: no output)' : ' (stopped: time limit)') : ''}\n--- stdout\n${r.stdout}\n--- stderr\n${r.stderr}`;
+  // the log is kept: what the worker read before the stop is how to give it a smaller task
+  if (budgetStopped && !signal?.aborted) return { ok: false, text: '', reason: `over token budget (~${Math.ceil(estimate)} tokens, limit ${tokenBudget})`, tokens: { input: Math.ceil(estimate), output: 0 }, log: log.replace('--- exit', '--- stopped: token budget\n--- exit') };
   let text = '';
   try { text = fs.readFileSync(outFile, 'utf8'); } catch { /* none */ }
   const agy = preset.output === 'agy-json' ? parseAgyJson(r.stdout) : null;

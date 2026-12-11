@@ -6,7 +6,17 @@ import { tokens } from './where.js';
 
 const language = (file) => ({ js: 'javascript', mjs: 'javascript', cjs: 'javascript', ts: 'typescript', tsx: 'tsx', jsx: 'jsx', py: 'python', rb: 'ruby', sh: 'bash' }[path.extname(file).slice(1).toLowerCase()] || path.extname(file).slice(1).toLowerCase());
 
-export function taskPacket(root, { files = [], text = '', budget = 24000 } = {}) {
+// keys with a known shape: OpenAI/Anthropic-style sk-, GitHub, AWS, Google, Slack tokens, private key blocks
+const KEY_SHAPED = /\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|xox[abprs]-[A-Za-z0-9-]{10,})\b|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g;
+
+/** Code goes to another company's model: the user's own key values and key-shaped strings are blanked first. */
+export function redactSecrets(text, secrets = []) {
+  let out = String(text);
+  for (const v of secrets) if (typeof v === 'string' && v.length >= 8) out = out.split(v).join('[redacted]');
+  return out.replace(KEY_SHAPED, '[redacted]');
+}
+
+export function taskPacket(root, { files = [], text = '', budget = 24000, secrets = [] } = {}) {
   const uniqueFiles = [...new Set((files || []).filter((f) => typeof f === 'string' && f.trim()).map((f) => f.trim().replace(/\\/g, '/').replace(/^\.\//, '')))];
   if (!uniqueFiles.some((f) => CODE.test(f) && !SECRET.test(f))) return '';
   const query = String(text ?? '');
@@ -28,7 +38,7 @@ export function taskPacket(root, { files = [], text = '', budget = 24000 } = {})
     for (const range of ranges) {
       // a very long definition is a location to read in parts, not code to paste
       if (range.end - range.start >= 150) { blocks.push({ file, start: range.start, end: range.end, name: range.name, text: null }); continue; }
-      const code = lines.slice(range.start - 1, range.end).join('\n');
+      const code = redactSecrets(lines.slice(range.start - 1, range.end).join('\n'), secrets);
       blocks.push({ file, start: range.start, end: range.end, name: range.name, text: `### ${file}:${range.start}-${range.end}\n\n\`\`\`${language(file)}\n${code}\n\`\`\`` });
     }
     const tests = ranges.length ? testsFor(map, file).slice(0, 3) : [];

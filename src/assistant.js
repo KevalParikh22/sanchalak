@@ -11,7 +11,7 @@ export const SAFE_STEPS = Object.freeze(new Set(['doctor', 'status', 'providers'
 const SECRET_NAME = /key|token|secret|password|auth|cookie|header|credential/i;
 const SECRET_TEXT = /(?:\bsk-[A-Za-z0-9_-]{3,}\b|\bBearer\s+[A-Za-z0-9._~+/-]+=*|\b(?:ghp_|gho_|github_pat_|xox[bp]-)[A-Za-z0-9_-]+\b|[A-Za-z0-9_\-+/=]{32,})/gi;
 
-function secretValues(cfg) {
+export function secretValues(cfg) {
   const values = new Set();
   const walk = (v, key = '') => {
     if (v == null) return;
