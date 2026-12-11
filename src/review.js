@@ -12,8 +12,8 @@ import { agreeFindings, swarmVerdict } from './swarm.js';
 import { estimateCost } from './usage.js';
 
 function addUsage(total, res, provider) {
-  if (res?.tokens) for (const [key, value] of Object.entries(res.tokens)) total.tokens[key] = (total.tokens[key] || 0) + (value || 0);
-  const cost = res?.cost ?? (res?.tokens ? estimateCost(provider, res.tokens) : null);
+  if (res?.tokens) for (const [key, value] of Object.entries(res.tokens)) if (value != null) total.tokens[key] = (total.tokens[key] || 0) + value;
+  const cost = res?.cost ?? (res?.tokens ? estimateCost(provider || {}, res.tokens) : null);
   if (cost != null) { total.cost += cost; total.costKnown = true; }
 }
 
@@ -184,7 +184,7 @@ export async function swarmReview({ work, base, worker, workerModel, section, re
     }
   }));
   const successful = results.filter(Boolean);
-  if (!successful.length) return { skipped: 'every reviewer failed', reasons };
+  if (!successful.length) return { skipped: 'every reviewer failed', reasons, ...usageFields(usage) };
   if (successful.length === 1) {
     // one answer can't agree with anything: report it as the ordinary single review it is
     const [r] = successful;

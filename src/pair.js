@@ -73,7 +73,7 @@ export async function runPair(cfg, opts, impl, deps) {
   const pairTokens = {};
   let pairCost = 0, pairCostKnown = false;
   for (const attempt of pairAttempts) {
-    for (const [key, value] of Object.entries(attempt.tokens || {})) pairTokens[key] = (pairTokens[key] || 0) + (value || 0);
+    for (const [key, value] of Object.entries(attempt.tokens || {})) if (value != null) pairTokens[key] = (pairTokens[key] || 0) + value;
     if (attempt.cost != null) { pairCost += attempt.cost; pairCostKnown = true; }
   }
   if (Object.keys(pairTokens).length) result.tokens = pairTokens;
