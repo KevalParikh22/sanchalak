@@ -506,6 +506,8 @@ async function dispatchOnce(cfg, opts) {
     ...(planGate ? { planGate } : {}),
     timings, // V12: filled in as the run goes (seconds per step); workers' own time is in attempts[].seconds
   };
+  const note = opts.note ? String(opts.note).replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+  if (note) summary.note = note;
   let ioDir = runDir; // where CLI workers get their prompt/output files
   let wtBase = ''; // the commit a worktree started from
   let mainBefore = null;
