@@ -234,13 +234,15 @@ function setVerifyLine(file, cmd, log) {
 
 export function setupGlobal() {
   const lines = [];
+  const dir = path.dirname(GLOBAL_SECRETS);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try { fs.chmodSync(dir, 0o700); } catch { /* Windows */ }
   if (!fs.existsSync(GLOBAL_CONFIG)) {
     // keep it minimal so new built-in defaults still apply; the UI writes overrides here
     writeJSON(GLOBAL_CONFIG, { version: 1, controller: DEFAULT_CONFIG.controller });
     lines.push(`  added    ${GLOBAL_CONFIG}`);
   } else lines.push(`  kept     ${GLOBAL_CONFIG}`);
   if (!fs.existsSync(GLOBAL_SECRETS)) {
-    fs.mkdirSync(path.dirname(GLOBAL_SECRETS), { recursive: true });
     fs.writeFileSync(GLOBAL_SECRETS, [
       '# sanchalak API keys (KEY=value). Real environment variables take precedence.',
       '# This file is only readable by you (chmod 600). Never commit it.',

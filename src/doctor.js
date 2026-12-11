@@ -8,7 +8,7 @@ import { localWindow } from './local.js';
 import { CLI_PRESETS, CONTROLLERS } from './presets.js';
 import { testProvider, testPermissions } from './providers.js';
 import { checkControllerFiles, allControllers, controllerErrors } from './controllers.js';
-import { which, keyValue, untilText } from './util.js';
+import { GLOBAL_DIR, which, keyValue, untilText } from './util.js';
 import { getCooldowns } from './cooldowns.js';
 
 /** → { results: [{ name, kind, ok, status, next, permissions, readOnlyEnforced, ... }], errs, ctrlIssues, problems } */
@@ -55,6 +55,16 @@ export async function doctorData(cfg, { live = false } = {}) {
   }
   const errs = validateConfig(cfg);
   const ctrlIssues = checkControllerFiles(cfg.root, cfg.controller || 'claude-code');
+  if (process.platform !== 'win32') {
+    for (const [file, fix, problem] of [
+      [GLOBAL_DIR, `chmod 700 ${GLOBAL_DIR}`, 'others on this machine can list this folder'],
+      [path.join(GLOBAL_DIR, 'secrets.env'), `chmod 600 ${path.join(GLOBAL_DIR, 'secrets.env')}`, 'others on this machine can read this secrets file'],
+    ]) {
+      try {
+        if ((fs.statSync(file).mode & 0o077) !== 0) ctrlIssues.push({ level: 'warn', file, problem, fix });
+      } catch { /* missing global settings are not a problem */ }
+    }
+  }
   // V6: your own controller entries must name formats sanchalak can write
   for (const [n, c] of Object.entries(allControllers(cfg.root))) {
     if (CONTROLLERS[n]) continue;
