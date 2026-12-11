@@ -55,7 +55,9 @@ export function writeSecrets(updates) {
       SECRET_VARS.add(k);
     }
   }
-  fs.mkdirSync(path.dirname(GLOBAL_SECRETS), { recursive: true });
+  const dir = path.dirname(GLOBAL_SECRETS);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try { fs.chmodSync(dir, 0o700); } catch { /* Windows */ }
   fs.writeFileSync(GLOBAL_SECRETS, lines.join('\n').replace(/\n*$/, '\n'), { mode: 0o600 });
   try { fs.chmodSync(GLOBAL_SECRETS, 0o600); } catch { /* windows */ }
 }
