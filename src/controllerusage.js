@@ -3,13 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-let defaultPriceClaude = () => null;
-try {
-  // L1 (src/prices.js) may not be merged yet when L2 runs in its own branch.
-  ({ priceClaude: defaultPriceClaude } = await import('./prices.js'));
-} catch (err) {
-  if (err?.code !== 'ERR_MODULE_NOT_FOUND') throw err;
-}
+import { claudePrice } from './prices.js';
 
 const defaultClaudeDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 
@@ -29,7 +23,7 @@ export function claudeProjectDir(root, claudeDir = defaultClaudeDir()) {
   return path.join(claudeDir, 'projects', project);
 }
 
-export function controllerUsage(root, { since, until, claudeDir = defaultClaudeDir(), priceClaude = defaultPriceClaude } = {}) {
+export function controllerUsage(root, { since, until, claudeDir = defaultClaudeDir(), priceOf = claudePrice } = {}) {
   const totals = { turns: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, cost: 0, unpriced: 0, byModel: {} };
   const sinceMs = toMs(since, -Infinity);
   const untilMs = toMs(until, Infinity);
@@ -39,6 +33,10 @@ export function controllerUsage(root, { since, until, claudeDir = defaultClaudeD
   const dir = claudeProjectDir(root, claudeDir);
   let files = [];
   try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')); } catch { return totals; }
+  // subagents Claude started are Claude spend too: <session>/subagents/*.jsonl
+  for (const sub of fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory())) {
+    try { files.push(...fs.readdirSync(path.join(dir, sub.name, 'subagents')).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(sub.name, 'subagents', f))); } catch { /* no subagents */ }
+  }
 
   const seen = new Set();
   for (const file of files) {
@@ -74,7 +72,7 @@ export function controllerUsage(root, { since, until, claudeDir = defaultClaudeD
       totals.tokens.cacheRead += cacheRead;
       totals.tokens.cacheWrite += cacheWrite;
 
-      const price = typeof priceClaude === 'function' ? priceClaude(model) : null;
+      const price = priceOf(model);
       const row = totals.byModel[model] ||= { turns: 0, cost: 0 };
       row.turns++;
       if (!price) {

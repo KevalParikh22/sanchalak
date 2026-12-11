@@ -53,11 +53,6 @@ test('aggregates tokens, costs priced turns, counts unpriced turns, and ignores 
   const dir = claudeProjectDir(root, claudeDir);
   fs.mkdirSync(dir, { recursive: true });
 
-  const pricer = (model) => {
-    if (model === 'claude-sonnet-5-5') return { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 };
-    return null;
-  };
-
   const sessionA = [
     'null',
     '123',
@@ -79,7 +74,6 @@ test('aggregates tokens, costs priced turns, counts unpriced turns, and ignores 
     since: '2026-05-02T00:00:00Z',
     until: '2026-05-03T00:00:00Z',
     claudeDir,
-    priceClaude: pricer,
   });
 
   // m1: (1*2 + 0.5*10 + 2*0.1 + 0.4*2.5) = 2 + 5 + 0.2 + 1 = 8.2
@@ -107,4 +101,15 @@ test('invalid or inverted since/until window returns zero usage', () => {
 
   assert.equal(controllerUsage(root, { since: 'not-a-date', claudeDir }).turns, 0);
   assert.equal(controllerUsage(root, { since: '2026-05-05T00:00:00Z', until: '2026-05-01T00:00:00Z', claudeDir }).turns, 0);
+});
+
+test('subagent logs under <session>/subagents count as Claude usage', () => {
+  const claudeDir = tmpdir('claude-sub-');
+  const root = '/var/www/html/conductor-ai';
+  const dir = claudeProjectDir(root, claudeDir);
+  fs.mkdirSync(path.join(dir, 's1', 'subagents'), { recursive: true });
+  const line = (id) => JSON.stringify({ type: 'assistant', timestamp: '2026-05-02T12:00:00Z', message: { id, model: 'claude-sonnet-5-5', usage: { input_tokens: 10, output_tokens: 5 } } });
+  fs.writeFileSync(path.join(dir, 's1.jsonl'), line('main'));
+  fs.writeFileSync(path.join(dir, 's1', 'subagents', 'agent-a.jsonl'), line('sub'));
+  assert.equal(controllerUsage(root, { claudeDir }).turns, 2);
 });
