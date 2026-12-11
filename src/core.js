@@ -39,6 +39,7 @@ import { localWindow, estimateTokens } from './local.js';
 import { listAccounts, markSignedIn } from './accounts.js';
 import { workerAgentsMd, mapWithout, squeeze, thinTaskFiles } from './promptopt.js';
 import { isPartWay, prepareHandover } from './handover.js';
+import { taskPacket } from './packet.js';
 // moved out unchanged (V12); re-exported so every importer of core.js keeps working
 export { extractTask, extractSection, openQuestions, taskFiles, expandBraces, notesForFiles, parseDuration } from './plan.js';
 export { getCooldowns, setCooldown, clearCooldowns, withSlot } from './cooldowns.js';
@@ -447,6 +448,29 @@ async function dispatchOnce(cfg, opts) {
     }
     return packs[k];
   };
+  let packet;
+  const packetFor = () => {
+    if (settings.packet === false) return '';
+    return packet ??= timed('context', () => {
+      const mapRel = `${PROJECT_DIRNAME}/map.json`;
+      const mapPath = path.join(work, mapRel);
+      const hadMap = inRepo && fs.existsSync(mapPath);
+      const priorMap = hadMap ? fs.readFileSync(mapPath) : null;
+      const wasDirty = hadMap && git.changedFiles(work).includes(mapRel);
+      const out = taskPacket(work, {
+        files: [...(opts.files || []), ...taskFiles(section)].flatMap(expandBraces), text: `${section}\n${body}`, budget: settings.packetBytes || 24000,
+      });
+      // loadMap writes .sanchalak/map.json; remove or restore it if git doesn't ignore it, so it never trips scope/dirty checks
+      if (inRepo && !wasDirty && fs.existsSync(mapPath) && git.changedFiles(work).includes(mapRel)) {
+        if (hadMap) fs.writeFileSync(mapPath, priorMap);
+        else {
+          fs.rmSync(mapPath, { force: true });
+          try { if (!fs.readdirSync(path.dirname(mapPath)).length) fs.rmdirSync(path.dirname(mapPath)); } catch {}
+        }
+      }
+      return out;
+    });
+  };
   // E3: a short task that names no files gets up to 3 likely ones as context (never as allowed files); found once per run
   let likely;
   const likelyFiles = () => (likely ??= mode === 'write' && settings.promptOptimizer !== false && ![...(opts.files || []), ...taskFiles(section)].length
@@ -615,7 +639,7 @@ async function dispatchOnce(cfg, opts) {
       const attemptAgentPrompt = `${agentPrompt}${handoverNote}`;
       const userPrompt = inline
         ? `${stable}\n---\n# TASK (role: ${role})\n${chatBody}${skillsChat.text ? `\n${skillsChat.text}` : ''}${extra}${recite}${mode === 'write' ? CHAT_CLOSE : ''}`
-        : attemptAgentPrompt + likelyList + (mode === 'write' ? packFor('agent') : '') + extra + recite;
+        : attemptAgentPrompt + likelyList + (mode === 'write' ? packFor('agent') + packetFor() : '') + extra + recite;
       return { chatBody, userPrompt };
     };
     let { chatBody, userPrompt } = promptFor();
