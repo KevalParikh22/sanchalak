@@ -1,5 +1,5 @@
 // --pair: after a build or fix passes its checks, a worker from another model family writes tests that try to break
-// it. Real failures go back to the implementer for one round. (FREE_AND_PAID_PLAN.md 2.2; opt-in: it doubles calls.)
+// it. Real failures go back to the implementer for one round. (docs/internal/planning/FREE_AND_PAID_PLAN.md 2.2; opt-in: it doubles calls.)
 import fs from 'node:fs';
 import path from 'node:path';
 import { modelFamily } from './review.js';

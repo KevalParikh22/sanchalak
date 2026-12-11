@@ -28,6 +28,6 @@ test('external links stay; other repository files go to GitHub (blob for files, 
 
 test('a file at the repository root (CHANGELOG.md) links into docs/ and to other root files', () => {
   assert.equal(rewrite('/repo/CHANGELOG.md', 'docs/GUIDE.md#6-controllers'), '/sanchalak/docs/guide/#6-controllers');
-  assert.equal(rewrite('/repo/CHANGELOG.md', 'SECURITY.md'), 'https://github.com/KevalParikh22/sanchalak/blob/phase2/SECURITY.md');
+  assert.equal(rewrite('/repo/CHANGELOG.md', '.github/SECURITY.md'), 'https://github.com/KevalParikh22/sanchalak/blob/phase2/.github/SECURITY.md');
   assert.equal(rewrite('/repo/docs/providers/groq.md', '../GUIDE.md'), '/sanchalak/docs/guide/');
 });

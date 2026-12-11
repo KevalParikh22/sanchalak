@@ -17,10 +17,10 @@ Formerly conductor-ai.
 [![MCP](https://img.shields.io/badge/MCP-server-818cf8)](docs/ARCHITECTURE.md)
 [![License](https://img.shields.io/github/license/KevalParikh22/sanchalak?color=blue)](LICENSE)
 [![Providers](https://img.shields.io/badge/providers-10%20agents%20%C2%B7%2045%20APIs-0ea5e9)](docs/providers/README.md)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-22c55e)](CONTRIBUTING.md)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-22c55e)](.github/CONTRIBUTING.md)
 [![Stars](https://img.shields.io/github/stars/KevalParikh22/sanchalak?style=flat&color=f59e0b)](https://github.com/KevalParikh22/sanchalak/stargazers)
 
-[Quick start](#-quick-start) &middot; [How it works](#-how-it-works) &middot; [Routing](docs/ROUTING.md) &middot; [Security](SECURITY.md) &middot; [Providers](docs/providers/README.md) &middot; [**Guide**](docs/GUIDE.md) &middot; [Every feature in CLI, MCP and UI](docs/SURFACES.md) &middot; [Controllers](docs/CONTROLLERS.md) &middot; [Changelog](CHANGELOG.md)
+[Quick start](#-quick-start) &middot; [How it works](#-how-it-works) &middot; [Routing](docs/ROUTING.md) &middot; [Security](.github/SECURITY.md) &middot; [Providers](docs/providers/README.md) &middot; [**Guide**](docs/GUIDE.md) &middot; [Every feature in CLI, MCP and UI](docs/SURFACES.md) &middot; [Controllers](docs/CONTROLLERS.md) &middot; [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -201,7 +201,7 @@ Sanchalak passes each CLI its permission rules **for that run only**, through th
 
 For every agent: no `git push`, `commit`, `reset`, `checkout`, `rebase`, `stash`, `clean` or `sudo`; only the API key that CLI needs is passed to it. Sanchalak adds its own guards on top: clean tree and non-protected branch for write roles, failed attempts stashed (never lost), and changes to `AGENTS.md`, plans and controller files reverted. Details and the exact flags: [Providers → Permissions](docs/PROVIDERS.md#permissions-what-each-agent-may-do).
 
-**Is it safe?** Read [SECURITY.md](SECURITY.md): what Sanchalak guards (sandboxes, scrubbed keys, git hooks and config restored after every worker, checked model output), what it can't (tests run code the worker wrote; agents can read what you can read; free routes may log prompts), and a checklist for sensitive projects.
+**Is it safe?** Read [SECURITY.md](.github/SECURITY.md): what Sanchalak guards (sandboxes, scrubbed keys, git hooks and config restored after every worker, checked model output), what it can't (tests run code the worker wrote; agents can read what you can read; free routes may log prompts), and a checklist for sensitive projects.
 
 ### 🔌 Providers
 
@@ -266,7 +266,7 @@ Exit codes: `0` ok · `2` usage or unsafe repo state · `3` every provider faile
 | [Provider guides](docs/providers/README.md) | One setup page for each of the 45 APIs and 10 agents |
 | [Configuration](docs/CONFIGURATION.md) | Roles, providers, settings, config files |
 | [Providers](docs/PROVIDERS.md) | Every provider, free tiers, permissions, adding your own |
-| [Security](SECURITY.md) | What is protected, known limits, setup for sensitive code |
+| [Security](.github/SECURITY.md) | What is protected, known limits, setup for sensitive code |
 | [How it works](docs/ARCHITECTURE.md) | Design, safety model, parallel runs, inspirations |
 
 ### ⚖️ Honest limits
@@ -282,10 +282,10 @@ Exit codes: `0` ok · `2` usage or unsafe repo state · `3` every provider faile
 
 - 💬 **Questions and ideas:** [Discussions](https://github.com/KevalParikh22/sanchalak/discussions).
 - 🐛 **Bugs:** [open an issue](https://github.com/KevalParikh22/sanchalak/issues/new/choose).
-- 🧩 **New agent or provider:** use the provider request template, or send a PR (most are one preset in `src/presets.js` or one entry in `src/catalog.js`). See [CONTRIBUTING.md](CONTRIBUTING.md).
-- 🔒 **Security problems:** report them privately as described in [SECURITY.md](SECURITY.md).
+- 🧩 **New agent or provider:** use the provider request template, or send a PR (most are one preset in `src/presets.js` or one entry in `src/catalog.js`). See [CONTRIBUTING.md](.github/CONTRIBUTING.md).
+- 🔒 **Security problems:** report them privately as described in [SECURITY.md](.github/SECURITY.md).
 
-The core is **MIT licensed**, and stays MIT. Paid team and hosted add-ons may come later under their own licence (FSL); they never take a free feature away. Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md#licensing-of-contributions).
+The core is **MIT licensed**, and stays MIT. Paid team and hosted add-ons may come later under their own licence (FSL); they never take a free feature away. Contributions: see [CONTRIBUTING.md](.github/CONTRIBUTING.md#licensing-of-contributions).
 
 <div align="center">
 <br>

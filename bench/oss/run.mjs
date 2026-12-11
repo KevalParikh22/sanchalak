@@ -8,7 +8,7 @@ import {
 } from './lib.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const RESULTS = path.join(ROOT, 'lab', 'bench', 'oss');
+const RESULTS = path.join(ROOT, 'bench', 'local', 'oss');
 const ALLOWED = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash'];
 const DISALLOWED = ['WebSearch', 'WebFetch'];
 // C states that Sanchalak is available and leaves the choice to its own rules, as a real user's setup would

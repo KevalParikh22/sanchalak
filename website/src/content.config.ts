@@ -5,7 +5,7 @@ const docs = defineCollection({
   loader: glob({
     pattern: ['*.md', 'providers/*.md'],
     base: '../docs',
-    ignore: ['plan/**', 'internal/**', 'PRODUCT_ENHANCEMENTS.md', 'architecture.md'],
+    ignore: ['plan/**', 'internal/**', 'architecture.md'],
     generateId: ({ entry }) => entry.replace(/\.md$/i, '').toLowerCase(),
   }),
 });

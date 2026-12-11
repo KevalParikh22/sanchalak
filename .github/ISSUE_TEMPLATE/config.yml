@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/KevalParikh22/sanchalak/discussions
     about: Ask how to set something up, or share how you use sanchalak.
   - name: 🔒 Security problem
-    url: https://github.com/KevalParikh22/sanchalak/blob/main/SECURITY.md
+    url: https://github.com/KevalParikh22/sanchalak/blob/main/.github/SECURITY.md
     about: Please report security problems privately, not in a public issue.

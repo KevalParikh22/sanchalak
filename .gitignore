@@ -6,7 +6,8 @@ node_modules/
 .DS_Store
 
 # local test material: benchmark runs, eval history, notes (only published results go in bench/results)
-lab/
+bench/local/
+docs/internal/planning/
 
 # >>> sanchalak: local files, not committed (sanchalak init --share keeps them in git)
 .sanchalak/

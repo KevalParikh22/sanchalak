@@ -6,7 +6,7 @@ Everything you need to use Sanchalak, in the order you'll need it.
 - [Configuration](CONFIGURATION.md): every setting and field.
 - [Routing](ROUTING.md): who takes which task.
 - [Providers](PROVIDERS.md) and the [provider guides](providers/README.md).
-- [Security](../SECURITY.md).
+- [Security](../.github/SECURITY.md).
 - [How it works](ARCHITECTURE.md).
 
 **Contents:**
@@ -390,7 +390,7 @@ On your machine, use signed-in agents for `build` and APIs for docs, tests and q
 3. Allow those hosts in the network settings.
 4. Commit what the cloud session needs: run `sanchalak init --share`, or commit the specific files. With the default `.gitignore` block, a fresh clone doesn't have Sanchalak's files.
 
-**GitHub Actions:** see [`examples/github-action.yml`](../examples/github-action.yml). A standalone docs refresh on free models:
+**GitHub Actions:** see [`docs/examples/github-action.yml`](examples/github-action.yml). A standalone docs refresh on free models:
 ```yaml
 - run: |
     git switch -c docs/auto-${{ github.run_id }}

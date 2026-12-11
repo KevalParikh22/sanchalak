@@ -63,7 +63,7 @@ function main() {
     if (result.keep) kept.push(entry);
     else rejected.push({ ...entry, reason: result.reason });
   }
-  const out = path.join(ROOT, 'lab', 'bench', 'oss', `candidates-${repo.replace('/', '__')}.json`);
+  const out = path.join(ROOT, 'bench', 'local', 'oss', `candidates-${repo.replace('/', '__')}.json`);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, `${JSON.stringify({ repo, since, kept, rejected }, null, 2)}\n`);
   console.log(`Saved ${kept.length} candidates and ${rejected.length} rejected PRs to ${path.relative(ROOT, out)}`);

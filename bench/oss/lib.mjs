@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const TASKS = path.join(ROOT, 'bench', 'oss', 'tasks');
-const CACHE = path.join(ROOT, 'lab', 'bench', 'oss-cache');
+const CACHE = path.join(ROOT, 'bench', 'local', 'oss-cache');
 const TIMEOUT = 10 * 60_000;
 
 export const sh = (cmd, args, cwd, extra = {}) => spawnSync(cmd, args, {

@@ -11,14 +11,14 @@ Key facts for agents working in this repo:
 
 ## Docs
 
-- [README](README.md): what it does, quick start, permissions table
-- [Guide](docs/GUIDE.md): install, global vs project setup, daily workflow, controllers, skills, CLI and UI, git, editors, cloud
-- [Configuration](docs/CONFIGURATION.md): roles, providers, settings, budgets, config files
-- [Providers](docs/PROVIDERS.md): every provider, free tiers, permissions per agent, adding your own
-- [Architecture](docs/ARCHITECTURE.md): dispatch flow, safety model, parallel runs
+- [README](https://github.com/KevalParikh22/sanchalak/blob/main/README.md): what it does, quick start, permissions table
+- [Guide](https://github.com/KevalParikh22/sanchalak/blob/main/docs/GUIDE.md): install, global vs project setup, daily workflow, controllers, skills, CLI and UI, git, editors, cloud
+- [Configuration](https://github.com/KevalParikh22/sanchalak/blob/main/docs/CONFIGURATION.md): roles, providers, settings, budgets, config files
+- [Providers](https://github.com/KevalParikh22/sanchalak/blob/main/docs/PROVIDERS.md): every provider, free tiers, permissions per agent, adding your own
+- [Architecture](https://github.com/KevalParikh22/sanchalak/blob/main/docs/ARCHITECTURE.md): dispatch flow, safety model, parallel runs
 
 ## Optional
 
-- [Changelog](CHANGELOG.md)
-- [Contributing](CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
+- [Changelog](https://github.com/KevalParikh22/sanchalak/blob/main/CHANGELOG.md)
+- [Contributing](https://github.com/KevalParikh22/sanchalak/blob/main/.github/CONTRIBUTING.md)
+- [Security policy](https://github.com/KevalParikh22/sanchalak/blob/main/.github/SECURITY.md)
