@@ -19,8 +19,15 @@ export function taskPacket(root, { files = [], text = '', budget = 24000 } = {})
     try { full = fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n?/g, '\n'); } catch { continue; }
     const lines = full.split('\n');
     const defs = map.files[file].defs || [];
-    const ranges = lines.length <= 150 ? [{ start: 1, end: lines.length, name: '' }] : defs.filter((d) => named(d.name) || terms.some((word) => d.name.toLowerCase().includes(word.toLowerCase()))).slice(0, 8);
+    // what the task names first, then definitions sharing at least 2 of its words; a word in common is noise
+    const shared = (d) => terms.filter((w) => d.name.toLowerCase().includes(w.toLowerCase())).length;
+    const picked = defs.filter((d) => d.kind !== 'method' || named(d.name.split('.').pop()))
+      .map((d) => ({ ...d, rank: named(d.name) || named(d.name.split('.').pop()) ? 100 : shared(d) }))
+      .filter((d) => d.rank >= 2).sort((a, b) => b.rank - a.rank || a.start - b.start).slice(0, 8).sort((a, b) => a.start - b.start);
+    const ranges = lines.length <= 150 ? [{ start: 1, end: lines.length, name: '' }] : picked;
     for (const range of ranges) {
+      // a very long definition is a location to read in parts, not code to paste
+      if (range.end - range.start >= 150) { blocks.push({ file, start: range.start, end: range.end, name: range.name, text: null }); continue; }
       const code = lines.slice(range.start - 1, range.end).join('\n');
       blocks.push({ file, start: range.start, end: range.end, name: range.name, text: `### ${file}:${range.start}-${range.end}\n\n\`\`\`${language(file)}\n${code}\n\`\`\`` });
     }
@@ -30,10 +37,9 @@ export function taskPacket(root, { files = [], text = '', budget = 24000 } = {})
   if (!blocks.some((b) => b.file)) return '';
   const heading = '# Packet: the code this task touches\n\nStart from this packet. Open other files, or other parts of these files, only when it isn\'t enough, and then read only the line ranges you need (sanchalak where "<name>" finds them).';
   let result = heading;
-  let overflow = false;
   for (const block of blocks) {
-    if (overflow || result.length + 2 + block.text.length > budget) {
-      overflow = true;
+    // a block that doesn't fit is listed and the smaller ones after it still get their chance
+    if (block.text === null || result.length + 2 + block.text.length > budget) {
       if (block.file) omitted.push(`- ${block.file}:${block.start}-${block.end}${block.name ? ` ${block.name}` : ''}`);
       continue;
     }

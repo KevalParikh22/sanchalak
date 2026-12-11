@@ -147,7 +147,8 @@ export function fileImports(text, file, exists) {
 }
 
 export function loadMap(root) {
-  const mapPath = path.join(root, '.sanchalak', 'map.json');
+  // a cache folder that ignores itself, so the map never shows up in git status, even where .sanchalak/ is shared
+  const mapPath = path.join(root, '.sanchalak', 'cache', 'map.json');
   let old = { files: {} };
   try { old = JSON.parse(fs.readFileSync(mapPath, 'utf8')); if (old.version !== MAP_VERSION || !old.files) old = { files: {} }; } catch {}
   const files = {};
@@ -163,6 +164,8 @@ export function loadMap(root) {
   }
   const result = { version: MAP_VERSION, files };
   fs.mkdirSync(path.dirname(mapPath), { recursive: true });
+  const ignore = path.join(path.dirname(mapPath), '.gitignore');
+  if (!fs.existsSync(ignore)) fs.writeFileSync(ignore, '*\n');
   fs.writeFileSync(mapPath, JSON.stringify(result, null, 2) + '\n');
   return result;
 }

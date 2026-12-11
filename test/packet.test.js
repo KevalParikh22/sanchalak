@@ -53,19 +53,28 @@ test('packet enforces 150-line boundary, matching rules, 8-def cap, and 3-test c
   assert.match(p150, /### src\/exact150\.js:1-150/);
   assert.doesNotMatch(p150, /Tests that import it:/);
 
-  const pMany = taskPacket(repo.dir, { files: ['src/many.js', './src/many.js'], text: 'alpha RUN foo packet' });
-  // first 8 matches in file order: itemAlpha0..itemAlpha7; itemAlpha8..9 and buildPacket exceed the 8-def cap
+  // named definitions first, then ones sharing 2+ task words; one shared word is not enough; at most 8
+  const pMany = taskPacket(repo.dir, { files: ['src/many.js'], text: 'item alpha: fix run and buildPacket' });
   assert.equal((pMany.match(/### src\/many\.js:/g) || []).length, 8);
+  assert.match(pMany, /function run\(\)/);
+  assert.match(pMany, /function buildPacket\(\)/);
   assert.match(pMany, /itemAlpha0/);
-  assert.match(pMany, /itemAlpha7/);
-  assert.doesNotMatch(pMany, /itemAlpha8/);
-
-  const pTokens = taskPacket(repo.dir, { files: ['src/many.js'], text: 'RUN running foo packet' });
+  assert.doesNotMatch(pMany, /itemAlpha6/);
+  const pTokens = taskPacket(repo.dir, { files: ['src/many.js'], text: 'RUN running foo packet alpha' });
   assert.match(pTokens, /function run\(\)/);
-  assert.match(pTokens, /function buildPacket\(\)/);
+  assert.doesNotMatch(pTokens, /buildPacket\(\) \{/, 'one shared word (packet) is not enough');
+  assert.doesNotMatch(pTokens, /itemAlpha/);
   assert.doesNotMatch(pTokens, /myfoobar/);
   const testsLine = pTokens.match(/Tests that import it: ([^\n]+)/)?.[1] || '';
   assert.equal(testsLine.split(', ').length, 3);
+});
+
+test('a definition of 150+ lines is a location, and a block that does not fit leaves room for later ones', () => {
+  const long = ['export function huge() {', ...Array.from({ length: 160 }, () => '  x();'), '}', 'export function small() {', '  return 1;', '}'].join('\n');
+  const repo = makeRepo({ files: { 'src/long.js': long } });
+  const p = taskPacket(repo.dir, { files: ['src/long.js'], text: 'huge and small' });
+  assert.match(p, /### src\/long\.js:163-165/);
+  assert.match(p, /Not included[\s\S]*- src\/long\.js:1-162 huge/);
 });
 
 test('packet leaves missing, non-code, secret, empty, and unmatched large files out', () => {

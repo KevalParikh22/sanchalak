@@ -22,7 +22,7 @@ test('relative imports resolve to existing repository files', () => {
 test('map incrementally reparses changed files, drops deleted files, and rebuilds corrupt data', () => {
   const { dir } = makeRepo({ files: { 'src/a.js': 'export const a = 1;', 'src/b.js': 'export const b = 2;' } });
   loadMap(dir);
-  const mapPath = path.join(dir, '.sanchalak/map.json');
+  const mapPath = path.join(dir, '.sanchalak/cache/map.json');
   const before = JSON.parse(fs.readFileSync(mapPath, 'utf8'));
   fs.writeFileSync(path.join(dir, 'src/a.js'), 'export const a = 22;');
   fs.unlinkSync(path.join(dir, 'src/b.js'));
@@ -49,7 +49,7 @@ test('a one-line statement ends on its own line, and export lists are not defini
 test('an unchanged file is not parsed again', () => {
   const { dir } = makeRepo({ files: { 'src/a.js': 'export const a = 1;' } });
   loadMap(dir);
-  const mapPath = path.join(dir, '.sanchalak/map.json');
+  const mapPath = path.join(dir, '.sanchalak/cache/map.json');
   const stored = JSON.parse(fs.readFileSync(mapPath, 'utf8'));
   stored.files['src/a.js'].defs = [{ name: 'kept', kind: 'const', start: 1, end: 1 }];
   fs.writeFileSync(mapPath, JSON.stringify(stored));
