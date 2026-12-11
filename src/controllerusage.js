@@ -2,44 +2,91 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { priceClaude } from './prices.js';
 
-export function claudeProjectDir(root, claudeDir = path.join(os.homedir(), '.claude')) {
-  const project = path.resolve(root).replace(/[^a-z\d]/gi, '-');
+let defaultPriceClaude = () => null;
+try {
+  // L1 (src/prices.js) may not be merged yet when L2 runs in its own branch.
+  ({ priceClaude: defaultPriceClaude } = await import('./prices.js'));
+} catch (err) {
+  if (err?.code !== 'ERR_MODULE_NOT_FOUND') throw err;
+}
+
+const defaultClaudeDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+
+function toMs(value, fallback) {
+  if (value == null) return fallback;
+  if (value instanceof Date) return value.getTime();
+  return typeof value === 'number' ? value : Date.parse(value);
+}
+
+function tokenCount(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+export function claudeProjectDir(root, claudeDir = defaultClaudeDir()) {
+  const project = path.resolve(root || '.').replace(/[^a-z\d]/gi, '-');
   return path.join(claudeDir, 'projects', project);
 }
 
-export function controllerUsage(root, { since, until, claudeDir = path.join(os.homedir(), '.claude') } = {}) {
+export function controllerUsage(root, { since, until, claudeDir = defaultClaudeDir(), priceClaude = defaultPriceClaude } = {}) {
   const totals = { turns: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, cost: 0, unpriced: 0, byModel: {} };
-  const sinceMs = since == null ? -Infinity : (typeof since === 'number' ? since : Date.parse(since));
-  const untilMs = until == null ? Infinity : (typeof until === 'number' ? until : Date.parse(until));
-  const seen = new Set();
+  const sinceMs = toMs(since, -Infinity);
+  const untilMs = toMs(until, Infinity);
+  if (Number.isNaN(sinceMs) || Number.isNaN(untilMs) || sinceMs > untilMs) return totals;
+  const hasWindow = since != null || until != null;
+
+  const dir = claudeProjectDir(root, claudeDir);
   let files = [];
-  try { files = fs.readdirSync(claudeProjectDir(root, claudeDir)).filter((f) => f.endsWith('.jsonl')); } catch { return totals; }
+  try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')); } catch { return totals; }
+
+  const seen = new Set();
   for (const file of files) {
     let lines;
-    try { lines = fs.readFileSync(path.join(claudeProjectDir(root, claudeDir), file), 'utf8').split('\n'); } catch { continue; }
+    try { lines = fs.readFileSync(path.join(dir, file), 'utf8').split('\n'); } catch { continue; }
     for (const line of lines) {
+      if (!line.trim()) continue;
       let entry;
       try { entry = JSON.parse(line); } catch { continue; }
-      if (entry.type !== 'assistant' || !entry.message?.usage || !entry.message?.id) continue;
-      const at = Date.parse(entry.timestamp);
-      if (!Number.isFinite(at) || at < sinceMs || at > untilMs || seen.has(entry.message.id)) continue;
-      seen.add(entry.message.id);
-      const usage = entry.message.usage;
-      const input = Number(usage.input_tokens) || 0, output = Number(usage.output_tokens) || 0;
-      const cacheRead = Number(usage.cache_read_input_tokens) || 0, cacheWrite = Number(usage.cache_creation_input_tokens) || 0;
-      const model = entry.message.model || 'unknown';
+      if (!entry || typeof entry !== 'object' || entry.type !== 'assistant') continue;
+      const msg = entry.message;
+      if (!msg || typeof msg !== 'object' || !msg.usage || typeof msg.usage !== 'object') continue;
+
+      const at = entry.timestamp == null ? NaN : Date.parse(entry.timestamp);
+      if (hasWindow && (!Number.isFinite(at) || at < sinceMs || at > untilMs)) continue;
+      if (!hasWindow && entry.timestamp != null && !Number.isFinite(at)) continue;
+
+      if (msg.id != null) {
+        if (seen.has(msg.id)) continue;
+        seen.add(msg.id);
+      }
+
+      const usage = msg.usage;
+      const input = tokenCount(usage.input_tokens);
+      const output = tokenCount(usage.output_tokens);
+      const cacheRead = tokenCount(usage.cache_read_input_tokens);
+      const cacheWrite = tokenCount(usage.cache_creation_input_tokens);
+      const model = msg.model || 'unknown';
+
       totals.turns++;
-      totals.tokens.input += input; totals.tokens.output += output;
-      totals.tokens.cacheRead += cacheRead; totals.tokens.cacheWrite += cacheWrite;
-      const price = priceClaude(model);
+      totals.tokens.input += input;
+      totals.tokens.output += output;
+      totals.tokens.cacheRead += cacheRead;
+      totals.tokens.cacheWrite += cacheWrite;
+
+      const price = typeof priceClaude === 'function' ? priceClaude(model) : null;
       const row = totals.byModel[model] ||= { turns: 0, cost: 0 };
       row.turns++;
-      if (!price) totals.unpriced++;
-      else {
-        const cost = ((input * price.input) + (output * price.output) + (cacheRead * price.cacheRead) + (cacheWrite * price.cacheWrite)) / 1e6;
-        totals.cost += cost; row.cost += cost;
+      if (!price) {
+        totals.unpriced++;
+      } else {
+        const inputPrice = Number(price.input) || 0;
+        const outputPrice = Number(price.output) || 0;
+        const cacheReadPrice = Number(price.cacheRead) || 0;
+        const cacheWritePrice = price.cacheWrite != null ? (Number(price.cacheWrite) || 0) : inputPrice * 1.25;
+        const cost = (input * inputPrice + output * outputPrice + cacheRead * cacheReadPrice + cacheWrite * cacheWritePrice) / 1e6;
+        totals.cost += cost;
+        row.cost += cost;
       }
     }
   }
