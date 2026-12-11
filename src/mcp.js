@@ -15,6 +15,7 @@ import { runVerify, detectVerify } from './verify.js';
 import { checkPlan, formatPlanCheck, planWarnings } from './plancheck.js';
 import { readLessons, addLesson, removeLesson, promoteLesson, GUIDANCE, PROMOTE_AT } from './lessons.js';
 import { qualityStats, formatQualityStats, failureStats, formatFailureStats } from './stats.js';
+import { where, formatWhere } from './where.js';
 import { usageReport, formatUsage } from './usage.js';
 import { doctorData } from './doctor.js';
 import { importAnswer, ImportError } from './manual.js';
@@ -122,6 +123,7 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'Add this lesson (omit to list)' }, files: { type: 'array', items: { type: 'string' }, description: 'Files or folders it applies to' }, role: { type: 'string', enum: Object.keys(ROLES) }, remove: { type: 'string', description: 'A lesson id to remove' }, promote: { type: 'string', description: 'A lesson id to make a rule in AGENTS.md' } } },
   },
   { name: 'sanchalak_stats', description: 'Quality numbers for this project: first-try accept rate, done rate, the alpha gate, why tasks failed, and runs, tokens, cost and time per provider.', inputSchema: { type: 'object', properties: { days: { type: 'number', description: 'Look back this many days (default 30)' } } } },
+  { name: 'sanchalak_where', description: 'Find where something is in this project: exact file:line ranges for a name or a few words, with tests and callers. No AI, instant. Use it before opening files, then read only those ranges.', inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'A function, class or file name, or a few words' }, limit: { type: 'number', description: 'How many results (default 5)' }, budget: { type: 'number', description: 'Characters of code snippets in all (default 4000)' } }, required: ['query'] } },
   { name: 'sanchalak_doctor', description: 'Check every enabled provider: installed, key set, config errors, controller files. live: true also sends each a one-word prompt and checks agents can run build commands (slow: up to minutes per agent).', inputSchema: { type: 'object', properties: { live: { type: 'boolean' } } } },
   { name: 'sanchalak_import', description: "W1: the user's answer from a web chat for a run that waits (started with provider manual). It goes through every check like a worker's reply. Only pass an answer the user gave you; never make one up.", inputSchema: { type: 'object', properties: { run: { type: 'string', description: 'The waiting run id' }, answer: { type: 'string', description: 'The whole answer the user pasted' } }, required: ['run', 'answer'] } },
   { name: 'sanchalak_rules', description: "This project's rules (.sanchalak/rules): what each covers and the files it applies to. Every controller and worker gets the matching ones.", inputSchema: { type: 'object', properties: {} } },
@@ -188,6 +190,11 @@ async function callTool(name, args, startRoot) {
   if (name === 'sanchalak_stats') {
     const days = Number(args.days) || 30;
     return text(`${formatQualityStats(qualityStats({ root, days }))}\n\n${formatFailureStats(failureStats({ root, days }))}\n\n${formatUsage(usageReport(Math.min(days, 30)), cfg.settings)}`);
+  }
+  if (name === 'sanchalak_where') {
+    const query = String(args.query || '').trim();
+    if (!query) return text('sanchalak: query is required', true);
+    return text(formatWhere(where(root, query, { limit: Number(args.limit) || 5, budget: Number(args.budget) || 4000 }), query));
   }
   if (name === 'sanchalak_doctor') {
     const d = await doctorData(cfg, { live: !!args.live });

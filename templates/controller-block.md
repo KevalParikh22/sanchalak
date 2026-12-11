@@ -13,4 +13,5 @@ How to delegate (full playbook: `.sanchalak/ORCHESTRATOR.md`):
 - Never trust a worker's report: check `sanchalak diff` and the verify result yourself before committing.
 - Exit code 3 (every provider failed), or the same task failing twice: do it yourself.
 - Keep your context small: read the summary and the RESULT block, not whole logs. Use `sanchalak run ask` for codebase questions instead of reading many files.
+- Find code with `sanchalak where "<name or words>"` (or the `sanchalak_where` tool) before opening files, then read only the line ranges it gives (Read with offset/limit). Everything you read is paid for again on every later turn.
 <!-- sanchalak:end -->

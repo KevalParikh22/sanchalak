@@ -109,7 +109,7 @@ test('MCP server: handshake, tools/list, status and usage errors', async () => {
   const disc = await m.request('server/discover', {});
   assert.ok(disc.result.supportedVersions.includes('2026-07-28'));
   const list = await m.request('tools/list', {});
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['sanchalak_run', 'sanchalak_batch', 'sanchalak_retry', 'sanchalak_diff', 'sanchalak_plan_check', 'sanchalak_lessons', 'sanchalak_stats', 'sanchalak_doctor', 'sanchalak_import', 'sanchalak_rules', 'sanchalak_route', 'sanchalak_runs', 'sanchalak_skills', 'sanchalak_status', 'sanchalak_verify']);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['sanchalak_run', 'sanchalak_batch', 'sanchalak_retry', 'sanchalak_diff', 'sanchalak_plan_check', 'sanchalak_lessons', 'sanchalak_stats', 'sanchalak_where', 'sanchalak_doctor', 'sanchalak_import', 'sanchalak_rules', 'sanchalak_route', 'sanchalak_runs', 'sanchalak_skills', 'sanchalak_status', 'sanchalak_verify']);
   assert.ok(list.result.tools.every((t) => t.inputSchema.properties.project), 'every tool takes a project path');
   const st = await m.request('tools/call', { name: 'sanchalak_status', arguments: {} });
   assert.match(st.result.content[0].text, /roles \(fallback order/);

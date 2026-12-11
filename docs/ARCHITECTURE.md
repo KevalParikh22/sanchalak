@@ -13,7 +13,7 @@ src/presets.js          CLI presets, default providers, roles, controllers, sett
 src/config.js           layered config (defaults ← global ← project), secrets, readiness
 src/git.js              clean-tree checks, stash-on-failure, diffs
 src/verify.js           verify command detection and execution
-src/mcp.js              MCP stdio tools: sanchalak_run, sanchalak_batch, sanchalak_retry, sanchalak_diff, sanchalak_plan_check, sanchalak_lessons, sanchalak_stats, sanchalak_doctor, sanchalak_import, sanchalak_rules, sanchalak_route, sanchalak_runs, sanchalak_skills, sanchalak_status, sanchalak_verify
+src/mcp.js              MCP stdio tools: sanchalak_run, sanchalak_batch, sanchalak_retry, sanchalak_diff, sanchalak_plan_check, sanchalak_lessons, sanchalak_stats, sanchalak_where, sanchalak_doctor, sanchalak_import, sanchalak_rules, sanchalak_route, sanchalak_runs, sanchalak_skills, sanchalak_status, sanchalak_verify
 src/ui/app.js           local settings pages: Overview, Runs, Batches, Playground, Providers, Roles, Routing rules, Quota, Free models, Skills, Lessons & rules, API keys, Settings, Setup
 src/quota.js            provider quota and free-model availability
 src/livecatalog.js      validate, refresh and apply the live provider catalog
@@ -29,6 +29,11 @@ src/handover.js         preserve useful edits when an attempt stops part-way
 src/replay.js           replay runs with other providers and compare outcomes
 src/playground.js       run and compare provider experiments
 src/workflows.js        define and run multi-step project workflows
+src/codemap.js          project map: definitions with line ranges and imports (.sanchalak/map.json)
+src/where.js            `sanchalak where`: exact file:line ranges for a name or words, no AI
+src/prices.js           Claude and worker list prices
+src/controllerusage.js  Claude's own usage from its session logs
+src/ledger.js           `sanchalak ledger`: accepted changes and cost per change
 scripts/ci-review.mjs   GitHub Action entry point for pull request reviews
 scripts/ci-fix.mjs      GitHub Action entry point for verified CI fixes
 src/init.js             per-project setup for each controller

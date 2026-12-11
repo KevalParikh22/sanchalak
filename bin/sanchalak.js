@@ -30,6 +30,7 @@ import { which, rel, keyValue, untilText, wrapForTerminal, copyToClipboard, migr
 import { batchMessage, limitsRunningOut, notify, notifySettings } from '../src/notify.js';
 import { usageReport, formatUsage, recordSaving } from '../src/usage.js';
 import { buildLedger, formatLedger } from '../src/ledger.js';
+import { where, formatWhere } from '../src/where.js';
 import { listRuns, readRun, formatRuns, runDetail, runGates, formatGates, recheckRuns, formatRecheck } from '../src/runs.js';
 import { CATALOG, CATEGORIES, urlFields } from '../src/catalog.js';
 import { runAdd, catalogStatus, detect, enableDetected, enableLocal, keyList, interactive, askSecret, confirm, choose } from '../src/setup.js';
@@ -117,6 +118,7 @@ Work (normally called by the controller)
   sanchalak plan check <file> [--task T1,T2]   is each task ready for a worker? (files, checkable acceptance, verify, size)
   sanchalak stats [--failures] [--days 30]   first-try accept rate and the alpha gate; --failures: why work fails, biggest cause first
   sanchalak ledger [--days 7] [--plan <file>] [--json]   accepted changes and Claude/worker cost
+  sanchalak where "<name or words>" [--limit 5] [--budget 4000] [--json]   exact file:line ranges to read, with tests and callers (no AI)
   sanchalak rules [list] | new <name> [--paths "src/api/**"] | sync   project rules, written in each controller's own format
   sanchalak guard [status] | on | off | allow   block the controller's git push while the last verify failed; commits stay allowed (Claude Code, Antigravity)
   sanchalak lessons [list] | add "text" [--files a,b] [--role r] | rm <id> | promote <id>   what earlier work taught (in later prompts and routing)
@@ -276,7 +278,7 @@ function routeRules(cfg, o) {
 /** A controller entry, built-in or your own (V6). */
 const ctrl = (n) => allControllers(findProjectRoot())[n] || {};
 
-const COMMANDS = ['import', 'update', 'quota', 'free', 'demo', 'controller', 'lessons', 'stats', 'ledger', 'guard', 'rules', 'eval', 'plan', 'skills', 'setup', 'providers', 'add', 'keys', 'accounts', 'local', 'route', 'diff', 'init', 'ui', 'mcp', 'status', 'doctor', 'verify', 'run', 'models', 'batch', 'worktree', 'runs', 'usage', 'cooldown', 'config', 'retry', 'replay', 'playground', 'workflow', 'help'];
+const COMMANDS = ['import', 'update', 'quota', 'free', 'demo', 'controller', 'lessons', 'stats', 'ledger', 'where', 'guard', 'rules', 'eval', 'plan', 'skills', 'setup', 'providers', 'add', 'keys', 'accounts', 'local', 'route', 'diff', 'init', 'ui', 'mcp', 'status', 'doctor', 'verify', 'run', 'models', 'batch', 'worktree', 'runs', 'usage', 'cooldown', 'config', 'retry', 'replay', 'playground', 'workflow', 'help'];
 
 async function notifyLimitAlerts(cfg) {
   // only when a channel is set up: otherwise a limit would be marked "told" without anyone being told
@@ -737,6 +739,13 @@ async function main() {
       const days = o.days === undefined ? 7 : Number(o.days);
       const ledger = buildLedger({ root: findProjectRoot(), days: Number.isFinite(days) && days >= 0 ? days : 7, plan: o.plan, settings: cfg.settings });
       console.log(o.json ? JSON.stringify(ledger, null, 2) : formatLedger(ledger));
+      return 0;
+    }
+    case 'where': {
+      const query = o._.join(' ').trim();
+      if (!query) throw new UsageError('usage: sanchalak where "<name or words>" [--limit 5] [--budget 4000] [--json]');
+      const results = where(findProjectRoot(), query, { limit: Number(o.limit) || 5, budget: Number(o.budget) || 4000 });
+      console.log(o.json ? JSON.stringify(results, null, 2) : formatWhere(results, query));
       return 0;
     }
     case 'route': {
