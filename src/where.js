@@ -71,11 +71,17 @@ export function where(root, query, { limit = 5, budget = 4000 } = {}) {
   for (const [file, entry] of Object.entries(map.files)) for (const imported of entry.imports || []) callers.set(imported, (callers.get(imported) || 0) + 1);
   // a result matching more of the query's words beats one matching a single word many ways
   for (const item of results.values()) { item.score *= item._terms.size; delete item._terms; }
-  const ranked = [...results.values()].sort((a, b) => b.score - a.score || a.file.localeCompare(b.file) || a.start - b.start).slice(0, limit).map((item) => {
+  const sorted = [...results.values()].sort((a, b) => b.score - a.score || a.file.localeCompare(b.file) || a.start - b.start);
+  // weak matches far below the best one are noise the asker would pay to read
+  const top = sorted[0]?.score || 0;
+  const ranked = sorted.filter((item) => item.score >= top / 5).slice(0, limit).map((item, i) => {
     let text = '';
     try { text = requireText(root, item.file); } catch {}
     const start = item._hit && item.kind === 'file' ? Math.max(1, item._hit - 3) : item.start;
-    const end = item._hit && item.kind === 'file' ? Math.min(text.split('\n').length, item._hit + 3) : Math.min(item.end, item.start + 11);
+    // the best match shows its whole definition when short (often no second read is needed); the rest, a location only
+    const whole = i === 0 && item.end - item.start < 40;
+    const end = item._hit && item.kind === 'file' ? Math.min(text.split('\n').length, item._hit + 3) : whole ? item.end : Math.min(item.end, item.start + 11);
+    if (i > 0) text = '';
     return { ...item, snippet: text ? snippetAt(text, start, end) : '', tests: testsFor(map, item.file), callers: callers.get(item.file) || 0 };
   });
   let used = 0;
