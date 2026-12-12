@@ -68,6 +68,27 @@ export function brokenTestFiles(verifyText, files = []) {
   });
 }
 
+/** A concise test report for the implementer's run folder. */
+export function formatTestReport(result) {
+  const lines = [
+    '# Test report',
+    `Tester: ${result.adversary || 'unknown'}; implementer checked: ${result.implementer || 'unknown'}`,
+    `Test files added: ${result.testsAdded?.length ? result.testsAdded.join(', ') : 'none'}`,
+    `Non-test files touched and reverted: ${result.reverted?.length ? result.reverted.join(', ') : 'none'}`,
+    `Tests failed before fix round: ${result.failedBefore || 0}`,
+    `Fix round: ${result.rounds ? (result.fixed ? 'made tests pass' : 'did not make tests pass') : 'not needed'}`,
+  ];
+  const failures = String(result.firstFailures || '').split('\n').filter(Boolean).slice(0, 5);
+  if (failures.length) lines.push('First remaining failure lines:', ...failures);
+  return lines.slice(0, 15).join('\n');
+}
+
+function writeTestReport(cfg, impl, result) {
+  if (!impl?.runDir) return;
+  const file = path.join(cfg.root, impl.runDir, 'test-report.md');
+  fs.writeFileSync(file, redactSecrets(formatTestReport(result), secretValues(cfg)));
+}
+
 /** Put a file back to `ref` (or delete it when it didn't exist there). */
 function restore(git, dir, ref, file) {
   if (git(dir, ['cat-file', '-e', `${ref}:${file}`]) !== null) git(dir, ['checkout', ref, '--', file]);
@@ -122,7 +143,7 @@ export async function runPair(cfg, opts, impl, deps) {
     git(dir, ['add', '-A']);
     git(dir, ['-c', 'user.name=sanchalak', '-c', 'user.email=sanchalak@localhost', 'commit', '-q', '--no-verify', '-m', `sanchalak: pair: tests by ${adversary.name}${result.reverted.length ? ` (non-test edits reverted: ${result.reverted.join(', ')})` : ''}`]);
   }
-  if (v.status !== 'FAIL') { result.fixed = true; result.foundNothing = true; return result; }
+  if (v.status !== 'FAIL') { result.fixed = true; result.foundNothing = true; writeTestReport(cfg, impl, { ...result, implementer: impl.winner }); return result; }
 
   // real failures: the implementer gets one round to fix the code
   result.failedBefore = result.testsAdded.filter((f) => String(v.tail || '').includes(path.basename(f))).length || 1;
@@ -132,8 +153,12 @@ export async function runPair(cfg, opts, impl, deps) {
   result.rounds = 1;
   const after = fix?.verify?.status ? fix.verify : await runVerify(dir, settings);
   result.fixed = after.status === 'PASS';
-  if (!result.fixed) result.stillFailing = String(after.tail || '').split('\n').slice(-15).join('\n');
+  if (!result.fixed) {
+    result.stillFailing = String(after.tail || '').split('\n').slice(-15).join('\n');
+    result.firstFailures = String(after.tail || '').split('\n').slice(0, 5).join('\n');
+  }
   result.fix = fix ? { winner: fix.winner, runDir: fix.runDir, status: fix.status } : null;
+  writeTestReport(cfg, impl, { ...result, implementer: impl.winner });
   return result;
 }
 

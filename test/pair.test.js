@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { isolateHome, makeRepo } from './helpers.js';
 
 isolateHome();
-const { wantsPair, pickAdversary, adversaryTask, changedInterface, brokenTestFiles, runPair, pairLine } = await import('../src/pair.js');
+const { wantsPair, pickAdversary, adversaryTask, changedInterface, brokenTestFiles, runPair, pairLine, formatTestReport } = await import('../src/pair.js');
 
 const git = (dir, args) => { try { return execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; } };
 const commitAll = (dir, msg) => { git(dir, ['add', '-A']); git(dir, ['commit', '-q', '-m', msg]); };
@@ -46,6 +46,21 @@ test('a test file that fails to load is broken, not a found bug', () => {
   assert.deepEqual(brokenTestFiles('AssertionError: expected 2 got 3 at test/edge.test.js:4', ['test/edge.test.js']), []);
 });
 
+test('test report formatter includes pairing outcome and caps output at 15 lines', () => {
+  const report = formatTestReport({
+    adversary: 'kilo', implementer: 'codex', testsAdded: ['test/a.test.js'], reverted: ['src/x.js'],
+    failedBefore: 2, rounds: 1, fixed: false, firstFailures: Array.from({ length: 20 }, (_, i) => `failure ${i + 1}`).join('\n'),
+  });
+  assert.match(report, /Tester: kilo; implementer checked: codex/);
+  assert.match(report, /Test files added: test\/a\.test\.js/);
+  assert.match(report, /Non-test files touched and reverted: src\/x\.js/);
+  assert.match(report, /Tests failed before fix round: 2/);
+  assert.match(report, /Fix round: did not make tests pass/);
+  assert.match(report, /failure 1[\s\S]*failure 5/);
+  assert.doesNotMatch(report, /failure 6/);
+  assert.ok(report.split('\n').length <= 15);
+});
+
 function setup() {
   const { dir } = makeRepo({ files: { 'src/a.js': 'export const a = 1;\n' } });
   commitAll(dir, 'impl');
@@ -67,9 +82,16 @@ const deps = (dir, { adversary, fixer, verifies }) => {
 
 test('the adversary finds nothing: its tests stay and nobody is asked to fix anything', async () => {
   const { dir, impl } = setup();
+  impl.runDir = 'runs/run-1';
+  fs.mkdirSync(path.join(dir, impl.runDir), { recursive: true });
+  fs.writeFileSync(path.join(dir, impl.runDir, 'report.md'), 'implemented');
   const d = deps(dir, { adversary: (w) => fs.writeFileSync(path.join(w, 'test/edge.test.js'), 'ok'), verifies: [{ status: 'PASS' }] });
   fs.mkdirSync(path.join(dir, 'test'), { recursive: true });
-  const p = await runPair(cfg, { role: 'build' }, impl, d);
+  const p = await runPair({ ...cfg, root: dir }, { role: 'build' }, impl, d);
+  const reportPath = path.join(dir, impl.runDir, 'test-report.md');
+  assert.ok(fs.existsSync(reportPath), 'written beside report.md');
+  assert.match(fs.readFileSync(reportPath, 'utf8'), /Tester: kilo; implementer checked: codex/);
+  assert.ok(fs.readFileSync(reportPath, 'utf8').split('\n').length <= 15);
   assert.equal(p.foundNothing, true);
   assert.deepEqual(p.testsAdded, ['test/edge.test.js']);
   assert.equal(d.calls.length, 1, 'only the adversary ran');
