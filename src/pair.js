@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { modelFamily } from './review.js';
 import { TEST_FILE } from './gates.js';
+import { fileDefs } from './codemap.js';
+import { redactSecrets } from './packet.js';
+import { secretValues } from './assistant.js';
 
 const PAIR_ROLES = ['build', 'fix'];
 const LOAD_ERROR = /SyntaxError|Cannot find module|ERR_MODULE_NOT_FOUND|ImportError|ModuleNotFoundError|failed to load|cannot load/i;
@@ -23,14 +26,35 @@ export function pickAdversary(cfg, chain = [], implementer, implementerModel = '
   return hit || { skip: `no ready test worker from another model family than ${family}` };
 }
 
-export function adversaryTask(section, diffText) {
+// The tester sees the task and the interface, not the implementation: tests written from the code tend to check
+// what the code does instead of what the task asks.
+export function adversaryTask(section, { files = [], defs = [] } = {}) {
   return [
     '# Try to break this change',
     'Another model implemented the task below, and its checks pass. Write tests that try to break it: edge cases, wrong inputs, and the acceptance criteria taken literally.',
+    'Judge the behaviour by the task, not by what the code happens to do. You may open the changed files to learn how to call them, but write each test from what the task asks.',
     'Only add or change test files; never change the code under test. Each test must state the behaviour it expects, and follow the project\'s existing test style and runner.',
     '', '## The task', section || '(no task text)',
-    '', '## What the implementer changed', '```diff', String(diffText || '(no diff)').slice(0, 20000), '```',
+    '', '## Changed files', ...(files.length ? files.map((f) => `- ${f}`) : ['(not known)']),
+    ...(defs.length ? ['', '## Their definitions (first line of each)', '```', ...defs, '```'] : []),
   ].join('\n');
+}
+
+/** The first line of each top-level definition in the changed non-test files, at most `max` lines in all. */
+export function changedInterface(dir, files, max = 40) {
+  const out = [];
+  for (const f of files) {
+    if (TEST_FILE.test(f) || out.length >= max) continue;
+    let text;
+    try { text = fs.readFileSync(path.join(dir, f), 'utf8'); } catch { continue; }
+    const lines = text.split('\n');
+    for (const d of fileDefs(text, f)) {
+      if (d.name.includes('.')) continue; // methods: the class line already names them
+      if (out.length >= max) break;
+      out.push(`${f}:${d.start}  ${lines[d.start - 1].trim().slice(0, 160)}`);
+    }
+  }
+  return out;
 }
 
 /** Files among `files` that the verify output shows failing to load (a broken test, not a found bug). */
@@ -51,23 +75,24 @@ function restore(git, dir, ref, file) {
 }
 
 /**
- * The whole pairing flow on a finished implementer run. deps: { dispatchOnce, runVerify, resolveChain, compactDiff,
+ * The whole pairing flow on a finished implementer run. deps: { dispatchOnce, runVerify, resolveChain,
  * git(dir, args) → stdout or null on failure, failureBrief }. → { ...pair result } (also the caller's summary.pair).
  */
 export async function runPair(cfg, opts, impl, deps) {
-  const { dispatchOnce, runVerify, resolveChain, compactDiff, git, failureBrief } = deps;
+  const { dispatchOnce, runVerify, resolveChain, git, failureBrief } = deps;
   const settings = cfg.settings || {};
   if (!impl?.worktree?.dir) return { skipped: 'pairing needs a worktree (use --worktree, or a batch)' };
   const dir = impl.worktree.dir;
   const adversary = pickAdversary(cfg, resolveChain(cfg, 'test', {}), impl.winner, impl.model);
   if (adversary.skip) return { skipped: adversary.skip };
   const implHead = (git(dir, ['rev-parse', 'HEAD']) || '').trim();
-  const diff = compactDiff(dir, { base: impl.worktree.base });
+  const files = (git(dir, ['diff', '--name-only', impl.worktree.base || 'HEAD~1', 'HEAD']) || '').split('\n').filter(Boolean);
+  const testerTask = redactSecrets(adversaryTask(opts.section || '', { files, defs: changedInterface(dir, files) }), secretValues(cfg));
   const section = opts.section || '';
   const result = { adversary: adversary.name, testsAdded: [], reverted: [], dropped: [], failedBefore: 0, fixed: null, rounds: 0 };
 
   // the adversary: test role, its own provider only, continuing the implementer's worktree; we run verify ourselves
-  const pairRun = await dispatchOnce(cfg, { role: 'test', task: adversaryTask(section, diff.text), chain: [adversary.name], provider: undefined,
+  const pairRun = await dispatchOnce(cfg, { role: 'test', task: testerTask, chain: [adversary.name], provider: undefined,
     worktree: true, continue: true, worktreeId: impl.worktree.id, noVerify: true, planPath: undefined, taskId: undefined, note: undefined, onEvent: opts.onEvent });
   const pairAttempts = pairRun?.attempts || [];
   const pairTokens = {};

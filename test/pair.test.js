@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { isolateHome, makeRepo } from './helpers.js';
 
 isolateHome();
-const { wantsPair, pickAdversary, adversaryTask, brokenTestFiles, runPair, pairLine } = await import('../src/pair.js');
+const { wantsPair, pickAdversary, adversaryTask, changedInterface, brokenTestFiles, runPair, pairLine } = await import('../src/pair.js');
 
 const git = (dir, args) => { try { return execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; } };
 const commitAll = (dir, msg) => { git(dir, ['add', '-A']); git(dir, ['commit', '-q', '-m', msg]); };
@@ -27,7 +27,17 @@ test('wantsPair: --pair, the plan field, settings.pair per role; never for test 
 test('the adversary comes from another model family, or pairing is skipped with a reason', () => {
   assert.equal(pickAdversary(cfg, chain, 'codex').name, 'kilo');
   assert.match(pickAdversary(cfg, [chain[0]], 'codex').skip, /another model family/);
-  assert.match(adversaryTask('add slugify', '+export const slugify'), /Only add or change test files[\s\S]*add slugify[\s\S]*\+export const slugify/);
+  const t = adversaryTask('add slugify', { files: ['src/slug.js'], defs: ['src/slug.js:1  export function slugify(s) {'] });
+  assert.match(t, /Only add or change test files[\s\S]*add slugify[\s\S]*- src\/slug\.js[\s\S]*export function slugify\(s\)/);
+});
+
+test('the tester gets the changed files and their signatures, never the implementation', () => {
+  const { dir } = makeRepo({ files: { 'src/slug.js': 'export function slugify(s) {\n  return s.toLowerCase().replace(/ +/g, "-");\n}\nclass Cache {\n  get(k) { return k; }\n}\n', 'test/slug.test.js': 'test("x", () => {});\n' } });
+  const defs = changedInterface(dir, ['src/slug.js', 'test/slug.test.js', 'src/gone.js']);
+  assert.deepEqual(defs, ['src/slug.js:1  export function slugify(s) {', 'src/slug.js:4  class Cache {']);
+  const t = adversaryTask('add slugify', { files: ['src/slug.js'], defs });
+  assert.doesNotMatch(t, /toLowerCase|```diff/, 'no body and no diff');
+  assert.equal(changedInterface(dir, ['src/slug.js'], 1).length, 1, 'capped');
 });
 
 test('a test file that fails to load is broken, not a found bug', () => {
@@ -104,4 +114,18 @@ test('still failing after the round is reported; a broken test file is dropped, 
 test('without a worktree, pairing is skipped and says why', async () => {
   const p = await runPair(cfg, { role: 'build' }, { winner: 'codex' }, deps('/nowhere', { adversary: () => {}, verifies: [] }));
   assert.match(p.skipped, /needs a worktree/);
+});
+
+test('the tester is told which files changed, and a key value in the task never reaches it', async () => {
+  const { dir, impl } = setup();
+  fs.appendFileSync(path.join(dir, 'src/a.js'), 'export function b() {}\n');
+  commitAll(dir, 'impl 2');
+  const key = 'zq9-live-key-value-0042';
+  const keyed = { ...cfg, providers: { ...cfg.providers, mine: { type: 'api', apiKey: key } } };
+  const d = deps(dir, { adversary: () => {}, verifies: [{ status: 'PASS' }] });
+  await runPair(keyed, { role: 'build', section: `add a; the key is ${key}` }, impl, d);
+  const sent = d.calls[0].task;
+  assert.match(sent, /- src\/a\.js[\s\S]*src\/a\.js:2  export function b\(\) \{\}/);
+  assert.doesNotMatch(sent, new RegExp(key));
+  assert.match(sent, /\[redacted\]/);
 });
