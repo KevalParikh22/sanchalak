@@ -20,3 +20,9 @@ test('batch reports the first shared file and blocker in running order', () => {
     { id: 'T2', files: ['src/a.js'] },
   ]), { id: 'T1', file: 'src/b.js' });
 });
+
+test('the progress line says which file a waiting task shares', async () => {
+  const { stepText } = await import('../src/progress.js');
+  assert.equal(stepText({ type: 'wait', reason: 'shares src/a.js with T1' }), 'waiting: shares src/a.js with T1');
+  assert.match(stepText({ type: 'wait', provider: 'codex-cli' }), /waiting for codex-cli/);
+});

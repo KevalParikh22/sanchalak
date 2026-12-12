@@ -9,7 +9,7 @@ export const clock = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); ret
 export function stepText(e) {
   return {
     start: `starting${e.provider ? ` (first choice: ${e.provider})` : ''}`, base: 'checking the starting commit', try: `${e.provider} is working`,
-    wait: `waiting for ${e.provider} (one task at a time on it)`, verify: 'running verify', checks: 'running the acceptance checks',
+    wait: e.reason ? `waiting: ${e.reason}` : `waiting for ${e.provider} (one task at a time on it)`, verify: 'running verify', checks: 'running the acceptance checks',
     repro: 'running the repro', isolate: 'checking the code alone against the original tests', review: 'independent review',
     escalate: `${e.provider} takes over ${e.from}'s work`, repair: `asking ${e.provider} once more`, hedge: `${e.from} ${String(e.from).includes(' and ') ? 'are' : 'is'} slow: ${e.provider} also tries it`, merge: `merging ${e.branch}`,
   }[e.type] || null;
@@ -93,7 +93,7 @@ export function batchProgress(tasks, { stream = process.stderr, now = () => Date
         const rv = e.review !== undefined ? e.review : (e.reviewer || e.skipped ? e : null);
         const who = rv?.reviewer || (rv?.reviewers?.length ? rv.reviewers.map((x) => x.name).join(', ') : null);
         const m = {
-          start: `starting (first choice: ${e.provider})`, wait: `waiting for ${e.provider} (one task at a time on it)…`, try: `trying ${e.provider}…`, fail: `${e.provider} failed: ${e.reason}`, ok: `${e.provider} finished`, verify: 'running verify…', base: 'checking the starting commit…',
+          start: `starting (first choice: ${e.provider})`, wait: e.reason ? `waiting: ${e.reason}…` : `waiting for ${e.provider} (one task at a time on it)…`, try: `trying ${e.provider}…`, fail: `${e.provider} failed: ${e.reason}`, ok: `${e.provider} finished`, verify: 'running verify…', base: 'checking the starting commit…',
           review: 'independent review (the batch waits for it)…',
           reviewed: rv?.skipped ? `review skipped: ${rv.skipped}` : who ? `review: ${who} · ${(rv.findings || []).length} finding(s)` : null,
           escalate: `verify failed: handing ${e.from}'s work to ${e.provider}…`, repair: `${e.provider} sent no files: asking once more…`, hedge: `${e.from} ${String(e.from).includes(' and ') ? 'are' : 'is'} slow: second attempt on ${e.provider}…`, 'hedge-won': `${e.provider} won`, 'race-won': `${e.provider} won the race`, done: 'done',
