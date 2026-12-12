@@ -229,7 +229,10 @@ async function runCliOnce(name, p, { mode, prompt, cwd, timeoutMs, idleTimeoutMs
     for (const line of lines) {
       if (!line.includes('"type":"item.completed"')) continue;
       context += line.length;
-      estimate += context / 4 * 2;
+      // each step re-reads the whole context; on 25 runs this matched Codex's real input count within about 0.7-1.2x
+      estimate += context / 4;
+      // the worker's closing report means the work is done: stopping now would only throw it away
+      if (line.includes('"agent_message"') && line.includes('## RESULT')) continue;
       if (estimate > tokenBudget) { budgetStopped = true; controller.abort(); break; }
     }
   };

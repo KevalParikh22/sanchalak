@@ -10,7 +10,7 @@ import { isolateHome, makeRepo, fakeBins, tmpdir } from './helpers.js';
 isolateHome();
 
 fakeBins({
-  codex: `const out=args[args.indexOf('-o')+1]; for(let i=0;i<20;i++) console.log(JSON.stringify({type:'item.completed',item:{type:'command_execution',text:'x'.repeat(20000)}})); fs.writeFileSync(out,'## RESULT: DONE finished successfully with enough text');`,
+  codex: `const out=args[args.indexOf('-o')+1]; if (process.env.FINAL_ONLY) { console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'## RESULT: DONE '+'x'.repeat(300000)}})); fs.writeFileSync(out,'## RESULT: DONE finished successfully with enough text'); } else for(let i=0;i<20;i++) console.log(JSON.stringify({type:'item.completed',item:{type:'command_execution',text:'x'.repeat(20000)}})); fs.writeFileSync(out,'## RESULT: DONE finished successfully with enough text');`,
   agy: `console.log(JSON.stringify({status:'SUCCESS',response:'## RESULT: DONE finished successfully with enough text',usage:{input_tokens:1234,output_tokens:56}}));`,
   'second-cli': `fs.writeFileSync(process.env.SECOND_RAN_MARKER, 'ran'); console.log('## RESULT: DONE backup ran');`,
 });
@@ -34,6 +34,15 @@ test('codex live estimate stops at the budget and zero disables it', async () =>
   const complete = await runCli('codex-cli', { type: 'cli', preset: 'codex' }, { ...base, tokenBudget: 0 });
   assert.equal(complete.ok, true);
   assert.match(complete.text, /RESULT: DONE/);
+});
+
+test('the closing report never trips the budget: the work is already done', async () => {
+  process.env.FINAL_ONLY = '1';
+  try {
+    const res = await runCli('codex-cli', { type: 'cli', preset: 'codex' }, { ...base, tokenBudget: 50000 });
+    assert.equal(res.ok, true, res.reason);
+    assert.match(res.text, /RESULT: DONE/);
+  } finally { delete process.env.FINAL_ONLY; }
 });
 
 test('non-codex workers without live events are not stopped and record real tokens', async () => {
