@@ -1,6 +1,7 @@
-// Run history: every dispatch leaves .conductor-ai/runs/<stamp>-<role>[-task]/summary.json in the project.
-// `conductor-ai runs` and the UI's Runs page read them back.
+// Run history: every dispatch leaves .sanchalak/runs/<stamp>-<role>[-task]/summary.json in the project.
+// `sanchalak runs` and the UI's Runs page read them back.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { PROJECT_DIRNAME } from './config.js';
 import { readJSON } from './util.js';
@@ -10,20 +11,59 @@ import { runGates, gatesPass, formatGates } from './rungates.js';
 import { compactDiff } from './diffview.js';
 import { runVerify } from './verify.js';
 import { failureLines } from './gates.js';
+import { isAncestor, branch as currentBranch } from './git.js';
 import { withCommitCheckout, commitExists } from './worktree.js';
+import { planTaskIds } from './plancheck.js';
+import { extractTask } from './plan.js';
+import { redactSecrets } from './packet.js';
 
 export const runsDir = (root) => path.join(root, PROJECT_DIRNAME, 'runs');
+
+// A run's title comes from its plan task heading (`### U2: <title>`), the same way listPlans in the UI server reads it.
+// A missing or unreadable plan, or a task the plan no longer has, gives null: this never throws.
+function taskTitle(root, plan, task, cache) {
+  if (!plan || !task) return null;
+  const file = path.resolve(root, plan);
+  if (!cache.has(file)) {
+    let text = null;
+    try { text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n'); } catch { /* missing or unreadable: no title */ }
+    cache.set(file, text);
+  }
+  const text = cache.get(file);
+  if (text == null || !planTaskIds(text).includes(task)) return null;
+  const section = extractTask(text, task);
+  const head = section.split('\n', 1)[0];
+  const title = head.replace(new RegExp(`^#{2,4}\\s+${task.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[:—–-]\\s*`), '').trim();
+  return title || null;
+}
+
+// A run with no summary.json is still going, unless nothing in its folder has changed for a long time:
+// then its process was killed or crashed, and it is shown as stopped instead of running forever.
+// A live run rewrites live.json at each step and its worker's .live.log as it prints.
+export const STALE_MS = 2 * 60 * 60 * 1000;
+function unfinishedState(dir, limitMs = 0, now = Date.now(), live = null) {
+  let last = 0;
+  try { last = fs.statSync(dir).mtimeMs; for (const f of fs.readdirSync(dir)) last = Math.max(last, fs.statSync(path.join(dir, f)).mtimeMs); } catch { /* gone: treat as stopped */ }
+  // a run that recorded its pid is stopped as soon as that process is gone on this host (ESRCH);
+  // a live pid, or one from another host / that can't be told apart, keeps the idle rule as backstop
+  if (live && Number.isInteger(live.pid) && live.pid > 0 && live.host === os.hostname()) {
+    try { process.kill(live.pid, 0); }
+    catch (e) { if (e && e.code === 'ESRCH') return { state: 'stopped', lastActivity: last ? new Date(last).toISOString() : null }; }
+  }
+  return now - last > Math.max(STALE_MS, 2 * limitMs) ? { state: 'stopped', lastActivity: last ? new Date(last).toISOString() : null } : { state: 'running' };
+}
 
 /** One row per run, newest first. A run without summary.json is still going (or was killed). */
 export function listRuns(root, { limit = 20 } = {}) {
   let dirs = [];
   try { dirs = fs.readdirSync(runsDir(root), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return []; }
   dirs.sort().reverse();
+  const planCache = new Map(); // each plan file is read at most once per listRuns call
   return dirs.slice(0, limit).map((id) => {
     const s = readJSON(path.join(runsDir(root), id, 'summary.json'), null);
     if (!s) {
       const l = readJSON(path.join(runsDir(root), id, 'live.json'), null); // written at each step while it runs
-      return { id, state: 'running', role: l?.role || id.split('-')[2] || '?', task: l?.task || null, startedAt: l?.startedAt || null, step: l?.step || null, since: l?.since || null, limitMs: l?.limitMs || 0 };
+      return { id, ...unfinishedState(path.join(runsDir(root), id), l?.limitMs, Date.now(), l), unfinished: true, role: l?.role || id.split('-')[2] || '?', task: l?.task || null, plan: l?.plan || null, title: taskTitle(root, l?.plan, l?.task, planCache), startedAt: l?.startedAt || null, step: l?.step || null, since: l?.since || null, limitMs: l?.limitMs || 0 };
     }
     const tried = s.attempts.filter((a) => !a.skipped);
     const known = s.attempts.filter((a) => a.cost != null);
@@ -32,6 +72,7 @@ export function listRuns(root, { limit = 20 } = {}) {
       state: s.outcome || outcome(s), // done | partial | out-of-scope | unverified | verify-failed | failed
       startedAt: s.startedAt || null,
       role: s.role, task: s.task, plan: s.plan,
+      title: taskTitle(root, s.plan, s.task, planCache),
       winner: s.winner, model: s.model,
       status: s.status ? s.status.replace(/^#+\s*/, '') : null,
       verify: s.verify?.status || null,
@@ -48,6 +89,7 @@ export function listRuns(root, { limit = 20 } = {}) {
       seconds: Math.round(tried.reduce((t, a) => t + (a.seconds || 0), 0)),
       cost: known.length ? known.reduce((t, a) => t + a.cost, 0) : null,
       branch: s.worktree?.commit ? s.worktree.branch : null,
+      merged: !!(s.worktree?.commit && isAncestor(root, s.worktree.commit)),
       why: s.route || s.selector || null, // why this worker went first
       tokensSaved: s.tokensSaved?.tokens || 0,
       mode: s.mode || null,
@@ -57,6 +99,35 @@ export function listRuns(root, { limit = 20 } = {}) {
       report: s.report,
     };
   });
+}
+
+/**
+ * The reports the manager approves from, for a task branch (sanchalak/B1): the newest run that worked on it gives its
+ * change report (report.md), the tester's test-report.md and the verify result. Key values are redacted. → null if no run.
+ */
+export function branchReports(root, branch, secrets = []) {
+  let dirs = [];
+  try { dirs = fs.readdirSync(runsDir(root)).sort().reverse(); } catch { return null; }
+  for (const d of dirs) {
+    const s = readJSON(path.join(runsDir(root), d, 'summary.json'), null);
+    if (s?.worktree?.branch !== branch) continue;
+    const read = (f) => { try { return redactSecrets(fs.readFileSync(path.join(runsDir(root), d, f), 'utf8').trim(), secrets); } catch { return ''; } };
+    return { id: d, report: read('report.md'), testReport: read('test-report.md'),
+      verify: s.verify?.status ? redactSecrets(`${s.verify.status}${s.verify.cmd ? ` (${s.verify.cmd})` : ''}`, secrets) : '' };
+  }
+  return null;
+}
+
+/** The reports as text to print above the diff; '' when there is nothing to show. */
+export function formatBranchReports(r) {
+  if (!r) return '';
+  return [
+    `run: ${r.id}`,
+    ...(r.report ? ['', '## Change report', r.report] : []),
+    ...(r.testReport ? ['', '## Test report', r.testReport] : []),
+    ...(r.verify ? ['', `verify: ${r.verify}`] : []),
+    '', '## Diff', '',
+  ].join('\n');
 }
 
 /** Full summary.json of one run (id, or a unique prefix of it). */
@@ -75,11 +146,12 @@ export function formatRuns(rows) {
   const L = [`${'run'.padEnd(30)}${'result'.padEnd(10)}${'worker'.padEnd(18)}${'verify'.padEnd(8)}${'files'.padStart(6)}${'time'.padStart(7)}  notes`];
   for (const r of rows) {
     if (r.state === 'running') { L.push(`${r.id.padEnd(30)}running…${r.step ? `  ${r.step}` : ''}`); continue; }
+    if (r.state === 'stopped') { L.push(`${r.id.padEnd(30)}■ stopped  no result: the run was killed or crashed${r.step ? ` during "${r.step}"` : ''}`); continue; }
     const notes = [r.branch && `branch ${r.branch}`, r.warnings.length && `${r.warnings.length} warning(s)`, r.attempts.at(-1)?.edits && `${r.attempts.at(-1).edits.hunks} edit hunk(s)`, r.cost && `$${r.cost.toFixed(4)}`].filter(Boolean).join(' · ');
     L.push(`${r.id.slice(0, 29).padEnd(30)}${({ done: '✓ done', partial: '⚠ partial', unverified: '? unverif', 'out-of-scope': '⚠ scope', 'verify-failed': '✗ verify', waiting: '… waiting', answered: '↳ answer' }[r.state] || '✗ failed').padEnd(10)}${(r.winner || '-').padEnd(18)}${((r.verify || '-') + (r.rechecked ? ' ↻' : '')).padEnd(8)}${String(r.changed).padStart(6)}${`${r.seconds}s`.padStart(7)}  ${notes}`);
     for (const f of r.fixes || []) L.push(`${''.padEnd(30)}fix: ${f}`);
   }
-  L.push('', `${rows.some((r) => r.rechecked) ? '↻ verify was run again later (conductor-ai runs recheck)\n' : ''}Details: conductor-ai runs show <run>`);
+  L.push('', `${rows.some((r) => r.rechecked) ? '↻ verify was run again later (sanchalak runs recheck)\n' : ''}Details: sanchalak runs show <run>`);
   return L.join('\n');
 }
 
@@ -116,8 +188,11 @@ export function runDetail(root, id) {
   const r = readRun(root, id);
   if (!r) {
     // still going: no summary.json until the end, only the step it is on (live.json)
-    const l = id && !/[\\/]/.test(id) ? readJSON(path.join(runsDir(root), id, 'live.json'), null) : null;
-    return l && { id, state: 'running', role: l.role, task: l.task, startedAt: l.startedAt, step: l.step, since: l.since, limitMs: l.limitMs || 0, output: liveOutput(path.join(runsDir(root), id)) };
+    // (a run killed before its first step has only task.md)
+    const dir = id && !/[\\/]/.test(id) ? path.join(runsDir(root), id) : null;
+    if (!dir || !fs.existsSync(dir)) return null;
+    const l = readJSON(path.join(dir, 'live.json'), {});
+    return { id, ...unfinishedState(dir, l.limitMs, Date.now(), l), unfinished: true, role: l.role || id.split('-')[2] || '?', task: l.task || null, plan: l.plan || null, startedAt: l.startedAt || null, step: l.step || null, since: l.since || null, limitMs: l.limitMs || 0, output: liveOutput(dir) };
   }
   const s = r.summary;
   const gates = runGates(s);
@@ -126,12 +201,16 @@ export function runDetail(root, id) {
   if (wt?.commit && wt.branch && wt.base) {
     try { const d = compactDiff(root, { range: `${wt.base}...${wt.branch}`, maxFileLines: 200 }); diff = d.empty ? '' : d.text; } catch { diff = null; }
   }
+  // a batch --merge (or your own merge) already took it: nothing left to merge or remove
+  const merged = !!(wt?.commit && isAncestor(root, wt.commit));
   return {
-    id: r.id, role: s.role, task: s.task, plan: s.plan, startedAt: s.startedAt, mode: s.mode || null,
+    id: r.id, role: s.role, task: s.task, plan: s.plan, title: taskTitle(root, s.plan, s.task, new Map()), startedAt: s.startedAt, mode: s.mode || null,
     state: outcome(s), validated: gatesPass(gates), gates,
     winner: s.winner, model: s.model, status: s.status, changed: s.changed || [], warnings: s.warnings || [],
     attempts: (s.attempts || []).map((a) => ({ provider: a.provider, model: a.model, ok: a.ok, reason: a.reason, next: a.next || '', seconds: a.seconds, tokens: a.tokens || null, skipped: !!a.skipped, edits: a.edits || null })),
     fixes: fixLines(s.attempts || [], { won: !!s.winner }),
+    // a batch --merge (or your own merge) already took it: nothing left to merge or remove
+    merged, mergedInto: merged ? currentBranch(root) : null,
     branch: wt?.commit ? wt.branch : null, worktreeId: wt?.id || null, canRecheck: !!(wt?.commit && s.verify?.cmd),
     report: tail(root, s.report, 20_000),
     waiting: s.waiting ? { ...s.waiting, importedAs: s.importedAs || null, promptText: s.importedAs ? null : tail(root, s.waiting.prompt, 400_000) } : null,
@@ -156,7 +235,7 @@ export async function recheckRuns(root, ids, settings = {}, { onStart = () => {}
   const out = [];
   for (const want of targets) {
     const r = readRun(root, want);
-    if (!r) { out.push({ id: want, skipped: fs.existsSync(path.join(runsDir(root), path.basename(want))) ? 'it is still running' : 'no single run matches' }); continue; }
+    if (!r) { out.push({ id: want, skipped: fs.existsSync(path.join(runsDir(root), path.basename(want))) ? 'it has no result yet (still running, or stopped)' : 'no single run matches' }); continue; }
     const s = r.summary, v = s.verify, commit = s.worktree?.commit;
     if (!v?.cmd) { out.push({ id: r.id, skipped: 'it had no verify command' }); continue; }
     // only a worktree run kept its code as a commit; a run in the main checkout has nothing fixed to check again

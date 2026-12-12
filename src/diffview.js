@@ -18,11 +18,13 @@ function splitFiles(raw) {
 }
 
 /**
- * opts: { range } for `git diff <range>` (e.g. "HEAD...conductor-ai/T3"), or { base } for the working tree against
+ * opts: { range } for `git diff <range>` (e.g. "HEAD...sanchalak/T3"), or { base } for the working tree against
  * a commit plus untracked files (default base HEAD). maxFileLines caps each file's shown lines.
  */
 export function compactDiff(root, { range, base = 'HEAD', maxFileLines = 200 } = {}) {
   let files, full = 0;
+  // a range is passed to git as is: one starting with "-" would be read as an option (--output=<file> writes a file)
+  if (range && String(range).startsWith('-')) throw new Error(`not a git range: ${range}`);
   if (range) {
     files = splitFiles(git.diffRaw(root, [...ARGS, range]));
     full = git.diffRaw(root, [range]).length;

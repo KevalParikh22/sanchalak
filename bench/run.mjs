@@ -10,7 +10,7 @@
 // Every Claude call is `claude -p --output-format json`, which reports its tokens and an equivalent cost: those numbers
 // are the measurement. A runs one task at a time and stops before the next task once --max-cost is reached. C lets
 // Claude act as the controller with conductor-ai (/conduct-run); worker usage comes from conductor-ai's run summaries.
-// Results go to lab/bench/<date>-[<suite>-]<condition>.json (local, not in git), with a table on stdout; add
+// Results go to bench/local/<date>-[<suite>-]<condition>.json (local, not in git), with a table on stdout; add
 // --publish to also write a run to bench/results/ (committed) when docs/BENCHMARK.md reports it.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -107,9 +107,9 @@ function check() {
 }
 
 function report(res) {
-  // every run goes to lab/bench (local, not in git); --publish also writes it to bench/results (committed), for a run
+  // every run goes to bench/local (local, not in git); --publish also writes it to bench/results (committed), for a run
   // docs/BENCHMARK.md reports
-  const lab = path.join(HERE, '..', 'lab', 'bench');
+  const lab = path.join(HERE, 'local');
   const dir = lab;
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${res.startedAt.replace(/[:.]/g, '-')}-${SUITE === 'pilot' ? '' : `${SUITE}-`}${res.condition}${res.dry ? '-dry' : ''}.json`);

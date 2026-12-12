@@ -1,4 +1,4 @@
-// S2/S3: `batch --merge` and `batch --all`. conductor-ai merges each task that passed into the current branch (one at a
+// S2/S3: `batch --merge` and `batch --all`. sanchalak merges each task that passed into the current branch (one at a
 // time), runs verify on the merged code, and stops at the first conflict or failing verify. With --all, every worker
 // task in the plan runs, each starting as soon as its dependencies are merged.
 import { test } from 'node:test';
@@ -48,13 +48,13 @@ test('batch --all: runs every worker task, starts T3 after T1 and T2 are merged,
   assert.equal(fs.readFileSync(path.join(dir, 'src/T3.js'), 'utf8'), '// T3 saw T1,T2\n', 'T3 started from the merged code');
   assert.equal(git('log', '--merges', '--format=%s').trim().split('\n').length, 3);
   assert.deepEqual(listWorktrees(dir), []);
-  assert.equal(git('for-each-ref', '--format=%(refname:short)', 'refs/heads/conductor').trim(), '', 'merged branches deleted');
+  assert.equal(git('for-each-ref', '--format=%(refname:short)', 'refs/heads/sanchalak').trim(), '', 'merged branches deleted');
   assert.match(formatBatch(b), /3\/3 merged/);
-  // conductor-ai marked the merged tasks done in the plan, in one commit; the controller task is untouched
+  // sanchalak marked the merged tasks done in the plan, in one commit; the controller task is untouched
   const planNow = fs.readFileSync(path.join(dir, 'docs/plan/p.md'), 'utf8');
   assert.equal((planNow.match(/\*\*status:\*\* done/g) || []).length, 3);
   assert.deepEqual(b.marked, ['T1', 'T2', 'T3']);
-  assert.match(git('log', '-1', '--format=%s'), /conductor-ai: T1, T2, T3 done in docs\/plan\/p\.md/);
+  assert.match(git('log', '-1', '--format=%s'), /sanchalak: T1, T2, T3 done in docs\/plan\/p\.md/);
   assert.equal(git('status', '--porcelain', '--untracked-files=no').trim(), '');
   assert.match(formatBatch(b), /marked T1, T2, T3 status: done in the plan/);
   assert.match(formatBatch(b), /merged: [0-9a-f]+, verify passed on the merged code/);
@@ -64,8 +64,9 @@ test('batch --merge stops at a conflict: the merge is undone, the checkout is cl
   clearCooldowns();
   process.env.MERGE_SHARED = '1';
   try {
-    const { dir, git } = repo(plan(task('T1', 'none', 'src/shared.js'), task('T2', 'none', 'src/shared.js'), task('T3', 'T1, T2', 'src/shared.js')));
-    const b = await runBatch(cfgFor(dir), { planPath: 'docs/plan/p.md', tasks: ['T1', 'T2', 'T3'], merge: true, concurrency: 2 });
+    // the plan doesn't say T1 and T2 share a file, so they run at once and the second merge conflicts
+    const { dir, git } = repo(plan(task('T1', 'none', 'src/T1.js'), task('T2', 'none', 'src/T2.js'), task('T3', 'T1, T2', 'src/shared.js')));
+    const b = await runBatch(cfgFor(dir), { planPath: 'docs/plan/p.md', tasks: ['T1', 'T2', 'T3'], merge: true, concurrency: 2, allowScope: true });
     assert.equal(b.exitCode, 3);
     assert.equal(b.merged, 1);
     const conflict = b.results.find((r) => r.merge?.status === 'conflict');
@@ -75,6 +76,19 @@ test('batch --merge stops at a conflict: the merge is undone, the checkout is cl
     assert.ok(b.results.find((r) => r.task === 'T3').blocked);
     assert.match(formatBatch(b), /NOT MERGED: conflict in src\/shared\.js/);
     assert.match(formatBatch(b), /stopped: +after T\d's merge \(conflict\)/);
+  } finally { delete process.env.MERGE_SHARED; }
+});
+
+test('batch --merge: tasks that list the same file run one after the other and both merge', async () => {
+  clearCooldowns();
+  process.env.MERGE_SHARED = '1';
+  try {
+    const { dir } = repo(plan(task('T1', 'none', 'src/shared.js'), task('T2', 'none', 'src/shared.js')));
+    const events = [];
+    const b = await runBatch(cfgFor(dir), { planPath: 'docs/plan/p.md', tasks: ['T1', 'T2'], merge: true, concurrency: 2, onEvent: (e) => events.push(e) });
+    assert.equal(b.exitCode, 0, formatBatch(b));
+    assert.equal(b.merged, 2);
+    assert.ok(events.some((e) => e.type === 'wait' && /shares src\/shared\.js with T\d/.test(e.reason)));
   } finally { delete process.env.MERGE_SHARED; }
 });
 

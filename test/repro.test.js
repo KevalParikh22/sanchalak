@@ -52,7 +52,7 @@ test('with a repro: it must fail before (else refused), and pass after', async (
   let { dir } = repo(plan(`\n${REPRO}`));
   let s = await run(dir, ['fx-good']);
   assert.deepEqual([s.repro.before, s.repro.after, s.outcome], ['FAIL', 'PASS', 'done']);
-  assert.match(fs.readFileSync(path.join(dir, '.git', 'PROMPT.txt'), 'utf8'), /## Reproduce\nconductor-ai runs `node -e/);
+  assert.match(fs.readFileSync(path.join(dir, '.git', 'PROMPT.txt'), 'utf8'), /## Reproduce\nsanchalak runs `node -e/);
   assert.match(formatSummary(s), /repro: +`node -e .*` FAIL before, PASS after/);
 
   ({ dir } = repo(plan(`\n${REPRO}`)));
@@ -86,7 +86,19 @@ test('the proof works in a worktree too, and leaves nothing behind', async () =>
   const { dir, git } = repo(plan());
   const s = await run(dir, ['fx-good'], { worktree: true });
   assert.deepEqual([s.repro.proof, s.outcome], ['proved', 'done']);
-  assert.ok(!git('worktree', 'list').includes('conductor-repro-'), 'the temporary checkout is removed');
+  assert.ok(!git('worktree', 'list').includes('sanchalak-repro-'), 'the temporary checkout is removed');
+});
+
+test('verifyOnBase checks out into a sanchalak-repro- temporary folder and removes it', async () => {
+  const { verifyOnBase } = await import('../src/gates.js');
+  const { dir, git } = makeRepo({
+    files: {
+      'check.mjs': 'import path from "node:path"; process.exit(path.basename(process.cwd()).startsWith("sanchalak-repro-") ? 0 : 1);\n',
+    },
+  });
+  const res = await verifyOnBase(dir, dir, 'HEAD', [], { verify: 'node check.mjs' });
+  assert.equal(res.status, 'PASS');
+  assert.ok(!git('worktree', 'list').includes('sanchalak-repro-'), 'the temporary checkout is removed');
 });
 
 test('a failed fix is handed on with what is missing', async () => {

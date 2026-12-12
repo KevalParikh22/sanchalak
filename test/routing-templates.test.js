@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { isolateHome, makeRepo } from './helpers.js';
+import { isolateHome, makeRepo, uiScripts, uiScript } from './helpers.js';
 import { fileURLToPath } from 'node:url';
 
 isolateHome();
@@ -57,10 +57,10 @@ test('starter rules match the tasks they are meant for', () => {
 
 test('CLI: --add starter, --rules, --rm, --templates write the project config', () => {
   const { dir } = makeRepo();
-  const run = (...a) => execFileSync(process.execPath, [path.join(root, 'bin/conductor-ai.js'), 'route', ...a], { cwd: dir }).toString();
+  const run = (...a) => execFileSync(process.execPath, [path.join(root, 'bin/sanchalak.js'), 'route', ...a], { cwd: dir }).toString();
   assert.match(run('--rules'), /No routing rules/);
   assert.match(run('--add', 'starter'), /added security/);
-  const cfg = () => JSON.parse(fs.readFileSync(path.join(dir, '.conductor-ai/config.json'), 'utf8'));
+  const cfg = () => JSON.parse(fs.readFileSync(path.join(dir, '.sanchalak/config.json'), 'utf8'));
   assert.equal(cfg().routes.length, 6);
   assert.match(run('--rules'), /1\. text .*\(security\)/);
   assert.match(run('--rm', '1'), /removed rule 1/);
@@ -77,8 +77,7 @@ test('docs and the example file cover every template', () => {
 });
 
 test('UI: elements marked hidden stay hidden, whatever their layout style (provider gallery filter)', () => {
-  const html = fs.readFileSync(path.join(root, 'src/ui/index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'src/ui/app.css'), 'utf8');
   assert.match(html, /\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
-  const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
-  assert.doesNotThrow(() => new Function(script), 'the page script parses');
+  for (const f of uiScripts()) assert.doesNotThrow(() => new Function(fs.readFileSync(path.join(root, 'src/ui', f), 'utf8')), `${f} parses`);
 });

@@ -57,7 +57,7 @@ test('race: the first attempt to pass every check wins, the slow one is stopped,
   assert.match(formatSummary(s), /race: +r-fast passed every check first \(\d+s\); stopped: r-slow/);
   await new Promise((r) => setTimeout(r, 500));
   assert.deepEqual(fs.readFileSync(process.env.RACE_LOG, 'utf8').trim().split('\n'), ['fast'], 'the slow worker was killed, it never finished');
-  assert.equal(git('for-each-ref', '--format=%(refname:short)', 'refs/heads/conductor').trim(), '', 'no branches left behind');
+  assert.equal(git('for-each-ref', '--format=%(refname:short)', 'refs/heads/sanchalak').trim(), '', 'no branches left behind');
 });
 
 test('race: a fast but wrong attempt does not win; the correct one does', async () => {
