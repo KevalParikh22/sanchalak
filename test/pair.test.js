@@ -151,3 +151,17 @@ test('the tester is told which files changed, and a key value in the task never 
   assert.doesNotMatch(sent, new RegExp(key));
   assert.match(sent, /\[redacted\]/);
 });
+
+test('a key value in the tester\'s failure output is redacted in test-report.md', async () => {
+  const { dir, impl } = setup();
+  const key = 'zq9-live-key-value-0077';
+  const keyed = { ...cfg, root: dir, providers: { ...cfg.providers, mine: { type: 'api', apiKey: key } } };
+  impl.runDir = 'runs/run-k';
+  fs.mkdirSync(path.join(dir, impl.runDir), { recursive: true });
+  const d = deps(dir, { adversary: (w) => fs.writeFileSync(path.join(w, 'test/edge.test.js'), 'x'), verifies: [{ status: 'FAIL', tail: `edge.test.js failed: token ${key}` }, { status: 'FAIL', tail: `still failing with ${key}` }] });
+  fs.mkdirSync(path.join(dir, 'test'), { recursive: true });
+  await runPair(keyed, { role: 'build' }, impl, d);
+  const text = fs.readFileSync(path.join(dir, impl.runDir, 'test-report.md'), 'utf8');
+  assert.doesNotMatch(text, new RegExp(key));
+  assert.match(text, /\[redacted\]/);
+});
