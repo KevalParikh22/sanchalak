@@ -6,7 +6,8 @@ import path from 'node:path';
 import { loadConfig, findProjectRoot } from './config.js';
 import { dispatch, formatSummary, UsageError, parseDuration, chooseChain, extractTask, taskFiles } from './core.js';
 import { compactDiff } from './diffview.js';
-import { listRuns, readRun, formatRuns, runGates, formatGates } from './runs.js';
+import { listRuns, readRun, formatRuns, runGates, formatGates, branchReports, formatBranchReports } from './runs.js';
+import { secretValues } from './assistant.js';
 import { readWorktreeMeta } from './worktree.js';
 import { listSkills } from './skills.js';
 import { runBatch, formatBatch } from './batch.js';
@@ -110,7 +111,7 @@ const TOOLS = [
     name: 'sanchalak_diff',
     description: 'The compact diff to review: whitespace-only changes, lockfiles and build output left out, long files cut. ' +
       'No target = the working tree (new files included); a branch like sanchalak/T3 = that task\'s work; or a range A..B.',
-    inputSchema: { type: 'object', properties: { target: { type: 'string', description: 'Branch (sanchalak/T3) or range (A..B). Empty = working tree' }, lines: { type: 'number', description: 'Max lines per file (default 200)' } } },
+    inputSchema: { type: 'object', properties: { target: { type: 'string', description: 'Branch (sanchalak/T3) or range (A..B). Empty = working tree' }, lines: { type: 'number', description: 'Max lines per file (default 200)' }, reports: { type: 'boolean', description: 'For a task branch, show its change report, test report and verify result first (default true)' } } },
   },
   {
     name: 'sanchalak_plan_check',
@@ -172,7 +173,8 @@ async function callTool(name, args, startRoot) {
   if (name === 'sanchalak_diff') {
     const t = args.target;
     const d = compactDiff(root, { ...(t ? { range: t.includes('..') ? t : `HEAD...${t}` } : {}), maxFileLines: Number(args.lines) || 200 });
-    return text(d.empty ? (t ? `no changes in ${t}` : 'no changes') : `${d.text.trimEnd()}\n\n[compact: ${d.chars.toLocaleString()} of ${d.fullChars.toLocaleString()} characters of the full diff]`);
+    const head = t && !t.includes('..') && !d.empty && args.reports !== false ? formatBranchReports(branchReports(root, t, secretValues(cfg))) : '';
+    return text(d.empty ? (t ? `no changes in ${t}` : 'no changes') : `${head ? `${head}\n` : ''}${d.text.trimEnd()}\n\n[compact: ${d.chars.toLocaleString()} of ${d.fullChars.toLocaleString()} characters of the full diff]`);
   }
   if (name === 'sanchalak_plan_check') {
     const abs = path.resolve(root, args.plan || '');

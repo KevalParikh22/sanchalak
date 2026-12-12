@@ -85,7 +85,7 @@ An empty chain means the controller does that role itself. For one run, `--provi
 | Setting | Default | Meaning |
 |---|---|---|
 | `timeoutSec` | 1200 | Max seconds per agent attempt. The worker and everything it started are stopped, the attempt is stashed and the next provider runs. `--timeout 45m` on `run` or `batch` overrides it |
-| `workerTokenBudget` | 800000 | Estimated tokens a Codex worker may use before it is stopped (Codex reports usage only at the end, so it is estimated from what the worker has read). A stopped task doesn't go to the next provider, which would explore the same way: give it a smaller task or list its files. `--token-budget N` on `run`, `batch` or `retry` overrides it; 0 turns it off |
+| `workerTokenBudget` | 1500000 | Estimated tokens a Codex worker may use before it is stopped (Codex reports usage only at the end, so it is estimated from what the worker has read). A stopped task doesn't go to the next provider, which would explore the same way: give it a smaller task or list its files. `--token-budget N` on `run`, `batch` or `retry` overrides it; 0 turns it off |
 | `packet` | true | Give agent workers the code their task touches (from the project map), so they don't explore the repo. `packetBytes` (24000) caps its size |
 | `allowCommands` | `[]` | Extra commands write workers may run without a permission prompt (Antigravity), on top of the usual build and test tools and your verify command, e.g. `["npx expo export"]` |
 | `timeoutFactor` | 2 | A plan task with `- **eta:** 1h` may run eta × this (here 2h) before it is stopped; an eta never lowers the limit |

@@ -31,7 +31,7 @@ import { batchMessage, limitsRunningOut, notify, notifySettings } from '../src/n
 import { usageReport, formatUsage, recordSaving } from '../src/usage.js';
 import { buildLedger, formatLedger } from '../src/ledger.js';
 import { where, formatWhere } from '../src/where.js';
-import { listRuns, readRun, formatRuns, runDetail, runGates, formatGates, recheckRuns, formatRecheck } from '../src/runs.js';
+import { listRuns, readRun, formatRuns, runDetail, runGates, formatGates, recheckRuns, formatRecheck, branchReports, formatBranchReports } from '../src/runs.js';
 import { CATALOG, CATEGORIES, urlFields } from '../src/catalog.js';
 import { runAdd, catalogStatus, detect, enableDetected, enableLocal, keyList, interactive, askSecret, confirm, choose } from '../src/setup.js';
 import { detectLocal } from '../src/local.js';
@@ -43,7 +43,7 @@ import { runDemo } from '../src/demo.js';
 import { importAnswer, importResearch, ImportError } from '../src/manual.js';
 import { accountsEnabled, accountStatus, addAccount, checkAccount, loginAccount, orderAccounts, providersWithAccounts, removeAccount, renameAccount, setAccountEnabled } from '../src/accounts.js';
 import { LIVE_URL, loadLive, refreshLive } from '../src/livecatalog.js';
-import { askAssistant } from '../src/assistant.js';
+import { askAssistant, secretValues } from '../src/assistant.js';
 import { replay, formatCompare } from '../src/replay.js';
 import { startPlay, runPlay, listPlays, readPlay, playCompareRows } from '../src/playground.js';
 import { listWorkflows, loadWorkflow, saveWorkflow, removeWorkflow, runWorkflow, formatWorkflowRun } from '../src/workflows.js';
@@ -113,7 +113,7 @@ Work (normally called by the controller)
   sanchalak batch --plan <file> --all              every worker task in the plan, started as soon as its depends are merged (implies --merge)
      --merge                     merge each task that passed into your branch (one at a time), run verify on the merged
                                  code, and stop at the first conflict or failing verify. Needs a clean checkout
-  sanchalak diff [branch | A..B] [--lines 200]   compact diff for review (default: working tree, new files included)
+  sanchalak diff [branch | A..B] [--lines 200] [--no-reports]   compact diff for review (default: working tree, new files included); a task branch shows its change report, test report and verify result first
   sanchalak route "task" [--role r] [--files a,b] | --plan f --task T1   which providers would take a task, and why
   sanchalak route --rules | --templates | --add starter|<id,id> | --rm <n> [--global]   list, add or remove routing rules
   sanchalak plan check <file> [--task T1,T2]   is each task ready for a worker? (files, checkable acceptance, verify, size)
@@ -354,7 +354,7 @@ function tokenBudgetOpt(o) {
 
 function parseArgs(argv) {
   const opts = { _: [] };
-  const flags = new Set(['no-verify', 'allow-dirty', 'json', 'live', 'no-open', 'no-mcp', 'all', 'clear', 'global', 'help', 'version', 'worktree', 'replace', 'force', 'allow-open-questions', 'vscode', 'yes', 'device', 'free', 'project', 'details', 'enable', 'rules', 'templates', 'continue', 'share', 'allow-unverified', 'allow-scope', 'allow-weak-plan', 'keep', 'failures', 'no-escalate', 'allow-no-repro', 'review', 'no-review', 'guards', 'no-lessons', 'race', 'no-race', 'merge', 'pair', 'no-pair']);
+  const flags = new Set(['no-verify', 'allow-dirty', 'json', 'live', 'no-open', 'no-mcp', 'all', 'clear', 'global', 'help', 'version', 'worktree', 'replace', 'force', 'allow-open-questions', 'vscode', 'yes', 'device', 'free', 'project', 'details', 'enable', 'rules', 'templates', 'continue', 'share', 'allow-unverified', 'allow-scope', 'allow-weak-plan', 'keep', 'failures', 'no-escalate', 'allow-no-repro', 'review', 'no-review', 'guards', 'no-lessons', 'race', 'no-race', 'merge', 'pair', 'no-pair', 'no-reports']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '-h') { opts.help = true; continue; }
@@ -780,6 +780,11 @@ async function main() {
       const t = o._[0];
       const d = compactDiff(findProjectRoot(), { ...(t ? { range: t.includes('..') ? t : `HEAD...${t}` } : {}), maxFileLines: Number(o.lines) || 200 });
       if (d.empty) { console.log(t ? `no changes in ${t}` : 'no changes'); return 0; }
+      // a task branch: the change report, test report and verify result come first, so one command is the review page
+      if (t && !t.includes('..') && !o['no-reports']) {
+        const head = formatBranchReports(branchReports(findProjectRoot(), t, secretValues(loadConfig())));
+        if (head) console.log(head);
+      }
       console.log(d.text.trimEnd());
       recordSaving({ source: 'diff', chars: d.fullChars - d.chars, project: path.basename(findProjectRoot()) });
       if (d.fullChars > d.chars) console.log(`\n[compact: ${d.chars.toLocaleString()} of ${d.fullChars.toLocaleString()} characters of the full diff, ~${Math.round((d.fullChars - d.chars) / 4).toLocaleString()} tokens kept out of review (estimate); full: ${t ? `git diff ${t.includes('..') ? t : `HEAD...${t}`}` : 'git diff, plus new files'}]`);

@@ -15,6 +15,7 @@ import { isAncestor, branch as currentBranch } from './git.js';
 import { withCommitCheckout, commitExists } from './worktree.js';
 import { planTaskIds } from './plancheck.js';
 import { extractTask } from './plan.js';
+import { redactSecrets } from './packet.js';
 
 export const runsDir = (root) => path.join(root, PROJECT_DIRNAME, 'runs');
 
@@ -98,6 +99,35 @@ export function listRuns(root, { limit = 20 } = {}) {
       report: s.report,
     };
   });
+}
+
+/**
+ * The reports the manager approves from, for a task branch (sanchalak/B1): the newest run that worked on it gives its
+ * change report (report.md), the tester's test-report.md and the verify result. Key values are redacted. → null if no run.
+ */
+export function branchReports(root, branch, secrets = []) {
+  let dirs = [];
+  try { dirs = fs.readdirSync(runsDir(root)).sort().reverse(); } catch { return null; }
+  for (const d of dirs) {
+    const s = readJSON(path.join(runsDir(root), d, 'summary.json'), null);
+    if (s?.worktree?.branch !== branch) continue;
+    const read = (f) => { try { return redactSecrets(fs.readFileSync(path.join(runsDir(root), d, f), 'utf8').trim(), secrets); } catch { return ''; } };
+    return { id: d, report: read('report.md'), testReport: read('test-report.md'),
+      verify: s.verify?.status ? redactSecrets(`${s.verify.status}${s.verify.cmd ? ` (${s.verify.cmd})` : ''}`, secrets) : '' };
+  }
+  return null;
+}
+
+/** The reports as text to print above the diff; '' when there is nothing to show. */
+export function formatBranchReports(r) {
+  if (!r) return '';
+  return [
+    `run: ${r.id}`,
+    ...(r.report ? ['', '## Change report', r.report] : []),
+    ...(r.testReport ? ['', '## Test report', r.testReport] : []),
+    ...(r.verify ? ['', `verify: ${r.verify}`] : []),
+    '', '## Diff', '',
+  ].join('\n');
 }
 
 /** Full summary.json of one run (id, or a unique prefix of it). */

@@ -64,8 +64,9 @@ test('batch --merge stops at a conflict: the merge is undone, the checkout is cl
   clearCooldowns();
   process.env.MERGE_SHARED = '1';
   try {
-    const { dir, git } = repo(plan(task('T1', 'none', 'src/shared.js'), task('T2', 'none', 'src/shared.js'), task('T3', 'T1, T2', 'src/shared.js')));
-    const b = await runBatch(cfgFor(dir), { planPath: 'docs/plan/p.md', tasks: ['T1', 'T2', 'T3'], merge: true, concurrency: 2 });
+    // the plan doesn't say T1 and T2 share a file, so they run at once and the second merge conflicts
+    const { dir, git } = repo(plan(task('T1', 'none', 'src/T1.js'), task('T2', 'none', 'src/T2.js'), task('T3', 'T1, T2', 'src/shared.js')));
+    const b = await runBatch(cfgFor(dir), { planPath: 'docs/plan/p.md', tasks: ['T1', 'T2', 'T3'], merge: true, concurrency: 2, allowScope: true });
     assert.equal(b.exitCode, 3);
     assert.equal(b.merged, 1);
     const conflict = b.results.find((r) => r.merge?.status === 'conflict');
@@ -75,6 +76,19 @@ test('batch --merge stops at a conflict: the merge is undone, the checkout is cl
     assert.ok(b.results.find((r) => r.task === 'T3').blocked);
     assert.match(formatBatch(b), /NOT MERGED: conflict in src\/shared\.js/);
     assert.match(formatBatch(b), /stopped: +after T\d's merge \(conflict\)/);
+  } finally { delete process.env.MERGE_SHARED; }
+});
+
+test('batch --merge: tasks that list the same file run one after the other and both merge', async () => {
+  clearCooldowns();
+  process.env.MERGE_SHARED = '1';
+  try {
+    const { dir } = repo(plan(task('T1', 'none', 'src/shared.js'), task('T2', 'none', 'src/shared.js')));
+    const events = [];
+    const b = await runBatch(cfgFor(dir), { planPath: 'docs/plan/p.md', tasks: ['T1', 'T2'], merge: true, concurrency: 2, onEvent: (e) => events.push(e) });
+    assert.equal(b.exitCode, 0, formatBatch(b));
+    assert.equal(b.merged, 2);
+    assert.ok(events.some((e) => e.type === 'wait' && /shares src\/shared\.js with T\d/.test(e.reason)));
   } finally { delete process.env.MERGE_SHARED; }
 });
 
