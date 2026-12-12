@@ -17,6 +17,14 @@ import { dispatch, extractTask, taskFiles, resolveChain, chooseChain, openQuesti
 
 const field = (section, name) => (section.match(new RegExp(`\\*\\*${name}:\\*\\*\\s*(.+)`, 'i')) || [])[1]?.trim() || '';
 
+export function blockedByFiles(task, runningTasks) {
+  for (const running of runningTasks) {
+    const file = task.files.find((f) => running.files.includes(f));
+    if (file) return { id: running.id, file };
+  }
+  return null;
+}
+
 /** Read and check the tasks before anything runs. */
 export function planBatch(cfg, { planPath, tasks, role, allowOpenQuestions, allowWeakPlan, all, merge }) {
   const planAbs = path.resolve(cfg.root, planPath || '');
@@ -72,7 +80,7 @@ export function planBatch(cfg, { planPath, tasks, role, allowOpenQuestions, allo
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
       const shared = items[i].files.filter((f) => items[j].files.includes(f));
-      if (shared.length && !(merge && dependsOn(items[i], items[j]))) warnings.push(`${items[i].id} and ${items[j].id} both list ${shared.join(', ')}: expect a merge conflict`);
+      if (shared.length && !(merge && dependsOn(items[i], items[j]))) warnings.push(`${items[i].id} and ${items[j].id} both list ${shared.join(', ')}: they will run one after the other`);
     }
   }
   return { items, warnings };
@@ -280,6 +288,7 @@ export async function runBatch(cfg, { planPath, tasks, role, provider, concurren
   const ids = new Set(work.map((t) => t.id));
   let active = 0, merging = Promise.resolve(), mergesPending = 0, stop = null;
   const reviews = [];
+  const waits = new Map();
   const doMerge = async (i, keepWorktree) => {
     const r = results[i], t = work[i];
     if (stop) { r.merge = { status: 'not-merged', why: `stopped after ${stop}` }; state[t.id] = 'failed'; return; }
@@ -302,6 +311,14 @@ export async function runBatch(cfg, { planPath, tasks, role, provider, concurren
           onEvent?.({ type: 'done', task: t.id, outcome: 'blocked' });
           continue;
         }
+        const blocker = blockedByFiles(t, work.filter((x) => state[x.id] === 'running'));
+        if (blocker) {
+          const reason = `shares ${blocker.file} with ${blocker.id}`;
+          if (waits.get(t.id) !== reason) onEvent?.({ type: 'wait', task: t.id, reason });
+          waits.set(t.id, reason);
+          continue;
+        }
+        waits.delete(t.id);
         if (active >= limit || !deps.every((d) => state[d] === 'merged')) continue;
         state[t.id] = 'running'; active++;
         const emit = (e) => onEvent?.({ ...e, task: t.id });
