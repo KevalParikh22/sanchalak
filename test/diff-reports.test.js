@@ -45,7 +45,7 @@ test('--no-reports prints the diff alone, and a branch without a run prints only
   }
 });
 
-test('the MCP tool sanchalak_diff shows the reports first, redacted', async () => {
+function mcpDiff(args) {
   const env = { ...process.env, MY_SERVICE_TOKEN: KEY }; delete env.NODE_TEST_CONTEXT;
   const child = spawn(process.execPath, [CLI, 'mcp'], { cwd: dir, env, stdio: ['pipe', 'pipe', 'ignore'] });
   let buf = '';
@@ -55,10 +55,19 @@ test('the MCP tool sanchalak_diff shows the reports first, redacted', async () =
   }));
   const send = (id, method, params) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
   send(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
-  send(2, 'tools/call', { name: 'sanchalak_diff', arguments: { target: 'sanchalak/T1' } });
-  const msg = await reply;
-  child.stdin.end();
-  const text = msg.result.content[0].text;
+  send(2, 'tools/call', { name: 'sanchalak_diff', arguments: args });
+  return reply.finally(() => child.stdin.end());
+}
+
+test('the MCP tool sanchalak_diff shows the reports first, redacted', async () => {
+  const text = (await mcpDiff({ target: 'sanchalak/T1' })).result.content[0].text;
   assert.match(text, /## Change report[\s\S]*## Test report[\s\S]*## Diff[\s\S]*export const a = 2/);
   assert.doesNotMatch(text, new RegExp(KEY));
+});
+
+test('a diff target that looks like a git option is refused and writes nothing', async () => {
+  const out = path.join(dir, 'written-by-git');
+  const msg = await mcpDiff({ target: `--output=${out}..HEAD` });
+  assert.ok(msg.result?.isError || msg.error, JSON.stringify(msg));
+  assert.equal(fs.existsSync(out), false);
 });

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { isolateHome, makeRepo } from './helpers.js';
@@ -164,4 +165,13 @@ test('a key value in the tester\'s failure output is redacted in test-report.md'
   const text = fs.readFileSync(path.join(dir, impl.runDir, 'test-report.md'), 'utf8');
   assert.doesNotMatch(text, new RegExp(key));
   assert.match(text, /\[redacted\]/);
+});
+
+test('the signature list never reads a secret file or a link out of the worktree', () => {
+  const { dir } = makeRepo({ files: { 'src/ok.js': 'export function ok() {}\n', 'config/secrets.js': 'export function leak() {}\n' } });
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'pair-outside-'));
+  fs.writeFileSync(path.join(outside, 'private.js'), 'export function privateThing() {}\n');
+  fs.symlinkSync(path.join(outside, 'private.js'), path.join(dir, 'src/link.js'));
+  const defs = changedInterface(dir, ['src/ok.js', 'config/secrets.js', 'src/link.js']);
+  assert.deepEqual(defs, ['src/ok.js:1  export function ok() {}']);
 });

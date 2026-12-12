@@ -5,6 +5,7 @@ import path from 'node:path';
 import { modelFamily } from './review.js';
 import { TEST_FILE } from './gates.js';
 import { fileDefs } from './codemap.js';
+import { SECRET } from './context.js';
 import { redactSecrets } from './packet.js';
 import { secretValues } from './assistant.js';
 
@@ -44,9 +45,14 @@ export function adversaryTask(section, { files = [], defs = [] } = {}) {
 export function changedInterface(dir, files, max = 40) {
   const out = [];
   for (const f of files) {
-    if (TEST_FILE.test(f) || out.length >= max) continue;
+    if (TEST_FILE.test(f) || SECRET.test(f) || out.length >= max) continue;
     let text;
-    try { text = fs.readFileSync(path.join(dir, f), 'utf8'); } catch { continue; }
+    try {
+      // this goes to another provider: never a secret file, nor a link pointing out of the worktree
+      const real = fs.realpathSync(path.join(dir, f));
+      if (path.relative(fs.realpathSync(dir), real).startsWith('..')) continue;
+      text = fs.readFileSync(real, 'utf8');
+    } catch { continue; }
     const lines = text.split('\n');
     for (const d of fileDefs(text, f)) {
       if (d.name.includes('.')) continue; // methods: the class line already names them
