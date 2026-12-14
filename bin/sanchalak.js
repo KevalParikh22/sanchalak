@@ -10,7 +10,7 @@ import { listWorktrees, removeWorktree, readWorktreeMeta } from '../src/worktree
 import { listSkills, setSkillOn, newSkill, addSkill, githubSkills, installGithubSkills, removeSkill, syncSkills, globalSkillsDir, projectSkillsDir } from '../src/skills.js';
 import { statusReport, statusData } from '../src/status.js';
 import { runVerify, detectVerify } from '../src/verify.js';
-import { checkPlan, formatPlanCheck, planWarnings } from '../src/plancheck.js';
+import { checkPlan, formatPlanCheck, planWarnings, selfHint } from '../src/plancheck.js';
 import { listEvals, checkEvals, runEvals, formatEvals, loadResult } from '../src/evals.js';
 import { failureStats, formatFailureStats, qualityStats, formatQualityStats } from '../src/stats.js';
 import { readLessons, addLesson, removeLesson, promoteLesson, GUIDANCE, promotable, PROMOTE_AT } from '../src/lessons.js';
@@ -760,20 +760,22 @@ async function main() {
       const cfg = loadConfig();
       if (o.rules || o.templates || o.add || o.rm) return routeRules(cfg, o);
       // preview: which providers would take this task, in what order, and why (nothing runs)
-      let section = '', role = o.role;
+      let section = '', role = o.role, hint = null;
       const files = o.files ? o.files.split(',').map((x) => x.trim()).filter(Boolean) : [];
       if (o.plan && o.task) {
         section = extractTask(fs.readFileSync(path.resolve(cfg.root, o.plan), 'utf8'), o.task);
         if (!section) throw new UsageError(`task "${o.task}" not found in ${o.plan}`);
+        hint = selfHint(section);
         role ||= (section.match(/\*\*role:\*\*\s*(\w+)/i) || [])[1];
         files.push(...taskFiles(section));
       }
       role ||= 'build';
       if (!ROLES[role]) throw new UsageError(`unknown role "${role}"`);
       const r = chooseChain(cfg, role, { section, body: o._.join(' '), files, provider: o.provider });
-      if (o.json) { console.log(JSON.stringify({ role, how: r.how, note: r.note, chain: r.chain.map((c) => ({ name: c.name, skip: c.skip || null })) }, null, 2)); return 0; }
+      if (o.json) { console.log(JSON.stringify({ role, how: r.how, note: r.note, chain: r.chain.map((c) => ({ name: c.name, skip: c.skip || null })), hint }, null, 2)); return 0; }
       console.log(`role ${role} · ${{ chain: 'chain given', provider: '--provider', plan: 'set by the plan', route: 'routing rule', selector: 'smart selector', role: "role's chain" }[r.how]}${r.note ? `: ${r.note}` : ''}`);
       r.chain.forEach((c, i) => console.log(`  ${c.skip ? '-' : String(i + 1) + '.'} ${c.name.padEnd(18)} ${c.skip ? `skipped: ${c.skip}` : 'ready'}`));
+      if (hint) console.log(`→ ${hint}`);
       return 0;
     }
     case 'diff': {
