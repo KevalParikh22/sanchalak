@@ -92,6 +92,35 @@ export function acceptedScores(root, names, { role, days = 30, min = 3, now = Da
   return Object.fromEntries(names.filter((name) => out[name]).map((name) => [name, out[name]]));
 }
 
+const LEARNED_ROLES = ['build', 'fix', 'test', 'docs', 'review'];
+
+/** Aggregated routing outcomes for the CLI; run summaries and usage details never leave this module. */
+export function learnedReport(root, names, { now = Date.now(), days = 30 } = {}) {
+  const usage = readUsage(now - days * DAY);
+  const providers = [...new Set([...names, ...usage.map((e) => e.provider).filter(Boolean)])];
+  return Object.fromEntries(LEARNED_ROLES.map((role) => [role, {
+    acceptedScores: acceptedScores(root, providers, { role, days, now }),
+    learnedScores: learnedScores(providers, { role }, { now, days, usage }),
+  }]));
+}
+
+/** Render only role/provider names and aggregate counts, never task or run text. */
+export function formatLearned(report) {
+  const lines = [];
+  for (const [role, data] of Object.entries(report)) {
+    const names = [...new Set([...Object.keys(data.acceptedScores), ...Object.keys(data.learnedScores)])].sort();
+    if (!names.length) continue;
+    lines.push(`${role}:`);
+    for (const name of names) {
+      const accepted = data.acceptedScores[name], learned = data.learnedScores[name];
+      lines.push(`${name}  accepted first pass ${accepted ? `${accepted.ok}/${accepted.n}` : '—'}  ·  finished ${learned ? `${learned.ok}/${learned.n}` : '—'}`);
+    }
+  }
+  if (!lines.length) return 'No routing outcomes learned yet.';
+  lines.push('', 'Turn routing learning off: settings.learnedRouting false (sanchalak config)');
+  return lines.join('\n');
+}
+
 /** Share left (0..1) on the provider's tightest limit, from the quota engine (provider-reported counts win); 1 when none is known. */
 export function headroomShare(cfg, name, { now = Date.now(), usage } = {}) {
   const t = tightest(quotaStatus(cfg, { now, ...(usage ? { usage } : {}) })[name]);

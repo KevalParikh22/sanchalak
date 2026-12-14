@@ -30,6 +30,7 @@ import { which, rel, keyValue, untilText, wrapForTerminal, copyToClipboard, migr
 import { batchMessage, limitsRunningOut, notify, notifySettings } from '../src/notify.js';
 import { usageReport, formatUsage, recordSaving } from '../src/usage.js';
 import { buildLedger, formatLedger } from '../src/ledger.js';
+import { learnedReport, formatLearned } from '../src/learned.js';
 import { where, formatWhere } from '../src/where.js';
 import { listRuns, readRun, formatRuns, runDetail, runGates, formatGates, recheckRuns, formatRecheck, branchReports, formatBranchReports } from '../src/runs.js';
 import { CATALOG, CATEGORIES, urlFields } from '../src/catalog.js';
@@ -119,6 +120,7 @@ Work (normally called by the controller)
   sanchalak plan check <file> [--task T1,T2]   is each task ready for a worker? (files, checkable acceptance, verify, size)
   sanchalak stats [--failures] [--days 30]   first-try accept rate and the alpha gate; --failures: why work fails, biggest cause first
   sanchalak ledger [--days 7] [--plan <file>] [--json]   accepted changes and Claude/worker cost
+  sanchalak learned [--json]          what routing learned from accepted work and finished runs
   sanchalak where "<name or words>" [--limit 5] [--budget 4000] [--json]   exact file:line ranges to read, with tests and callers (no AI)
   sanchalak rules [list] | new <name> [--paths "src/api/**"] | sync   project rules, written in each controller's own format
   sanchalak guard [status] | on | off | allow   block the controller's git push while the last verify failed; commits stay allowed (Claude Code, Antigravity)
@@ -280,7 +282,7 @@ function routeRules(cfg, o) {
 /** A controller entry, built-in or your own (V6). */
 const ctrl = (n) => allControllers(findProjectRoot())[n] || {};
 
-const COMMANDS = ['import', 'update', 'quota', 'free', 'demo', 'controller', 'lessons', 'stats', 'ledger', 'where', 'guard', 'rules', 'eval', 'plan', 'skills', 'setup', 'providers', 'add', 'keys', 'accounts', 'local', 'route', 'diff', 'init', 'ui', 'mcp', 'status', 'doctor', 'verify', 'run', 'models', 'batch', 'worktree', 'runs', 'usage', 'cooldown', 'config', 'retry', 'replay', 'playground', 'workflow', 'help'];
+const COMMANDS = ['import', 'update', 'quota', 'free', 'demo', 'controller', 'lessons', 'stats', 'ledger', 'learned', 'where', 'guard', 'rules', 'eval', 'plan', 'skills', 'setup', 'providers', 'add', 'keys', 'accounts', 'local', 'route', 'diff', 'init', 'ui', 'mcp', 'status', 'doctor', 'verify', 'run', 'models', 'batch', 'worktree', 'runs', 'usage', 'cooldown', 'config', 'retry', 'replay', 'playground', 'workflow', 'help'];
 
 async function notifyLimitAlerts(cfg) {
   // only when a channel is set up: otherwise a limit would be marked "told" without anyone being told
@@ -750,6 +752,12 @@ async function main() {
       }
       const st = failureStats({ root: findProjectRoot(), days: Number(o.days) || 30 });
       console.log(o.json ? JSON.stringify(st, null, 2) : formatFailureStats(st));
+      return 0;
+    }
+    case 'learned': {
+      const cfg = loadConfig();
+      const report = learnedReport(cfg.root, Object.keys(cfg.providers || {}));
+      console.log(o.json ? JSON.stringify(report, null, 2) : formatLearned(report));
       return 0;
     }
     case 'ledger': {
