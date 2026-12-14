@@ -11,7 +11,7 @@
 import path from 'node:path';
 import { readUsage } from './usage.js';
 import { providerKind, providerLocation } from './config.js';
-import { learnedScores, headroomShare } from './learned.js';
+import { acceptedScores, learnedScores, headroomShare } from './learned.js';
 
 const LARGE_BODY = 3000; // characters of task text
 const LARGE_FILES = 3;
@@ -125,7 +125,10 @@ export function smartOrder(entries, task) {
   const speed = cheapFirst || speedFirst ? stats : {};
   const secs = expectedSeconds(speed, live.map((e) => e.name));
   const fast = (e) => ((cheapFirst || speedFirst) && Object.keys(speed).length ? secs(e.name) : Infinity);
-  const learned = task.learned === false ? {} : learnedScores(live.map((e) => e.name), { role: task.role, size, lang: task.lang });
+  const names = live.map((e) => e.name);
+  const learned = task.learned === false ? {} : learnedScores(names, { role: task.role, size, lang: task.lang });
+  const accepted = task.learned === false || !task.cfg?.root ? {} : acceptedScores(task.cfg.root, names, { role: task.role });
+  for (const name of names) if (accepted[name]) learned[name] = { ...accepted[name], level: 'accepted' };
   const knownScores = Object.values(learned).map((s) => s.score).sort((a, b) => a - b);
   const neutralScore = knownScores.length ? knownScores[Math.floor((knownScores.length - 1) / 2)] : 0.5;
   const quotaShares = task.learned === false ? {} : Object.fromEntries(live.map((e) => [e.name, headroomShare(task.cfg || {}, e.name)]));
@@ -141,7 +144,9 @@ export function smartOrder(entries, task) {
   const parts = [`${size} task (${why}): ${speedFirst ? 'priority speed: fastest reliable first' : cheapFirst ? 'free API models first' : 'agents first'}`];
   const firstScore = ranked[0] && learned[ranked[0].name];
   const learnedDecided = !!(firstScore && ranked[1] && Math.floor((learned[ranked[1].name]?.score ?? neutralScore) * 10) < Math.floor(firstScore.score * 10));
-  if (learnedDecided) parts.push(`learned: ${ranked[0].name} ${firstScore.ok}/${firstScore.n} on ${firstScore.level === 'role+size+lang' ? `${size} ${task.lang} ` : firstScore.level === 'role+size' ? `${size} ` : ''}${task.role} tasks`);
+  if (learnedDecided) parts.push(firstScore.level === 'accepted'
+    ? `learned: ${ranked[0].name} ${firstScore.ok}/${firstScore.n} accepted on the first pass`
+    : `learned: ${ranked[0].name} ${firstScore.ok}/${firstScore.n} on ${firstScore.level === 'role+size+lang' ? `${size} ${task.lang} ` : firstScore.level === 'role+size' ? `${size} ` : ''}${task.role} tasks`);
   const lowQuota = ranked.filter((e, i) => (quotaShares[e.name] ?? 1) < 0.1 && live.indexOf(e) < i);
   if (lowQuota.length) parts.push(`little quota left: ${lowQuota.map((e) => e.name).join(', ')}`);
   const sped = ranked.filter((e) => fast(e) !== Infinity);
