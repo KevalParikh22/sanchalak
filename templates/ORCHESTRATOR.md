@@ -47,10 +47,12 @@ sanchalak batch --plan docs/plan/<slug>.md --tasks T2,T3,T4
 - Each task gets its own git worktree (a separate checkout outside the repo) on branch `sanchalak/<id>`. Your working tree is never touched, so your branch and tree state don't matter; the worktrees start from your last commit.
 - Tasks are spread across providers (T2 on the first ready `build` provider, T3 on the second, ...), each keeping the rest of the chain as fallback.
 - Sanchalak verifies and commits each result on its branch. Review with `sanchalak diff sanchalak/<id>` (compact: lockfiles and whitespace left out), merge with `git merge --no-ff sanchalak/<id>`, then `sanchalak worktree rm <id>`. Run `sanchalak verify` again after merging several.
-- Only batch tasks that don't depend on each other and don't list the same files. Sanchalak refuses dependencies inside a batch and warns about shared files.
+- Only batch tasks that don't depend on each other. Sanchalak refuses dependencies inside a batch (without `--merge`), and two tasks that list the same file run one after the other, never at once.
 - A single task can also run isolated: `sanchalak run build --plan … --task T3 --worktree`.
 
 ### 3. Accept or retry
+One turn per task: `sanchalak diff sanchalak/<id>` is the review page (the worker's change report, the tester's test report with `--pair`, the verify result, then the compact diff). Approve from that evidence; open more only when something there looks wrong.
+
 Read the `outcome:` line first. **OUT OF SCOPE:** check the listed files in the diff; keep them only if the task needs them. **NOT PROVEN** (verify failed before the worker started): check the new failure lines it lists. **UNVERIFIED:** run the checks yourself.
 - **Verify PASS, diff in scope, matches the plan:** `git add -A && git commit -m "<slug>: T3 <title>"`, then mark the task done.
 - **Small issue (<10 lines):** fix it yourself, run `sanchalak verify`, commit.
@@ -75,6 +77,8 @@ Keep `HANDOFF.md` current, especially when any tool is close to its limit.
 
 ## Saving tokens
 Your context is the expensive part. Sanchalak is built to keep it small:
+- **Turn budget per task:** plan 1–2 turns, hand out 1 call (`sanchalak batch`), approve 1 turn per task from the review page, return work with a one-line `--note`. Every extra turn re-reads your whole context.
+- **Small tasks: do them yourself.** `sanchalak plan check` and `sanchalak route --plan … --task …` print `small:` for a short one-file task. If you have already found the fix, make it: a worker costs you more turns than the edit.
 - **Look things up, don't explore.** `sanchalak where "<name or words>"` gives exact `file:start-end` ranges with their tests and callers, in under a second and with no AI. Read only those ranges (offset/limit), not whole files: what you read stays in your context and is paid for again on every later turn.
 - **Delegate the typing, not the finding.** A delegated task costs you extra turns (plan, wait, review), and each turn re-reads your whole context; it pays off only when the worker writes a lot. Delegate large changes (roughly 100+ new lines or several files) and separate work you haven't researched yet (tests, docs, a new module). Once you have found a focused fix, make it yourself. Also write it yourself when it needs judgement the plan doesn't settle.
 - **Small tasks, files listed.** A task with a `files:` line and 1–2 files lets the smart selector send it to a free API model first; open-ended tasks go to agents. Don't pass `--chain` or `--provider` unless you have a reason, or the selector is skipped.

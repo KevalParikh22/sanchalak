@@ -8,11 +8,11 @@ allowed-tools: "Read, Edit, Bash(sanchalak:*), Bash(git status:*), Bash(git diff
 
 You are the controller (see `.sanchalak/ORCHESTRATOR.md`). Arguments: `the arguments the user gave` = plan file, task id, optional provider.
 
-1. Read only that task in the plan. If its role is `controller`, do it yourself and go to step 4. Otherwise its role (build/fix/test/docs) is the Sanchalak role.
+1. Read only that task in the plan. If its role is `controller`, or `sanchalak plan check` marks it `small:` and you already know the fix, do it yourself and go to step 4. Otherwise its role (build/fix/test/docs) is the Sanchalak role.
 2. Make sure the tree is clean and you are not on main. Then run it **in the background** (Bash `run_in_background: true`):
    `sanchalak run <role> --plan <plan> --task <id> [--provider <provider>]`
    When it finishes, read the RESULT summary.
-3. Check it yourself. Don't trust the report: `sanchalak diff` (in scope? matches the Design notes and acceptance criteria? no invented APIs or shortcuts?) and the verify line.
+3. Check it yourself in one turn. Don't trust the report: approve from the evidence on `sanchalak diff sanchalak/<id>` (worktree runs: change report, test report, verify result, then the diff) or `sanchalak diff` (in place). In scope? Matches the Design notes and acceptance criteria? No invented APIs or shortcuts?
 4. Decide:
    - **Good:** `git add -A && git commit -m "<slug>: <id> <title>"`, then set `status: done` in the plan.
    - **Small issue (<10 lines):** fix it, run `sanchalak verify`, commit.
