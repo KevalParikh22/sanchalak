@@ -39,7 +39,7 @@ import { localWindow, estimateTokens } from './local.js';
 import { listAccounts, markSignedIn } from './accounts.js';
 import { workerAgentsMd, mapWithout, squeeze, thinTaskFiles } from './promptopt.js';
 import { isPartWay, prepareHandover } from './handover.js';
-import { taskPacket } from './packet.js';
+import { taskPacket, redactSecrets } from './packet.js';
 import { secretValues } from './assistant.js';
 // moved out unchanged (V12); re-exported so every importer of core.js keeps working
 export { extractTask, extractSection, openQuestions, taskFiles, expandBraces, notesForFiles, parseDuration } from './plan.js';
@@ -208,6 +208,7 @@ const chatEditRepair = (failed) => `These EDIT blocks were not applied, and noth
  * chain with the real error (H3), instead of the same model repairing itself. Every attempt stays in the summary.
  */
 export async function dispatch(cfg, opts) {
+  if (opts.note) opts = { ...opts, note: redactSecrets(opts.note, secretValues(cfg)) };
   // H1: several attempts in parallel, the best one kept (write roles; --samples or settings.samples)
   let n = Number(opts.samples ?? cfg.settings?.samples ?? 1);
   const write = ROLES[opts.role]?.mode === 'write' && !opts.continue;

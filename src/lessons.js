@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { PROJECT_DIRNAME } from './config.js';
 import { LEGACY_GIT_DIRS } from './brand.js';
+import { redactSecrets } from './packet.js';
 
 const MAX = 500;
 // Inside the repository's git folder: git never tracks it (so it can't make the tree look changed, even when
@@ -61,6 +62,7 @@ const dirs = (files = []) => [...new Set(files.map((f) => path.posix.dirname(f.r
 export function addLesson(root, l) {
   const list = readLessons(root);
   const entry = { source: 'manual', kind: null, provider: null, role: null, files: [], text: '', ...l, dirs: dirs(l.files) };
+  entry.text = redactSecrets(entry.text);
   const key = (x) => JSON.stringify([x.source, x.kind, x.provider, x.role, x.dirs, x.kind === 'acceptance-check' || x.source !== 'auto' ? x.text : '']);
   const same = list.find((x) => key(x) === key(entry));
   if (same) { same.count = (same.count || 1) + 1; same.ts = new Date().toISOString(); writeLessons(root, list); return same; }
