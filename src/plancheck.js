@@ -3,12 +3,27 @@
 //   acceptance:  the task's criteria are repeated at the end of the worker's prompt, the worker answers each one with
 //                evidence in its report, and sanchalak counts the answers.
 import { taskFiles, extractTask } from './core.js';
+import { parseDuration } from './plan.js';
+import { TEST_FILE } from './gates.js';
 
 const field = (section, name) => (section.match(new RegExp(`\\*\\*${name}:\\*\\*\\s*(.*)`, 'i')) || [])[1]?.trim() || '';
 const placeholder = (s) => !s || /^(\.\.\.|…|-|none|tbd|todo)$/i.test(s.trim()) || /^<[^>]*>$/.test(s.trim());
 
 // criteria nobody can check: "works", "done", "tests pass" with nothing about what is observed
 const VAGUE = /^(it |everything |all |code )?(works?( correctly| fine| as expected)?|done|complete[d]?|finished|ok(ay)?|as expected|no (errors?|bugs?)|tests? (pass(es)?|green)|implemented|looks good|is correct|feature works?)\.?$/i;
+const SELF_HINT = 'small: one file and a short task. If you have already found the fix, make it yourself; a worker costs you extra turns to plan, wait for and review.';
+
+/** A nudge for tasks small enough to do without handing them to a worker. */
+export function selfHint(section) {
+  section = String(section || '');
+  const role = field(section, 'role').split(/[\s|,]/)[0] || 'build';
+  if (!['fix', 'build'].includes(role)) return null;
+  const files = taskFiles(section).filter((f) => !TEST_FILE.test(f));
+  if (files.length > 1 || section.length >= 700) return null;
+  const eta = field(section, 'eta');
+  if (eta && parseDuration(eta) > 15 * 60_000) return null;
+  return SELF_HINT;
+}
 
 /** The task's acceptance criteria: the items under `- **acceptance:**` (or text on the same line). */
 export function taskAcceptance(section) {
@@ -66,6 +81,7 @@ export function checkPlan(planText, { ids, verifyCmd, maxFiles } = {}) {
       title: (section.split('\n')[0].match(/[:—–-]\s*(.+)$/) || [])[1]?.trim() || '',
       role: field(section, 'role').split(/[\s|,]/)[0] || 'build',
       problems: checkTask(section, { verifyCmd, maxFiles }),
+      hint: selfHint(section),
     };
   });
 }
@@ -75,6 +91,7 @@ export function formatPlanCheck(file, rows, warnings = []) {
   for (const r of rows) {
     L.push(`${r.problems.length ? '✗' : '✓'} ${r.id}${r.title ? `: ${r.title}` : ''}${r.role && r.role !== 'build' ? ` (${r.role})` : ''}`);
     for (const p of r.problems) L.push(`    - ${p}`);
+    if (!r.problems.length && r.hint) L.push(`    → ${r.hint}`);
   }
   const bad = rows.filter((r) => r.problems.length).length;
   L.push('', bad ? `${bad} of ${rows.length} task(s) need work before a worker gets them.` : `All ${rows.length} task(s) are ready to hand out.`);
