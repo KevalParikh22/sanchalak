@@ -39,39 +39,56 @@ export function learnedScores(names, { role, size, lang } = {}, options = {}) {
   return out;
 }
 
-/** Recent first-pass acceptance scores from merged worktree runs. */
+const DAY = 86_400_000;
+
+/**
+ * Worktree runs with the manager's decision (one git call). accepted: merged with no retry or hand-on for its task
+ * (same rule as the ledger); decided: merged, or not merged after 2 days. Replays are left out: nobody merges them.
+ */
+export function decidedRuns(root, { days = 30, now = Date.now() } = {}) {
+  let full, dirs;
+  try {
+    full = execFileSync('git', ['rev-list', `--since=${days + 5} days`, 'HEAD'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim().split('\n');
+    dirs = fs.readdirSync(path.join(root, '.sanchalak', 'runs'));
+  } catch { return []; }
+  // summaries record the short hash (7+ characters): match on the first 7
+  const short = new Set(full.map((h) => h.slice(0, 7)));
+  const inHistory = (c) => typeof c === 'string' && c.length >= 7 && short.has(c.slice(0, 7));
+  const since = now - days * DAY, rows = [];
+  for (const id of dirs) {
+    const m = /^(\d{4})(\d{2})(\d{2})-/.exec(id);
+    // the folder name's date (local time) picks candidates with a day to spare; startedAt decides
+    if (!m || Date.UTC(+m[1], +m[2] - 1, +m[3]) < since - DAY) continue;
+    let s;
+    try { s = JSON.parse(fs.readFileSync(path.join(root, '.sanchalak', 'runs', id, 'summary.json'), 'utf8')); } catch { continue; }
+    const started = Date.parse(s.startedAt);
+    if (!s.worktree || /-replay-/.test(s.worktree.id || '') || !Number.isFinite(started) || started < since || started > now) continue;
+    const provider = s.winner || (s.attempts || []).find((a) => !a.skipped)?.provider;
+    if (!provider) continue;
+    rows.push({ id, summary: s, provider, role: s.role, started, task: s.plan && s.task ? `${s.plan}\0${s.task}` : id,
+      merged: inHistory(s.worktree.commit), retried: !!(s.worktree.continued || (s.escalated || []).length) });
+  }
+  const retried = new Set(rows.filter((r) => r.retried).map((r) => r.task));
+  return rows.map((r) => ({ ...r, accepted: r.merged && !retried.has(r.task), decided: r.merged || r.started <= now - 2 * DAY }));
+}
+
+/** First-pass acceptance per provider for a role, from decidedRuns: { name: { score, ok, n } } (n >= min). */
 export function acceptedScores(root, names, { role, days = 30, min = 3, now = Date.now() } = {}) {
   if (!root || !role) return {};
-  const key = `${path.resolve(root)}\0${role}`;
+  const key = `${path.resolve(root)}\0${role}\0${days}`;
   const cached = acceptedCache.get(key);
-  if (cached && cached.until > Date.now()) return cached.value;
-  const out = {};
-  try {
-    const hashes = new Set(execFileSync('git', ['rev-list', `--since=${days + 5} days`, 'HEAD'], { cwd: root, stdio: 'pipe' }).toString().trim().split('\n'));
-    const since = now - days * 86_400_000;
-    const decidedBefore = now - 2 * 86_400_000;
-    const counts = new Map();
-    const runsDir = path.join(root, '.sanchalak', 'runs');
-    for (const id of fs.readdirSync(runsDir, { withFileTypes: true })) {
-      if (!id.isDirectory()) continue;
-      const stamp = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-/.exec(id.name);
-      if (!stamp) continue;
-      const started = Date.UTC(+stamp[1], +stamp[2] - 1, +stamp[3], +stamp[4], +stamp[5], +stamp[6]);
-      if (started < since || started > now) continue;
-      let summary;
-      try { summary = JSON.parse(fs.readFileSync(path.join(runsDir, id.name, 'summary.json'), 'utf8')); } catch { continue; }
-      const runStarted = Date.parse(summary.startedAt) || started;
-      if (runStarted > decidedBefore) continue;
-      if (summary.role !== role || !summary.winner) continue;
-      const provider = summary.winner;
-      const row = counts.get(provider) || { ok: 0, n: 0 };
-      row.n++;
-      if (summary.worktree?.commit && hashes.has(summary.worktree.commit) && !summary.worktree.continued && !(summary.escalated || []).length) row.ok++;
-      counts.set(provider, row);
+  let out = cached && cached.until > Date.now() ? cached.value : null;
+  if (!out) {
+    out = {};
+    const counts = {};
+    for (const r of decidedRuns(root, { days, now })) {
+      if (r.role !== role || !r.decided) continue;
+      const c = counts[r.provider] ||= { ok: 0, n: 0 };
+      c.n++; if (r.accepted) c.ok++;
     }
-    for (const [name, row] of counts) if (row.n >= min) out[name] = { score: wilson(row.ok, row.n).low, ok: row.ok, n: row.n };
-  } catch { /* A missing runs directory or non-repository has no acceptance history. */ }
-  acceptedCache.set(key, { value: out, until: Date.now() + 60_000 });
+    for (const [name, c] of Object.entries(counts)) if (c.n >= min) out[name] = { score: wilson(c.ok, c.n).low, ok: c.ok, n: c.n };
+    acceptedCache.set(key, { value: out, until: Date.now() + 60_000 });
+  }
   return Object.fromEntries(names.filter((name) => out[name]).map((name) => [name, out[name]]));
 }
 

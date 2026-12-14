@@ -5,6 +5,7 @@ import { UsageError } from './core.js';
 import { runsDir } from './runs.js';
 import { extractTask } from './plan.js';
 import { outcome } from './outcome.js';
+import { decidedRuns } from './learned.js';
 
 export function replaySpec(root, runId) {
   if (!runId || /[\\/]/.test(runId)) throw new UsageError('usage: sanchalak replay <run> --provider a,b');
@@ -38,23 +39,15 @@ export function parseSet(list = []) {
   return result;
 }
 
-export function acceptedRuns(root, { last = 5 } = {}) {
-  let commits = new Set();
-  try { commits = new Set(execFileSync('git', ['rev-list', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n')); } catch { return []; }
-  let dirs = [];
-  try { dirs = fs.readdirSync(runsDir(root)); } catch { return []; }
-  const now = Date.now(), eligible = [];
-  for (const run of dirs.sort().reverse()) {
-    let s; try { s = JSON.parse(fs.readFileSync(path.join(runsDir(root), run, 'summary.json'), 'utf8')); } catch { continue; }
-    if (!s.worktree?.commit || !commits.has(s.worktree.commit) || s.worktree.continued || s.escalated?.length) continue;
-    const started = Date.parse(s.startedAt);
-    if (outcome(s) !== 'done' && (!Number.isFinite(started) || now - started <= 2 * 86400000)) continue;
-    if (!s.plan || !s.task || !s.worktree.base) continue;
-    try { replaySpec(root, run); } catch { continue; }
-    eligible.push({ run, summary: s });
-    if (eligible.length >= last) break;
+/** The newest `last` runs accepted on the first pass that can be replayed from their starting commit. */
+export function acceptedRuns(root, { last = 5, days = 90 } = {}) {
+  const out = [];
+  for (const r of decidedRuns(root, { days }).filter((x) => x.accepted).sort((a, b) => b.started - a.started)) {
+    try { replaySpec(root, r.id); } catch { continue; }
+    out.push({ run: r.id, summary: r.summary });
+    if (out.length >= last) break;
   }
-  return eligible;
+  return out;
 }
 
 export async function replayAccepted(cfg, { last = 5, provider, set = {}, dispatch, onEvent } = {}) {
