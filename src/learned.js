@@ -113,7 +113,7 @@ export function formatLearned(report) {
     lines.push(`${role}:`);
     for (const name of names) {
       const accepted = data.acceptedScores[name], learned = data.learnedScores[name];
-      lines.push(`${name}  accepted first pass ${accepted ? `${accepted.ok}/${accepted.n}` : '—'}  ·  finished ${learned ? `${learned.ok}/${learned.n}` : '—'}`);
+      lines.push(`  ${name.padEnd(18)} accepted first pass ${accepted ? `${accepted.ok}/${accepted.n}` : '—'}  ·  finished ${learned ? `${learned.ok}/${learned.n}` : '—'}`);
     }
   }
   if (!lines.length) return 'No routing outcomes learned yet.';

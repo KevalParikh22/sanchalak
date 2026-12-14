@@ -26,7 +26,7 @@ test('learned prints aggregate role scores and JSON without run task text or not
   const plain = run(dir, home);
   assert.equal(plain.status, 0, plain.stderr);
   assert.match(plain.stdout, /build:/);
-  assert.match(plain.stdout, /worker  accepted first pass 3\/3  ·  finished 3\/3/);
+  assert.match(plain.stdout, /worker +accepted first pass 3\/3  ·  finished 3\/3/);
   assert.match(plain.stdout, /settings\.learnedRouting false \(sanchalak config\)/);
   assert.doesNotMatch(plain.stdout, /SECRET TASK TEXT|SECRET NOTES/);
   const json = run(dir, home, ['--json']);
