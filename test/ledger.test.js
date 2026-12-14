@@ -167,3 +167,15 @@ test('sanchalak ledger --json prints valid JSON matching the ledger shape', () =
   assert.equal(parsed.workers.tokens, 150);
   assert.equal(parsed.workers.cost, 0.5);
 });
+
+test('Codex cached input is priced at the cached rate', () => {
+  const { dir, git } = makeRepo({ branch: null });
+  const commit = git('rev-parse', 'HEAD').trim();
+  putRun(dir, '20260601-1-build-T1', 'T1', {
+    worktree: { commit, branch: 'sanchalak/T1' },
+    attempts: [{ provider: 'codex-cli', tokens: { input: 1_000_000, cacheRead: 800_000, output: 10_000 } }],
+  });
+  const l = buildLedger({ root: dir, days: 7, now: Date.parse('2026-06-03T00:00:00Z') });
+  // 200k uncached × 1.25 + 800k cached × 0.125 + 10k output × 10 = 0.25 + 0.1 + 0.1
+  assert.ok(Math.abs(l.workers.cost - 0.45) < 1e-9, String(l.workers.cost));
+});

@@ -7,7 +7,12 @@ import { controllerUsage } from './controllerusage.js';
 
 const workerTokenTotal = (t = {}) => (t.input || 0) + (t.output || 0);
 const claudeTokenTotal = (t = {}) => (t.input || 0) + (t.output || 0) + (t.cacheRead || 0) + (t.cacheWrite || 0);
-const costAtList = (tokens, price) => price && ((tokens.input || 0) * price.input + (tokens.output || 0) * price.output) / 1e6;
+// cacheRead is part of input: priced at the cached rate when the provider has one
+const costAtList = (tokens, price) => {
+  if (!price) return price;
+  const cached = price.cacheRead == null ? 0 : Math.min(tokens.cacheRead || 0, tokens.input || 0);
+  return (((tokens.input || 0) - cached) * price.input + cached * (price.cacheRead ?? 0) + (tokens.output || 0) * price.output) / 1e6;
+};
 
 export function buildLedger({ root, days = 7, plan, settings = {}, claudeDir, now = Date.now() } = {}) {
   const nowMs = now instanceof Date ? now.getTime() : (typeof now === 'number' ? now : Date.parse(now) || Date.now());

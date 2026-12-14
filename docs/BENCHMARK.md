@@ -109,3 +109,23 @@ Two earlier attempts at C stopped because of the harness, not Sanchalak:
 - The second attempt is the one that showed what was going on: the harness now records any tool call Claude was refused.
 
 Both are excluded. A dry run before the pilot also found and fixed a Sanchalak bug: the export check held a task to other tasks' exports.
+
+## B2 again, with the workers' cost (2026-12-14)
+
+Same suite, three runs of each condition. Claude Code 2.1.316 (Sonnet), `--priority speed`. New this time: the workers' cost at list prices, so the total can be compared, not only Claude's share. Codex is priced at $1.25 / $10 per million tokens, and its cached input (82–85% of its input here) at $0.125.
+
+| B2, median of 3 | A: Claude alone | C: Claude + Sanchalak | Change |
+|---|---|---|---|
+| Claude cost | $0.712 (0.838, 0.708, 0.712) | **$0.110** (0.110, 0.112, 0.110) | **−85%** |
+| Workers at list prices | — | $0.382 (0.450, 0.355, 0.382) | |
+| **Total** | $0.712 | **$0.492** (0.560, 0.467, 0.492) | **−31%** |
+| Wall-clock | **126 s** (131, 122, 126) | 134 s (129, 142, 134) | 6% slower |
+| Hidden tests passed | 15/15 | 15/15 | same |
+| Worker tasks accepted on the first pass | — | 11 of 15 | |
+
+**Read with care:**
+- **Codex did the work again** (all 15 tasks). Antigravity, OpenCode and free models raced some tasks and were stopped; free routes cost nothing, and the stopped Antigravity attempts reported no tokens, so they aren't in the worker cost.
+- **List prices, not what you pay:** on a ChatGPT or Claude subscription, both sides come out of plan limits instead.
+- **Without the cached rate,** Codex's tokens priced as full input came to $1.05–1.27 per run, more than Claude alone. Sanchalak's ledger now prices cached input separately.
+- **Three earlier C runs that day were invalid** and aren't counted: after the rename, the benchmark still asked for the old `/conduct-run` command, so Claude did the work itself. The runner is fixed.
+- One small suite on one repo: a check on the claim, not proof of it.

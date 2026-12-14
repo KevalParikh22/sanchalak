@@ -34,6 +34,8 @@ test('parsers: Codex usage summed over turns, OpenCode text + session id + expor
   const two = lines([...codexEvents, { type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 2 } }]);
   assert.deepEqual(parseCodexJson(two), { text: REPORT, tokens: { input: 15782, output: 12 }, errors: [] });
   assert.equal(parseCodexJson('PONG\n'), null, 'an older Codex without --json: treated as text');
+  const cachedRun = lines([{ type: 'turn.completed', usage: { input_tokens: 1000, cached_input_tokens: 800, output_tokens: 5 } }, { type: 'turn.completed', usage: { input_tokens: 500, cached_input_tokens: 400, output_tokens: 5 } }]);
+  assert.deepEqual(parseCodexJson(cachedRun).tokens, { input: 1500, output: 10, cacheRead: 1200 }, 'the cached part of input is kept');
   assert.deepEqual(parseCodexJson(lines([{ type: 'error', message: 'rate limit reached' }])).errors, ['rate limit reached']);
   assert.deepEqual(parseOpencodeJson(lines(ocEvents)), { text: REPORT, sessionID: 'ses_1', errors: [] });
   assert.equal(parseOpencodeJson('PONG'), null);

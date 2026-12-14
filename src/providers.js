@@ -114,14 +114,15 @@ const jsonLines = (stdout) => String(stdout || '').split('\n').flatMap((l) => {
 export function parseCodexJson(stdout) {
   const ev = jsonLines(stdout);
   if (!ev.length) return null;
-  let input = 0, output = 0, seen = false;
+  let input = 0, output = 0, cached = 0, seen = false;
   const texts = [], errors = [];
   for (const e of ev) {
-    if (e.type === 'turn.completed' && e.usage) { seen = true; input += e.usage.input_tokens || 0; output += (e.usage.output_tokens || 0) + (e.usage.reasoning_output_tokens || 0); }
+    if (e.type === 'turn.completed' && e.usage) { seen = true; input += e.usage.input_tokens || 0; cached += e.usage.cached_input_tokens || 0; output += (e.usage.output_tokens || 0) + (e.usage.reasoning_output_tokens || 0); }
     if (e.type === 'item.completed' && e.item?.type === 'agent_message' && e.item.text) texts.push(e.item.text);
     if (e.type === 'error' || e.type === 'turn.failed') errors.push(e.message || e.error?.message || 'error');
   }
-  return { text: texts.join('\n\n'), tokens: seen ? { input, output } : undefined, errors };
+  // cacheRead is the cached part of input (priced lower), as for the other providers that report it
+  return { text: texts.join('\n\n'), tokens: seen ? { input, output, ...(cached ? { cacheRead: cached } : {}) } : undefined, errors };
 }
 
 /** `opencode run --format json` events → { text, sessionID, errors }, or null when stdout has no events. */

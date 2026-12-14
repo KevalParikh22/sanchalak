@@ -25,7 +25,7 @@ const SUITE = opt('suite', 'pilot');
 const SUITES = { pilot: { branch: 'feat/utils' }, b2: { branch: 'feat/orders' } };
 if (!SUITES[SUITE]) { console.error(`unknown suite "${SUITE}": ${Object.keys(SUITES).join(' | ')}`); process.exit(2); }
 const PILOT = path.join(HERE, SUITE);
-const CONDUCTOR = path.join(HERE, '..', 'bin', 'conductor-ai.js');
+const CONDUCTOR = path.join(HERE, '..', 'bin', 'sanchalak.js');
 // the tasks are the plan's "### T<n>:" headings
 const TASKS = [...fs.readFileSync(path.join(PILOT, 'plan.md'), 'utf8').matchAll(/^### (T\d+):/gm)].map((m) => m[1]);
 const PLAN = `docs/plan/${SUITE}.md`;
@@ -81,7 +81,7 @@ function claude(dir, prompt, allowed) {
 const sum = (calls, k) => calls.reduce((t, c) => t + (k === 'cost' ? (c.cost || 0) : c.tokens[k]), 0);
 
 function workerUsage(dir) {
-  const runs = path.join(dir, '.conductor-ai', 'runs');
+  const runs = path.join(dir, '.sanchalak', 'runs');
   const out = { runs: 0, tokens: 0, cost: 0, providers: {} };
   let names = []; try { names = fs.readdirSync(runs); } catch { return out; }
   for (const n of names) {
@@ -154,12 +154,12 @@ async function main() {
     sh(process.execPath, [CONDUCTOR, 'init', '--controller', 'claude-code', '--no-mcp'], dir);
     // --priority: the project's setting, as a user would set it (the controller's /conduct-run doesn't pass one)
     if (argv.includes('--priority')) {
-      const f = path.join(dir, '.conductor-ai', 'config.json'); const c = JSON.parse(fs.readFileSync(f, 'utf8'));
+      const f = path.join(dir, '.sanchalak', 'config.json'); const c = JSON.parse(fs.readFileSync(f, 'utf8'));
       c.settings = { ...c.settings, priority: argv[argv.indexOf('--priority') + 1] }; fs.writeFileSync(f, JSON.stringify(c, null, 2) + '\n');
     }
     git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'conductor-ai init', '--allow-empty');
-    const prompt = tasks.length === TASKS.length ? `/conduct-run ${PLAN}` : `/conduct-build ${PLAN} ${tasks[0]}`;
-    const c = claude(dir, prompt, ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash(conductor-ai:*)', 'Bash(git:*)', 'Bash(npm test:*)']);
+    const prompt = tasks.length === TASKS.length ? `/sanchalak-run ${PLAN}` : `/sanchalak-build ${PLAN} ${tasks[0]}`;
+    const c = claude(dir, prompt, ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash(sanchalak:*)', 'Bash(git:*)', 'Bash(npm test:*)']);
     calls.push({ task: null, ...c });
   }
   const hidden = Object.fromEntries(Object.entries(score(dir)).filter(([t]) => tasks.includes(t)));
