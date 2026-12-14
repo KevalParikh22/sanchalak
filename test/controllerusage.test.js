@@ -7,8 +7,11 @@ import { isolateHome, tmpdir } from './helpers.js';
 const home = isolateHome();
 const { claudeProjectDir, controllerUsage } = await import('../src/controllerusage.js');
 
+const WIN = process.platform === 'win32';
+
 test('Claude project directory uses the encoded absolute project path', () => {
-  assert.equal(claudeProjectDir('/var/www/html/conductor-ai', '/h/.claude'), '/h/.claude/projects/-var-www-html-conductor-ai');
+  if (WIN) assert.equal(claudeProjectDir('C:\\Users\\k\\proj', 'C:\\h\\.claude'), 'C:\\h\\.claude\\projects\\C--Users-k-proj');
+  else assert.equal(claudeProjectDir('/var/www/html/conductor-ai', '/h/.claude'), '/h/.claude/projects/-var-www-html-conductor-ai');
 });
 
 test('duplicate lines count a message once; invalid and out of window lines are skipped', () => {
@@ -40,7 +43,10 @@ test('claudeProjectDir respects CLAUDE_CONFIG_DIR when claudeDir is omitted', ()
   const prev = process.env.CLAUDE_CONFIG_DIR;
   process.env.CLAUDE_CONFIG_DIR = '/custom/claude-dir';
   try {
-    assert.equal(claudeProjectDir('/var/www/html/conductor-ai'), '/custom/claude-dir/projects/-var-www-html-conductor-ai');
+    // Windows resolves a rooted path onto the current drive (D:\\var\\www\\…), and Claude Code encodes it the same way
+    const project = path.resolve('/var/www/html/conductor-ai').replace(/[^a-z\d]/gi, '-');
+    assert.equal(project, WIN ? project : '-var-www-html-conductor-ai');
+    assert.equal(claudeProjectDir('/var/www/html/conductor-ai'), path.join('/custom/claude-dir', 'projects', project));
   } finally {
     if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR;
     else process.env.CLAUDE_CONFIG_DIR = prev;
