@@ -44,7 +44,7 @@ import { importAnswer, importResearch, ImportError } from '../src/manual.js';
 import { accountsEnabled, accountStatus, addAccount, checkAccount, loginAccount, orderAccounts, providersWithAccounts, removeAccount, renameAccount, setAccountEnabled } from '../src/accounts.js';
 import { LIVE_URL, loadLive, refreshLive } from '../src/livecatalog.js';
 import { askAssistant, secretValues } from '../src/assistant.js';
-import { replay, formatCompare } from '../src/replay.js';
+import { replay, replayAccepted, parseSet, formatCompare } from '../src/replay.js';
 import { startPlay, runPlay, listPlays, readPlay, playCompareRows } from '../src/playground.js';
 import { listWorkflows, loadWorkflow, saveWorkflow, removeWorkflow, runWorkflow, formatWorkflowRun } from '../src/workflows.js';
 
@@ -127,6 +127,7 @@ Work (normally called by the controller)
   sanchalak skills [list] | new <name> | add <path> | on|off <name> | rm <name> | sync   one skill library for every controller and worker
   sanchalak retry <task> --note "…" [--provider p]   the task's worker continues in its worktree with your note
   sanchalak replay <run> --provider a,b [--json]       compare providers on the original task
+  sanchalak replay --accepted [--last 5] --provider p [--set key=value ...]  replay accepted tasks
   sanchalak playground "task" --provider a,b [--role build] [--files x,y] [--json]   compare workers on one task
   sanchalak playground list | show <id>                inspect playground runs
   sanchalak workflow list | show <name> | run <name> "task" [--files a,b] [--json]
@@ -362,7 +363,7 @@ function parseArgs(argv) {
     if (a.startsWith('--')) {
       const [k, inline] = a.slice(2).split(/=(.*)/s);
       if (flags.has(k)) opts[k] = inline === undefined ? true : inline !== 'false';
-      else { const v = inline ?? argv[++i]; if (v === undefined) throw new UsageError(`--${k} needs a value`); opts[k] = v; }
+      else { const v = inline ?? argv[++i]; if (v === undefined) throw new UsageError(`--${k} needs a value`); if (k === 'set') (opts.set ||= []).push(v); else opts[k] = v; }
     } else opts._.push(a);
   }
   return opts;
@@ -492,8 +493,17 @@ async function main() {
     }
     case 'replay': {
       const id = o._[0];
-      if (!id || !o.provider) throw new UsageError('usage: sanchalak replay <run> --provider a,b [--json]');
       const cfg = loadConfig();
+      if (o.accepted) {
+        if (!o.provider) throw new UsageError('usage: sanchalak replay --accepted [--last 5] --provider p [--set key=value ...]');
+        const set = parseSet(o.set || []), last = Number(o.last || 5);
+        if (!Number.isInteger(last) || last < 1) throw new UsageError('--last must be a positive integer');
+        const result = await replayAccepted(cfg, { last, provider: o.provider, set, dispatch, onEvent: (e) => { if (e.type === 'try') process.stderr.write(`trying ${e.provider}…\n`); } });
+        for (const r of result.rows) console.log(`${r.run}\n${formatCompare([r.original, r.replay])}`);
+        console.log(`total: ${result.total.passed.original}/${result.total.runs} → ${result.total.passed.replay}/${result.total.runs} passed · ${result.total.tokens.original} → ${result.total.tokens.replay} tokens · ${result.total.verdict}`);
+        return 0;
+      }
+      if (!id || !o.provider) throw new UsageError('usage: sanchalak replay <run> --provider a,b [--json]');
       const rows = await replay(cfg, id, String(o.provider).split(',').map((x) => x.trim()).filter(Boolean), {
         dispatch, onEvent: o.json ? undefined : (e) => { if (e.type === 'try') process.stderr.write(`trying ${e.provider}…\n`); },
       });

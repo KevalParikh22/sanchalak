@@ -25,6 +25,51 @@ export function replaySpec(root, runId) {
   return { role: summary.role, plan: summary.plan, task: summary.task, start, run };
 }
 
+export const LEARNING_SETTINGS = ['packet', 'packetBytes', 'contextPack', 'contextPackBytes', 'workerTokenBudget', 'promptOptimizer', 'smartSelect', 'learnedRouting'];
+
+export function parseSet(list = []) {
+  const result = {};
+  for (const item of list) {
+    const i = String(item).indexOf('=');
+    const key = i < 0 ? String(item) : String(item).slice(0, i), raw = i < 0 ? '' : String(item).slice(i + 1);
+    if (!LEARNING_SETTINGS.includes(key)) throw new UsageError(`unknown setting "${key}"; allowed: ${LEARNING_SETTINGS.join(', ')}`);
+    try { result[key] = JSON.parse(raw); } catch { result[key] = raw; }
+  }
+  return result;
+}
+
+export function acceptedRuns(root, { last = 5 } = {}) {
+  let commits = new Set();
+  try { commits = new Set(execFileSync('git', ['rev-list', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n')); } catch { return []; }
+  let dirs = [];
+  try { dirs = fs.readdirSync(runsDir(root)); } catch { return []; }
+  const now = Date.now(), eligible = [];
+  for (const run of dirs.sort().reverse()) {
+    let s; try { s = JSON.parse(fs.readFileSync(path.join(runsDir(root), run, 'summary.json'), 'utf8')); } catch { continue; }
+    if (!s.worktree?.commit || !commits.has(s.worktree.commit) || s.worktree.continued || s.escalated?.length) continue;
+    const started = Date.parse(s.startedAt);
+    if (outcome(s) !== 'done' && (!Number.isFinite(started) || now - started <= 2 * 86400000)) continue;
+    if (!s.plan || !s.task || !s.worktree.base) continue;
+    try { replaySpec(root, run); } catch { continue; }
+    eligible.push({ run, summary: s });
+    if (eligible.length >= last) break;
+  }
+  return eligible;
+}
+
+export async function replayAccepted(cfg, { last = 5, provider, set = {}, dispatch, onEvent } = {}) {
+  const runs = acceptedRuns(cfg.root, { last }), rows = [];
+  for (const { run, summary } of runs) {
+    const spec = replaySpec(cfg.root, run), original = compareRow(cfg.root, summary, { label: 'original' });
+    const replaySummary = await dispatch({ ...cfg, settings: { ...cfg.settings, ...set } }, { role: spec.role, planPath: spec.plan, taskId: spec.task, provider, chain: [provider], worktree: true, worktreeId: `${spec.task}-replay-${provider}`, replace: true, startAt: spec.start, onEvent });
+    rows.push({ run, original, replay: compareRow(cfg.root, replaySummary, { label: provider }) });
+  }
+  const passed = (key) => rows.filter((r) => r[key].outcome === 'done').length;
+  const tokens = (key) => rows.reduce((n, r) => n + (Number(r[key].tokens) || 0), 0);
+  const before = passed('original'), after = passed('replay'), oldTokens = tokens('original'), newTokens = tokens('replay');
+  return { rows, total: { runs: rows.length, passed: { original: before, replay: after }, tokens: { original: oldTokens, replay: newTokens }, verdict: after < before ? 'fewer passed' : newTokens < oldTokens ? 'cheaper at the same pass rate' : 'not cheaper' } };
+}
+
 const columns = ['label', 'outcome', 'verify', 'accept', 'files', 'lines', 'seconds', 'tokens', 'cost', 'branch'];
 
 /** +added/-removed of a branch against its starting commit (git diff --numstat), or '-' when it's gone. */
