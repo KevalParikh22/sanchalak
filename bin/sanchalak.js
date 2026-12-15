@@ -31,6 +31,7 @@ import { batchMessage, limitsRunningOut, notify, notifySettings } from '../src/n
 import { usageReport, formatUsage, recordSaving } from '../src/usage.js';
 import { buildLedger, formatLedger } from '../src/ledger.js';
 import { learnedReport, formatLearned } from '../src/learned.js';
+import { buildDataset, writeDataset, formatDataset } from '../src/dataset.js';
 import { where, formatWhere } from '../src/where.js';
 import { listRuns, readRun, formatRuns, runDetail, runGates, formatGates, recheckRuns, formatRecheck, branchReports, formatBranchReports } from '../src/runs.js';
 import { CATALOG, CATEGORIES, urlFields } from '../src/catalog.js';
@@ -121,6 +122,7 @@ Work (normally called by the controller)
   sanchalak stats [--failures] [--days 30]   first-try accept rate and the alpha gate; --failures: why work fails, biggest cause first
   sanchalak ledger [--days 7] [--plan <file>] [--json]   accepted changes and Claude/worker cost
   sanchalak learned [--json]          what routing learned from accepted work and finished runs
+  sanchalak dataset [--json]          write the local training set (.sanchalak/dataset/runs.jsonl) and how close it is to enough
   sanchalak where "<name or words>" [--limit 5] [--budget 4000] [--json]   exact file:line ranges to read, with tests and callers (no AI)
   sanchalak rules [list] | new <name> [--paths "src/api/**"] | sync   project rules, written in each controller's own format
   sanchalak guard [status] | on | off | allow   block the controller's git push while the last verify failed; commits stay allowed (Claude Code, Antigravity)
@@ -282,7 +284,7 @@ function routeRules(cfg, o) {
 /** A controller entry, built-in or your own (V6). */
 const ctrl = (n) => allControllers(findProjectRoot())[n] || {};
 
-const COMMANDS = ['import', 'update', 'quota', 'free', 'demo', 'controller', 'lessons', 'stats', 'ledger', 'learned', 'where', 'guard', 'rules', 'eval', 'plan', 'skills', 'setup', 'providers', 'add', 'keys', 'accounts', 'local', 'route', 'diff', 'init', 'ui', 'mcp', 'status', 'doctor', 'verify', 'run', 'models', 'batch', 'worktree', 'runs', 'usage', 'cooldown', 'config', 'retry', 'replay', 'playground', 'workflow', 'help'];
+const COMMANDS = ['import', 'update', 'quota', 'free', 'demo', 'controller', 'lessons', 'stats', 'ledger', 'learned', 'dataset', 'where', 'guard', 'rules', 'eval', 'plan', 'skills', 'setup', 'providers', 'add', 'keys', 'accounts', 'local', 'route', 'diff', 'init', 'ui', 'mcp', 'status', 'doctor', 'verify', 'run', 'models', 'batch', 'worktree', 'runs', 'usage', 'cooldown', 'config', 'retry', 'replay', 'playground', 'workflow', 'help'];
 
 async function notifyLimitAlerts(cfg) {
   // only when a channel is set up: otherwise a limit would be marked "told" without anyone being told
@@ -759,6 +761,14 @@ async function main() {
       const cfg = loadConfig();
       const report = learnedReport(cfg.root, Object.keys(cfg.providers || {}));
       console.log(o.json ? JSON.stringify(report, null, 2) : formatLearned(report));
+      return 0;
+    }
+    case 'dataset': {
+      const cfg = loadConfig();
+      const data = buildDataset(cfg.root, { secrets: secretValues(cfg) });
+      const file = path.join(cfg.root, '.sanchalak', 'dataset', 'runs.jsonl');
+      writeDataset(file, data.records);
+      console.log(o.json ? JSON.stringify({ file, ...data.counts }, null, 2) : formatDataset(data, path.relative(process.cwd(), file) || file));
       return 0;
     }
     case 'ledger': {

@@ -21,6 +21,7 @@ A dash means the action is left out of that surface on purpose, with the reason.
 | Quality numbers: first-try accept rate, alpha gate, failure causes | `sanchalak stats [--failures]` | `sanchalak_stats` | `GET /api/stats` |
 | Exact file:line ranges for a name or words, with tests and callers | `sanchalak where "<query>"` | `sanchalak_where` | — *a lookup for the controller and workers, not a page* |
 | Accepted changes and Claude/worker cost | `sanchalak ledger [--days 7] [--plan <file>]` | — *cost ledger is a local report: run it in the terminal* | — *cost ledger is a terminal report* |
+| The local training set from your accepted work | `sanchalak dataset [--json]` | — *the training set stays on your machine: run it in the terminal* | — *the training set is a local file* |
 | What routing learned from accepted work and finished runs | `sanchalak learned [--json]` | — *routing outcomes are a local report: run it in the terminal* | — *routing outcomes are a terminal report* |
 | Runs, tokens, cost and time per provider | `sanchalak usage` | `sanchalak_stats` | `GET /api/runs` |
 | One provider's success rate, median time, roles and recent errors | `sanchalak usage` | `sanchalak_stats` | `GET /api/provider-stats` |
