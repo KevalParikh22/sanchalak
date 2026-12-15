@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { which, codeEnv } from './util.js';
 import { runSandboxed } from './sandbox.js';
+import { redactLoaded } from './packet.js';
 
 /** Priority: settings.verify > the "Verify" line in AGENTS.md > auto-detect from project files. */
 export function detectVerify(root, settings = {}) {
@@ -76,6 +77,6 @@ export async function runVerify(root, settings, logFile) {
   if (!cmd) return { status: 'SKIPPED', cmd: '', note: 'no verify command: set it in AGENTS.md or sanchalak settings', sandbox: 'none' };
   // verify runs code the worker may have written: it gets your environment minus sanchalak's API keys
   const r = await runSandboxed(cmd, { cwd: root, env: codeEnv(), settings, timeoutMs: (settings.timeoutSec || 1200) * 1000 });
-  if (logFile) fs.writeFileSync(logFile, `$ ${cmd}\n--- exit ${r.code}\n${r.stdout}\n${r.stderr}`);
+  if (logFile) fs.writeFileSync(logFile, redactLoaded(`$ ${cmd}\n--- exit ${r.code}\n${r.stdout}\n${r.stderr}`));
   return { status: r.code === 0 ? 'PASS' : 'FAIL', cmd, log: logFile, tail: (r.stdout + r.stderr).split('\n').slice(-25).join('\n'), sandbox: r.sandbox, ...(r.sandboxError ? { sandboxError: r.sandboxError } : {}) };
 }

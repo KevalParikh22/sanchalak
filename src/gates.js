@@ -12,6 +12,7 @@ import { detectVerify, runVerify } from './verify.js';
 import { globToRegex } from './routing.js';
 import { PROJECT_DIRNAME } from './config.js';
 import { runSandboxed } from './sandbox.js';
+import { redactLoaded } from './packet.js';
 
 const CACHE_MAX = 30;
 const inFlight = new Map(); // key → promise (batch: several worktrees on the same commit)
@@ -315,7 +316,7 @@ export const TEST_FILE = /(^|\/)(tests?|__tests__|spec)\/|[._-](test|spec)\.[a-z
 /** Run a repro command in `dir`; → { status: PASS|FAIL, tail }. */
 export async function runRepro(dir, cmd, logFile, timeoutMs = 300_000, settings = {}) {
   const r = await runSandboxed(cmd, { cwd: dir, env: codeEnv(), timeoutMs, settings });
-  if (logFile) fs.writeFileSync(logFile, `$ ${cmd}\n--- exit ${r.code}\n${r.stdout}\n${r.stderr}`);
+  if (logFile) fs.writeFileSync(logFile, redactLoaded(`$ ${cmd}\n--- exit ${r.code}\n${r.stdout}\n${r.stderr}`));
   return { status: r.code === 0 ? 'PASS' : 'FAIL', tail: `${r.stdout}\n${r.stderr}`.trim().split('\n').slice(-15).join('\n'), sandbox: r.sandbox };
 }
 
