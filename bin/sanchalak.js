@@ -360,7 +360,7 @@ function tokenBudgetOpt(o) {
 
 function parseArgs(argv) {
   const opts = { _: [] };
-  const flags = new Set(['no-verify', 'allow-dirty', 'json', 'live', 'no-open', 'no-mcp', 'all', 'clear', 'global', 'help', 'version', 'worktree', 'replace', 'force', 'allow-open-questions', 'vscode', 'yes', 'device', 'free', 'project', 'details', 'enable', 'rules', 'templates', 'continue', 'share', 'allow-unverified', 'allow-scope', 'allow-weak-plan', 'keep', 'failures', 'no-escalate', 'allow-no-repro', 'review', 'no-review', 'guards', 'no-lessons', 'race', 'no-race', 'merge', 'pair', 'no-pair', 'no-reports']);
+  const flags = new Set(['no-verify', 'allow-dirty', 'json', 'live', 'no-open', 'no-mcp', 'all', 'clear', 'global', 'help', 'version', 'worktree', 'replace', 'force', 'allow-open-questions', 'vscode', 'yes', 'device', 'free', 'project', 'details', 'enable', 'rules', 'templates', 'continue', 'share', 'allow-unverified', 'allow-scope', 'allow-weak-plan', 'keep', 'failures', 'no-escalate', 'allow-no-repro', 'review', 'no-review', 'guards', 'no-lessons', 'race', 'no-race', 'merge', 'pair', 'no-pair', 'no-reports', 'fix']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '-h') { opts.help = true; continue; }
@@ -1174,7 +1174,8 @@ async function keys(o) {
   const [sub, name] = o._;
   if (sub === 'scan') {
     loadConfig();
-    const secrets = [...SECRET_VARS].map((key) => ({ name: key, value: process.env[key] })).filter((s) => typeof s.value === 'string' && s.value.length >= 8);
+    // keyValue skips placeholders; longest first so a key that contains another is redacted whole
+    const secrets = [...SECRET_VARS].map((key) => ({ name: key, value: keyValue(key) })).filter((s) => typeof s.value === 'string' && s.value.length >= 8).sort((a, b) => b.value.length - a.value.length);
     let findings = scanSecrets({ root: findProjectRoot(), secrets });
     if (o.fix) {
       const changed = fixSecrets(findings, secrets);
