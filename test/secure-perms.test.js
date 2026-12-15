@@ -45,3 +45,12 @@ test('doctor warns for accessible global folder and secrets file, and is clear w
   const secure = await doctorData(cfg);
   assert.equal(secure.ctrlIssues.some((issue) => issue.file === home || issue.file === GLOBAL_SECRETS), false);
 });
+
+test('doctor warns when the verify command needs a program that is not installed', async () => {
+  const cfg = loadConfig(home);
+  const bad = await doctorData({ ...cfg, settings: { ...cfg.settings, verify: 'no-such-tool-xyz run test' } });
+  const issue = bad.ctrlIssues.find((i) => i.file === 'verify');
+  assert.equal(issue?.level, 'warn');
+  assert.match(issue.problem, /no-such-tool-xyz/);
+  assert.equal(bad.problems, (await doctorData({ ...cfg, settings: { ...cfg.settings, verify: 'npm test' } })).problems, 'a warning, not a problem');
+});

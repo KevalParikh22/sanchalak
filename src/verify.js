@@ -50,6 +50,27 @@ export function detectVerify(root, settings = {}) {
   return cmds.join(' && ');
 }
 
+const BUILTINS = new Set(['cd', 'export', 'set', 'true', 'false', 'test', '[', 'echo', 'exit', 'env']);
+
+/** The programs a verify command starts that aren't installed: a check that can't run can't prove a worker's work. */
+export function missingVerifyTools(cmd, root = process.cwd()) {
+  if (!cmd || cmd.includes('<')) return [];
+  const missing = new Set();
+  for (const part of cmd.split(/&&|\|\||;|\|/)) {
+    const words = part.trim().split(/\s+/).filter((w) => !/^\w+=/.test(w)); // skip FOO=bar before the program
+    const bin = words[0]?.replace(/^["']|["']$/g, '');
+    if (!bin || BUILTINS.has(bin)) continue;
+    if (!which(bin.includes('/') ? path.resolve(root, bin) : bin)) missing.add(bin);
+  }
+  return [...missing];
+}
+
+/** One warning line for doctor and plan check, or null. */
+export function verifyToolWarning(cmd, root) {
+  const missing = missingVerifyTools(cmd, root);
+  return missing.length ? `the verify command \`${cmd}\` needs ${missing.join(', ')}, which isn't installed here: workers' work can't be proven. Install it, or set another command: sanchalak init --verify "<cmd>"` : null;
+}
+
 export async function runVerify(root, settings, logFile) {
   const cmd = detectVerify(root, settings);
   if (!cmd) return { status: 'SKIPPED', cmd: '', note: 'no verify command: set it in AGENTS.md or sanchalak settings', sandbox: 'none' };

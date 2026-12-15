@@ -10,6 +10,7 @@ import { testProvider, testPermissions } from './providers.js';
 import { checkControllerFiles, allControllers, controllerErrors } from './controllers.js';
 import { GLOBAL_DIR, which, keyValue, untilText } from './util.js';
 import { getCooldowns } from './cooldowns.js';
+import { detectVerify, missingVerifyTools } from './verify.js';
 
 /** → { results: [{ name, kind, ok, status, next, permissions, readOnlyEnforced, ... }], errs, ctrlIssues, problems } */
 export async function doctorData(cfg, { live = false } = {}) {
@@ -65,6 +66,9 @@ export async function doctorData(cfg, { live = false } = {}) {
       } catch { /* missing global settings are not a problem */ }
     }
   }
+  const verifyCmd = detectVerify(cfg.root, cfg.settings);
+  const missing = missingVerifyTools(verifyCmd, cfg.root);
+  if (missing.length) ctrlIssues.push({ level: 'warn', file: 'verify', problem: `\`${verifyCmd}\` needs ${missing.join(', ')}, which isn't installed: workers' work can't be proven`, fix: `install ${missing.join(', ')}, or sanchalak init --verify "<cmd>"` });
   // V6: your own controller entries must name formats sanchalak can write
   for (const [n, c] of Object.entries(allControllers(cfg.root))) {
     if (CONTROLLERS[n]) continue;
