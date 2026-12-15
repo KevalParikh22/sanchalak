@@ -39,7 +39,7 @@ import { localWindow, estimateTokens } from './local.js';
 import { listAccounts, markSignedIn } from './accounts.js';
 import { workerAgentsMd, mapWithout, squeeze, thinTaskFiles } from './promptopt.js';
 import { isPartWay, prepareHandover } from './handover.js';
-import { taskPacket, redactSecrets } from './packet.js';
+import { taskPacket, redactSecrets, redactLoaded } from './packet.js';
 import { secretValues } from './assistant.js';
 // moved out unchanged (V12); re-exported so every importer of core.js keeps working
 export { extractTask, extractSection, openQuestions, taskFiles, expandBraces, notesForFiles, parseDuration } from './plan.js';
@@ -717,7 +717,7 @@ async function dispatchOnce(cfg, opts) {
         if (putBack.length) summary.warnings.push(`${c.name} changed sanchalak's own files, which workers must not edit. sanchalak put them back: ${putBack.join(', ')}`);
         if (tampered.length) summary.warnings.push(`${c.name} changed git hooks or config, which can run programs. sanchalak put them back: ${tampered.join(', ')}`);
         if (headBefore && git.head(work) !== headBefore) summary.warnings.push(`${c.name} made git commits itself (HEAD moved from ${headBefore.slice(0, 8)}). Check them with git log before merging`);
-        fs.writeFileSync(path.join(runDir, `${logBase}.log`), res.log || '');
+        fs.writeFileSync(path.join(runDir, `${logBase}.log`), redactLoaded(res.log || ''));
         fs.rmSync(liveLog, { force: true }); // the full log above replaces it
 
         if (res.ok && kind === 'chat' && mode === 'write') {
@@ -730,7 +730,7 @@ async function dispatchOnce(cfg, opts) {
               history: [{ role: 'assistant', content: res.text.slice(0, 8000) }, { role: 'user', content: failedEdits.length ? chatEditRepair(failedEdits) : CHAT_REPAIR }] });
             const sum = (a, b) => (a || b ? Object.fromEntries([...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])].map((k) => [k, (a?.[k] || 0) + (b?.[k] || 0)])) : undefined);
             res = { ...(again.ok ? again : { ...res, text: res.text }), tokens: sum(res.tokens, again.tokens), log: `${res.log}\n\n==== repair turn ====\n${again.log || ''}`, repaired: true };
-            fs.writeFileSync(path.join(runDir, `${logBase}.log`), res.log || '');
+            fs.writeFileSync(path.join(runDir, `${logBase}.log`), redactLoaded(res.log || ''));
             if (again.ok) {
               const r2 = applyFileBlocks(work, parseFileBlocks(again.text), protectedExtra);
               applied = [...new Set([...applied, ...r2.applied])];
