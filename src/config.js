@@ -8,7 +8,14 @@ import { GLOBAL_DIR, readJSON, writeJSON, deepMerge, deepDiff, loadEnvFile, whic
 
 export const GLOBAL_CONFIG = path.join(GLOBAL_DIR, 'config.json');
 export const GLOBAL_SECRETS = path.join(GLOBAL_DIR, 'secrets.env');
+const SECRETS_META = path.join(GLOBAL_DIR, 'secrets-meta.json');
 export const PROJECT_DIRNAME = '.sanchalak';
+
+/** Key names and set dates only; secret values are never stored here. */
+export function secretsMeta() {
+  const meta = readJSON(SECRETS_META, {});
+  return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta : {};
+}
 
 // shortcut: one-time move of the pre-rename project folder .conductor; drop this once nobody has the old name
 function migrateProjectDir(root) {
@@ -41,18 +48,21 @@ export function findProjectRoot(cwd = process.cwd()) {
 export function writeSecrets(updates) {
   let lines = [];
   try { lines = fs.readFileSync(GLOBAL_SECRETS, 'utf8').split('\n'); } catch { /* new file */ }
+  const meta = secretsMeta();
   for (const [k, v] of Object.entries(updates)) {
     if (!/^[A-Z_][A-Z0-9_]*$/.test(k)) throw new Error(`bad key name ${k}`);
     if (typeof v === 'string' && /[\r\n]/.test(v)) throw new Error('key values cannot contain newlines');
     const idx = lines.findIndex((l) => new RegExp(`^\\s*(export\\s+)?${k}\\s*=`).test(l));
     if (v === null || v === '') {
       if (idx >= 0) lines.splice(idx, 1);
+      delete meta[k];
       delete process.env[k];
     } else {
       const line = `${k}=${v}`;
       if (idx >= 0) lines[idx] = line; else lines.push(line);
       process.env[k] = v;
       SECRET_VARS.add(k);
+      meta[k] = { setAt: new Date().toISOString() };
     }
   }
   const dir = path.dirname(GLOBAL_SECRETS);
@@ -60,6 +70,8 @@ export function writeSecrets(updates) {
   try { fs.chmodSync(dir, 0o700); } catch { /* Windows */ }
   fs.writeFileSync(GLOBAL_SECRETS, lines.join('\n').replace(/\n*$/, '\n'), { mode: 0o600 });
   try { fs.chmodSync(GLOBAL_SECRETS, 0o600); } catch { /* windows */ }
+  fs.writeFileSync(SECRETS_META, `${JSON.stringify(meta, null, 2)}\n`, { mode: 0o600 });
+  try { fs.chmodSync(SECRETS_META, 0o600); } catch { /* windows */ }
 }
 
 export function projectConfigPath(root) { return path.join(root, PROJECT_DIRNAME, 'config.json'); }
