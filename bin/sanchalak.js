@@ -50,6 +50,7 @@ import { replay, replayAccepted, parseSet, formatCompare } from '../src/replay.j
 import { startPlay, runPlay, listPlays, readPlay, playCompareRows } from '../src/playground.js';
 import { listWorkflows, loadWorkflow, saveWorkflow, removeWorkflow, runWorkflow, formatWorkflowRun } from '../src/workflows.js';
 import { scanSecrets, fixSecrets } from '../src/secretscan.js';
+import { audit, readAudit } from '../src/audit.js';
 
 const HELP = `sanchalak ${VERSION}: your coding agent (Claude Code, Codex, Antigravity, OpenCode) plans and reviews; cheaper models do the work.
 
@@ -83,6 +84,7 @@ Setup
   sanchalak catalog status | refresh   inspect or refresh the live provider catalog
   sanchalak add <provider> [--model m] [--yes] [--project]   add one: key, model, test, role chains
   sanchalak keys [set NAME | rm NAME | scan [--fix] [--json]]  list, set, remove or scan API keys${accountsEnabled() ? '\n  sanchalak accounts [<provider>] | add|login|check|rename|rm|order|on|off   manage CLI logins' : ''}
+  sanchalak audit [--days 7] [--json]  key changes and worker starts
   sanchalak local [--enable]           find local model servers (Ollama, LM Studio, llama.cpp…) and turn them on
   sanchalak init [--controller <c>] [--verify "<cmd>"] [--guards] [--vscode] [--no-mcp] [--share]   add sanchalak to the current project (its files go in .gitignore unless --share)
                                        controllers: ${Object.keys(CONTROLLERS).join(', ')} (or your own: sanchalak controller add)
@@ -285,7 +287,7 @@ function routeRules(cfg, o) {
 /** A controller entry, built-in or your own (V6). */
 const ctrl = (n) => allControllers(findProjectRoot())[n] || {};
 
-const COMMANDS = ['import', 'update', 'quota', 'free', 'demo', 'controller', 'lessons', 'stats', 'ledger', 'learned', 'dataset', 'where', 'guard', 'rules', 'eval', 'plan', 'skills', 'setup', 'providers', 'add', 'keys', 'accounts', 'local', 'route', 'diff', 'init', 'ui', 'mcp', 'status', 'doctor', 'verify', 'run', 'models', 'batch', 'worktree', 'runs', 'usage', 'cooldown', 'config', 'retry', 'replay', 'playground', 'workflow', 'help'];
+const COMMANDS = ['import', 'update', 'quota', 'free', 'demo', 'controller', 'lessons', 'stats', 'ledger', 'learned', 'dataset', 'where', 'guard', 'rules', 'eval', 'plan', 'skills', 'setup', 'providers', 'add', 'keys', 'audit', 'accounts', 'local', 'route', 'diff', 'init', 'ui', 'mcp', 'status', 'doctor', 'verify', 'run', 'models', 'batch', 'worktree', 'runs', 'usage', 'cooldown', 'config', 'retry', 'replay', 'playground', 'workflow', 'help'];
 
 async function notifyLimitAlerts(cfg) {
   // only when a channel is set up: otherwise a limit would be marked "told" without anyone being told
@@ -546,6 +548,12 @@ async function main() {
       return 0;
     }
     case 'keys': return keys(o);
+    case 'audit': {
+      const entries = readAudit({ days: Number(o.days ?? 7) });
+      if (o.json) console.log(JSON.stringify(entries, null, 2));
+      else for (const e of entries) console.log(`${e.ts}  ${e.event}  ${e.project || ''}  ${Object.entries(e).filter(([k]) => !['ts', 'event', 'project'].includes(k)).map(([k, v]) => `${k}=${v}`).join(' ')}`);
+      return 0;
+    }
     case 'accounts': return accounts(o);
     case 'local': {
       const root = findProjectRoot();
@@ -1192,12 +1200,13 @@ async function keys(o) {
   }
   if (sub === 'set' || sub === 'rm') {
     if (!name || !/^[A-Z_][A-Z0-9_]*$/.test(name)) throw new UsageError(`usage: sanchalak keys ${sub} NAME   (an env var name, e.g. GROQ_API_KEY)`);
-    if (sub === 'rm') { writeSecrets({ [name]: null }); console.log(`removed ${name} from ${GLOBAL_SECRETS}`); return 0; }
+    if (sub === 'rm') { writeSecrets({ [name]: null }); audit('key.removed', { name, project: findProjectRoot() }); console.log(`removed ${name} from ${GLOBAL_SECRETS}`); return 0; }
     let value = '';
     if (process.stdin.isTTY) value = await askSecret(`${name} (hidden): `);
     else { for await (const c of process.stdin) value += c; value = value.trim(); }
     if (!value) throw new UsageError('no value given; nothing changed');
     writeSecrets({ [name]: value });
+    audit('key.set', { name, project: findProjectRoot() });
     console.log(`saved ${name} to ${GLOBAL_SECRETS} (mode 600)`);
     return 0;
   }

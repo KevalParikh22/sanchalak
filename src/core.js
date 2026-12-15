@@ -41,6 +41,7 @@ import { workerAgentsMd, mapWithout, squeeze, thinTaskFiles } from './promptopt.
 import { isPartWay, prepareHandover } from './handover.js';
 import { taskPacket, redactSecrets, redactLoaded } from './packet.js';
 import { secretValues } from './assistant.js';
+import { audit } from './audit.js';
 // moved out unchanged (V12); re-exported so every importer of core.js keeps working
 export { extractTask, extractSection, openQuestions, taskFiles, expandBraces, notesForFiles, parseDuration } from './plan.js';
 export { getCooldowns, setCooldown, clearCooldowns, withSlot } from './cooldowns.js';
@@ -701,6 +702,7 @@ async function dispatchOnce(cfg, opts) {
         // a CLI worker's output as it arrives, for the running run's page (src/runs.js runDetail)
         const logBase = `${logStem}${mi ? `.${mi + 1}` : ''}${retry ? '.retry' : ''}`;
         const liveLog = path.join(runDir, `${logBase}.live.log`);
+        audit('worker.start', { provider: c.name, role, task: opts.taskId || opts.task || '', plan: opts.planPath || '', project: cfg.root });
         const slotKey = local ? `local:${(() => { try { return new URL(c.p.baseUrl).host; } catch { return c.name; } })()}` : (c.key || c.name);
         let res = kind === 'chat' && !p.model
           ? { ok: false, text: '', reason: 'no model set, and its model list could not be fetched', log: '' }
