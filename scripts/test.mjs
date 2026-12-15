@@ -9,7 +9,10 @@ const files = fs.readdirSync('test').filter((f) => f.endsWith('.test.js')).sort(
 // a full run used to leave ~20,000 entries in the system temp folder, and a small /tmp ran out of inodes.
 // shortcut: a run killed with SIGKILL leaves its folder behind; it is one folder, named sanchalak-tests-*.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sanchalak-tests-'));
-const env = { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp };
+// tests that don't call isolateHome() still never touch your real ~/.config/sanchalak (keys, usage, audit trail)
+const home = path.join(tmp, 'sanchalak-home');
+fs.mkdirSync(home, { mode: 0o700 });
+const env = { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp, SANCHALAK_HOME: home };
 let r;
 try { r = spawnSync(process.execPath, ['--test', ...process.argv.slice(2), ...files], { stdio: 'inherit', env }); }
 finally { fs.rmSync(tmp, { recursive: true, force: true }); }
