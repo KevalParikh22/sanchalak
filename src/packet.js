@@ -3,6 +3,7 @@ import path from 'node:path';
 import { loadMap, testsFor } from './codemap.js';
 import { CODE, SECRET } from './context.js';
 import { tokens } from './where.js';
+import { SECRET_VARS } from './util.js';
 
 const language = (file) => ({ js: 'javascript', mjs: 'javascript', cjs: 'javascript', ts: 'typescript', tsx: 'tsx', jsx: 'jsx', py: 'python', rb: 'ruby', sh: 'bash' }[path.extname(file).slice(1).toLowerCase()] || path.extname(file).slice(1).toLowerCase());
 
@@ -14,6 +15,11 @@ export function redactSecrets(text, secrets = []) {
   let out = String(text);
   for (const v of secrets) if (typeof v === 'string' && v.length >= 8) out = out.split(v).join('[redacted]');
   return out.replace(KEY_SHAPED, '[redacted]');
+}
+
+export function redactLoaded(text) {
+  const values = [...SECRET_VARS].map((name) => process.env[name]).filter((value) => typeof value === 'string').sort((a, b) => b.length - a.length);
+  return redactSecrets(text, values);
 }
 
 export function taskPacket(root, { files = [], text = '', budget = 24000, secrets = [] } = {}) {
