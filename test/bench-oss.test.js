@@ -315,4 +315,7 @@ test('install, score file restoration, quoting, tail truncation, and workerUsage
   assert.equal(usage.tokens, 20);
   assert.ok(Math.abs(usage.cost - 0.15) < 1e-9);
   assert.deepEqual(usage.providers, { 'codex-cli': 1 });
+  // no reported cost: Codex tokens at list prices, cached input at the cached rate
+  fs.writeFileSync(path.join(run2, 'summary.json'), JSON.stringify({ attempts: [{ provider: 'codex-cli', tokens: { input: 1_000_000, cacheRead: 800_000, output: 10_000 } }] }));
+  assert.ok(Math.abs(workerUsage(work.dir).cost - 0.6) < 1e-9);
 });

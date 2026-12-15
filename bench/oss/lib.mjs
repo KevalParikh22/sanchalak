@@ -3,6 +3,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { costAtList } from '../../src/ledger.js';
+import { workerListPrice } from '../../src/prices.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const TASKS = path.join(ROOT, 'bench', 'oss', 'tasks');
@@ -233,7 +235,8 @@ export function workerUsage(dir) {
     output.runs++;
     for (const attempt of summary.attempts || []) {
       output.tokens += (attempt.tokens?.input || 0) + (attempt.tokens?.output || 0);
-      output.cost += attempt.cost || 0;
+      // a subscription CLI reports no cost: price its tokens at list prices, as the ledger does
+      output.cost += attempt.cost ?? (attempt.tokens ? costAtList(attempt.tokens, workerListPrice(attempt.provider)) || 0 : 0);
       if (!attempt.skipped) output.providers[attempt.provider] = (output.providers[attempt.provider] || 0) + 1;
     }
   }
