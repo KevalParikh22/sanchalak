@@ -26,7 +26,7 @@ import { CLI_PRESETS, ROLES, CONTROLLERS, controllerWorker } from '../src/preset
 import { VERSION } from '../src/version.js';
 import { checkForUpdate, registryLatest, newer, updateNotice } from '../src/update.js';
 import { quotaStatus, formatQuota, freeProviders, formatFree, nearLimit } from '../src/quota.js';
-import { which, rel, keyValue, untilText, wrapForTerminal, copyToClipboard, migrateGlobalDir, GLOBAL_DIR, readJSON, writeJSON } from '../src/util.js';
+import { which, rel, keyValue, untilText, wrapForTerminal, copyToClipboard, migrateGlobalDir, GLOBAL_DIR, readJSON, writeJSON, SECRET_VARS } from '../src/util.js';
 import { batchMessage, limitsRunningOut, notify, notifySettings } from '../src/notify.js';
 import { usageReport, formatUsage, recordSaving } from '../src/usage.js';
 import { buildLedger, formatLedger } from '../src/ledger.js';
@@ -49,6 +49,7 @@ import { askAssistant, secretValues } from '../src/assistant.js';
 import { replay, replayAccepted, parseSet, formatCompare } from '../src/replay.js';
 import { startPlay, runPlay, listPlays, readPlay, playCompareRows } from '../src/playground.js';
 import { listWorkflows, loadWorkflow, saveWorkflow, removeWorkflow, runWorkflow, formatWorkflowRun } from '../src/workflows.js';
+import { scanSecrets, fixSecrets } from '../src/secretscan.js';
 
 const HELP = `sanchalak ${VERSION}: your coding agent (Claude Code, Codex, Antigravity, OpenCode) plans and reviews; cheaper models do the work.
 
@@ -81,7 +82,7 @@ Setup
   sanchalak providers [--free] [--search x] [--json]   every provider sanchalak can add (${Object.keys(CATALOG).length}), with status
   sanchalak catalog status | refresh   inspect or refresh the live provider catalog
   sanchalak add <provider> [--model m] [--yes] [--project]   add one: key, model, test, role chains
-  sanchalak keys [set NAME | rm NAME]  list, set (hidden input or stdin) or remove API keys${accountsEnabled() ? '\n  sanchalak accounts [<provider>] | add|login|check|rename|rm|order|on|off   manage CLI logins' : ''}
+  sanchalak keys [set NAME | rm NAME | scan [--fix] [--json]]  list, set, remove or scan API keys${accountsEnabled() ? '\n  sanchalak accounts [<provider>] | add|login|check|rename|rm|order|on|off   manage CLI logins' : ''}
   sanchalak local [--enable]           find local model servers (Ollama, LM Studio, llama.cpp…) and turn them on
   sanchalak init [--controller <c>] [--verify "<cmd>"] [--guards] [--vscode] [--no-mcp] [--share]   add sanchalak to the current project (its files go in .gitignore unless --share)
                                        controllers: ${Object.keys(CONTROLLERS).join(', ')} (or your own: sanchalak controller add)
@@ -1171,6 +1172,23 @@ async function catalogCommand(o) {
 
 async function keys(o) {
   const [sub, name] = o._;
+  if (sub === 'scan') {
+    loadConfig();
+    const secrets = [...SECRET_VARS].map((key) => ({ name: key, value: process.env[key] })).filter((s) => typeof s.value === 'string' && s.value.length >= 8);
+    let findings = scanSecrets({ root: findProjectRoot(), secrets });
+    if (o.fix) {
+      const changed = fixSecrets(findings, secrets);
+      if (!o.json) for (const file of changed) console.log(`fixed ${file}`);
+      findings = scanSecrets({ root: findProjectRoot(), secrets });
+    }
+    if (o.json) console.log(JSON.stringify(findings, null, 2));
+    else {
+      for (const finding of findings) console.log(`${finding.file}:${finding.line}  ${finding.what}`);
+      console.log(`${findings.length} finding${findings.length === 1 ? '' : 's'}`);
+      if (findings.length) console.log('Fix: sanchalak keys scan --fix');
+    }
+    return findings.length ? 1 : 0;
+  }
   if (sub === 'set' || sub === 'rm') {
     if (!name || !/^[A-Z_][A-Z0-9_]*$/.test(name)) throw new UsageError(`usage: sanchalak keys ${sub} NAME   (an env var name, e.g. GROQ_API_KEY)`);
     if (sub === 'rm') { writeSecrets({ [name]: null }); console.log(`removed ${name} from ${GLOBAL_SECRETS}`); return 0; }
@@ -1186,6 +1204,7 @@ async function keys(o) {
   if (o.json) { console.log(JSON.stringify(list, null, 2)); return 0; }
   for (const k of list) console.log(`${k.set ? '✓' : k.placeholder ? '!' : ' '} ${k.name.padEnd(22)} ${k.set ? k.source : k.placeholder ? 'placeholder value, not a real key' : 'not set'}${k.usedBy.length ? `  · ${k.usedBy.join(', ')}` : ''}`);
   console.log(`\nSet one: sanchalak keys set NAME   (hidden input, or pipe it: printenv X | sanchalak keys set NAME)`);
+  console.log('Scan run logs and saved state: sanchalak keys scan [--fix] [--json]');
   return 0;
 }
 
