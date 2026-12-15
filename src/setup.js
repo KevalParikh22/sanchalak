@@ -3,7 +3,7 @@
 import readline from 'node:readline';
 import { CATALOG, CATEGORIES, providerFromCatalog, urlFields } from './catalog.js';
 import { CLI_PRESETS, ROLES, DEFAULT_CONFIG, controllerWorker } from './presets.js';
-import { loadConfig, loadSecrets, readScope, writeScope, writeSecrets, GLOBAL_SECRETS, providerLocation } from './config.js';
+import { loadConfig, loadSecrets, readScope, writeScope, writeSecrets, GLOBAL_SECRETS, secretsMeta, providerLocation } from './config.js';
 import { keyValue, which, loadEnvFile } from './util.js';
 import { listProviderModels, rankModels, modelSizeB, MIN_LOCAL_MODEL_B } from './models.js';
 
@@ -218,9 +218,10 @@ export function enableLocal(root, local) {
 /** Keys sanchalak knows about, with where each comes from. Values are never returned. */
 export function keyList(cfg) {
   const file = loadEnvFile(GLOBAL_SECRETS);
+  const meta = secretsMeta();
   const names = new Set([...Object.values(CATALOG).map((e) => e.apiKeyEnv), ...Object.values(cfg.providers).map((p) => p.apiKeyEnv)].filter(Boolean));
   return [...names].sort().map((n) => ({
-    name: n, set: !!keyValue(n), placeholder: !!process.env[n] && !keyValue(n),
+    name: n, set: !!keyValue(n), placeholder: !!process.env[n] && !keyValue(n), setAt: meta[n]?.setAt || null,
     source: file[n] !== undefined ? 'secrets file' : process.env[n] ? 'environment' : null,
     usedBy: Object.entries(cfg.providers).filter(([, p]) => p.apiKeyEnv === n).map(([k]) => k),
   }));

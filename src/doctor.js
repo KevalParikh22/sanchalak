@@ -3,12 +3,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { validateConfig, providerPermissions, readOnlyEnforced, optionalNoKey, providerLocation } from './config.js';
+import { validateConfig, providerPermissions, readOnlyEnforced, optionalNoKey, providerLocation, secretsMeta, GLOBAL_SECRETS } from './config.js';
 import { localWindow } from './local.js';
 import { CLI_PRESETS, CONTROLLERS } from './presets.js';
 import { testProvider, testPermissions } from './providers.js';
 import { checkControllerFiles, allControllers, controllerErrors } from './controllers.js';
-import { GLOBAL_DIR, which, keyValue, untilText } from './util.js';
+import { GLOBAL_DIR, which, keyValue, untilText, loadEnvFile } from './util.js';
 import { getCooldowns } from './cooldowns.js';
 import { detectVerify, missingVerifyTools } from './verify.js';
 
@@ -56,6 +56,15 @@ export async function doctorData(cfg, { live = false } = {}) {
   }
   const errs = validateConfig(cfg);
   const ctrlIssues = checkControllerFiles(cfg.root, cfg.controller || 'claude-code');
+  const meta = secretsMeta();
+  const secretNames = Object.keys(loadEnvFile(GLOBAL_SECRETS));
+  const maxAgeDays = cfg.settings?.keyMaxAgeDays ?? 180;
+  for (const name of secretNames) {
+    const setAt = Date.parse(meta[name]?.setAt);
+    if (!Number.isFinite(setAt)) continue;
+    const days = Math.floor((Date.now() - setAt) / 86400000);
+    if (days > maxAgeDays) ctrlIssues.push({ level: 'warn', file: GLOBAL_SECRETS, problem: `${name} was set ${days} days ago`, fix: `rotate it at the provider, then: sanchalak keys set ${name}` });
+  }
   if (process.platform !== 'win32') {
     for (const [file, fix, problem] of [
       [GLOBAL_DIR, `chmod 700 ${GLOBAL_DIR}`, 'others on this machine can list this folder'],
