@@ -10,6 +10,7 @@ import { compactDiff } from './diffview.js';
 import { providerKind, readOnlyEnforced } from './config.js';
 import { agreeFindings, swarmVerdict } from './swarm.js';
 import { estimateCost } from './usage.js';
+import { redactLoaded } from './packet.js';
 
 function addUsage(total, res, provider) {
   if (res?.tokens) for (const [key, value] of Object.entries(res.tokens)) if (value != null) total.tokens[key] = (total.tokens[key] || 0) + value;
@@ -145,7 +146,7 @@ export async function independentReview({ work, base, worker, workerModel, secti
   for (const c of candidates.slice(0, 2)) {
     const res = await runProvider(c.name, c.p, { mode: 'read', prompt, system, cwd: work, runDir, quotaRe, timeoutMs });
     addUsage(usage, res, c.p);
-    fs.writeFileSync(path.join(runDir, `review-${c.name}.log`), res.log || '');
+    fs.writeFileSync(path.join(runDir, `review-${c.name}.log`), redactLoaded(res.log || ''));
     if (!res.ok) continue;
     fs.writeFileSync(path.join(runDir, 'review.md'), res.text);
     const parsed = parseReviewAnswer(res.text, (deps.changedRanges || changedRanges)(work, base));
@@ -174,12 +175,12 @@ export async function swarmReview({ work, base, worker, workerModel, section, re
     try {
       const res = await runProvider(c.name, c.p, { mode: 'read', ...review, cwd: work, runDir, quotaRe, timeoutMs });
       addUsage(usage, res, c.p);
-      fs.writeFileSync(path.join(runDir, `review-${c.name}.log`), res.log || '');
+      fs.writeFileSync(path.join(runDir, `review-${c.name}.log`), redactLoaded(res.log || ''));
       if (!res.ok) return null;
       fs.writeFileSync(path.join(runDir, `review-${c.name}.md`), res.text);
       return { name: c.name, family: c.family, ...parseReviewAnswer(res.text, ranges) };
     } catch (e) {
-      fs.writeFileSync(path.join(runDir, `review-${c.name}.log`), String(e?.message || e));
+      fs.writeFileSync(path.join(runDir, `review-${c.name}.log`), redactLoaded(String(e?.message || e)));
       return null;
     }
   }));
