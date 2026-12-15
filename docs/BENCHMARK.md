@@ -129,3 +129,24 @@ Same suite, three runs of each condition. Claude Code 2.1.316 (Sonnet), `--prior
 - **Without the cached rate,** Codex's tokens priced as full input came to $1.05–1.27 per run, more than Claude alone. Sanchalak's ledger now prices cached input separately.
 - **Three earlier C runs that day were invalid** and aren't counted: after the rename, the benchmark still asked for the old `/conduct-run` command, so Claude did the work itself. The runner is fixed.
 - One small suite on one repo: a check on the claim, not proof of it.
+
+## Real-repo fixes: zod and es-toolkit (2026-12-14/15)
+
+Seven merged pull requests from [zod](https://github.com/colinhacks/zod) and [es-toolkit](https://github.com/toss/es-toolkit), each given to Claude Code (Sonnet) as its issue text, and scored by the pull request's own tests (`bench/oss`). One run per setup, so each pass or fail is a single sample.
+
+| 7 single-issue fixes | Claude alone | Claude + Sanchalak (its rules decide) | Claude + Sanchalak (delegation required) |
+|---|---|---|---|
+| Passed | **4/7** | **4/7** | 2/7 |
+| Claude cost | **$1.55** | $1.64 | $2.20 |
+| Workers at list prices | — | $0 (nothing delegated) | $3.73 |
+| Total | **$1.55** | $1.64 | $5.93 |
+
+**What it shows:**
+- **On single fixes in a large repo, delegating loses.** Claude still has to read the issue, review the diff and run the tests, which costs about as much as writing the fix. Workers needed second attempts on 3 of 6 tasks and missed parts of 2 fixes Claude alone got right.
+- **Sanchalak's own rules made the right call:** left to choose, Claude kept all 7 fixes and matched Claude alone, at 5% more Claude usage.
+- So the B2 saving comes from a planned batch of tasks, where one controller turn covers many worker tasks. A single fix has nothing to spread the controller's cost over.
+
+**Read with care:**
+- The machine was heavily loaded during the delegated run (load average up to 27), and two tasks timed out.
+- Sanchalak's verify command for these repos (`pnpm run lint && pnpm run test`) couldn't run because `pnpm` isn't installed here, so workers worked without a passing check, and Claude ran the tests itself.
+- Antigravity is priced at Codex's list price; its real price may differ. The raw data is local (`bench/local/oss/`).

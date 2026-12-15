@@ -91,6 +91,8 @@ test('A scores the Claude edit; no-op fails; both conditions share prompt and to
   assert.equal(c.pass, true);
   assert.equal(seen[0].prompt, `${task.title}\n${task.text}\n\nMake the change and make sure the project's tests pass.`);
   assert.equal(seen[1].prompt.replace(/\n\nSanchalak is set up[\s\S]*$/, ''), seen[0].prompt);
+  await runTask({ task, condition: 'C', delegate: true, deps: { ...deps, init: (dir) => { fs.writeFileSync(path.join(dir, '.sanchalak-init'), 'initialized'); return { status: 0 }; } } });
+  assert.match(seen[2].prompt, /Delegate this task to a worker/);
   for (const { options } of seen) {
     assert.deepEqual(options.allowed, ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash']);
     assert.deepEqual(options.disallowed, ['WebSearch', 'WebFetch']);

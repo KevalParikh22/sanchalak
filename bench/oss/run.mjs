@@ -13,6 +13,8 @@ const ALLOWED = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash'];
 const DISALLOWED = ['WebSearch', 'WebFetch'];
 // C states that Sanchalak is available and leaves the choice to its own rules, as a real user's setup would
 const DELEGATE = 'Sanchalak is set up in this project. Use it as its rules in CLAUDE.md say: delegate the work worth delegating, and do the rest yourself.';
+// --delegate: measures the workers on real repos, whatever the routine would choose
+const FORCE = 'Sanchalak is set up in this project. Delegate this task to a worker with `sanchalak run` (do not write the fix yourself), then review the diff, run the tests and merge it as CLAUDE.md says.';
 const tail = (output) => String(output || '').trimEnd().split(/\r?\n/).slice(-60).join('\n');
 
 function command(commandText, dir, timeout) {
@@ -26,7 +28,7 @@ function initSanchalak(dir) {
   return sh(process.execPath, [path.join(ROOT, 'bin', 'sanchalak.js'), 'init', '--controller', 'claude-code', '--no-mcp'], dir, { env: cleanEnv() });
 }
 
-export async function runTask({ task, condition, model = 'sonnet', run = 1, deps = {} }) {
+export async function runTask({ task, condition, model = 'sonnet', run = 1, delegate = false, deps = {} }) {
   if (!['A', 'C'].includes(condition)) throw new Error(`invalid condition: ${condition}`);
   const makeWorkspace = deps.workspace || workspace;
   const install = deps.install || runInstall;
@@ -45,7 +47,7 @@ export async function runTask({ task, condition, model = 'sonnet', run = 1, deps
       const committed = git(work.dir, 'commit', '-qm', 'sanchalak');
       if (committed.status !== 0) throw new Error(`git commit failed: ${committed.stderr}`);
     }
-    const prompt = `${task.title}\n${task.text}\n\nMake the change and make sure the project's tests pass.${condition === 'C' ? `\n\n${DELEGATE}` : ''}`;
+    const prompt = `${task.title}\n${task.text}\n\nMake the change and make sure the project's tests pass.${condition === 'C' ? `\n\n${delegate ? FORCE : DELEGATE}` : ''}`;
     const claudeResult = await claude(work.dir, prompt, { model, allowed: ALLOWED, disallowed: DISALLOWED, timeoutMs: 45 * 60_000 });
     // a Claude call that failed (usage limit, API error) is not a fail of the task: record it as an error to rerun
     if (claudeResult.ok === false) throw new Error(`claude failed: ${String(claudeResult.result || '').slice(0, 300)}`);
@@ -57,10 +59,10 @@ export async function runTask({ task, condition, model = 'sonnet', run = 1, deps
     const pass = scored.pass && (suitePass ?? true);
     const status = scored.status === 'timeout' ? 'timeout' : (pass ? 'pass' : 'fail');
     return {
-      task: task.id, run, condition, model, pass, hiddenPass: hidden.pass,
+      task: task.id, run, condition, model, ...(delegate ? { delegate } : {}), pass, hiddenPass: hidden.pass,
       status, f2p: scored.f2p, p2p: scored.p2p,
       suitePass,
-      claude: { cost: claudeResult.cost, tokens: claudeResult.tokens, seconds: claudeResult.seconds, turns: claudeResult.turns, denied: claudeResult.denied },
+      claude: { cost: claudeResult.cost, tokens: claudeResult.tokens, seconds: claudeResult.seconds, turns: claudeResult.turns, denied: claudeResult.denied, said: String(claudeResult.result || '').slice(-1500) },
       ...(condition === 'C' ? { workers: (deps.workerUsage || workerUsage)(work.dir) } : {}),
       scoreTail: tail(`${hidden.tail || ''}${suite.tail ? `\n${suite.tail}` : ''}`),
     };
@@ -108,7 +110,7 @@ function option(argv, key, fallback) {
 async function main(argv) {
   const condition = argv[0];
   if (!['check', 'A', 'C'].includes(condition)) {
-    console.error('usage: node bench/oss/run.mjs check|A|C [--tasks a,b] [--model sonnet] [--runs 1]');
+    console.error('usage: node bench/oss/run.mjs check|A|C [--tasks a,b] [--model sonnet] [--runs 1] [--delegate]');
     return 2;
   }
   const tasksArg = option(argv, 'tasks', null);
@@ -130,7 +132,7 @@ async function main(argv) {
   // saved after every run, and one task's error doesn't stop the rest: a pilot runs for hours
   for (const task of tasks) for (let run = 1; run <= runs; run++) {
     let result;
-    try { result = await runTask({ task, condition, model, run }); }
+    try { result = await runTask({ task, condition, model, run, delegate: argv.includes('--delegate') }); }
     catch (error) { result = { task: task.id, run, condition, model, pass: false, hiddenPass: false, suitePass: null, claude: null, workers: null, error: String(error.message || error).slice(0, 2000) }; }
     results.push(result);
     fs.writeFileSync(file, `${JSON.stringify(results, null, 2)}\n`);
