@@ -30,4 +30,5 @@ test('runVerify redacts a loaded key echoed by its verify command', async () => 
   const log = fs.readFileSync(logFile, 'utf8');
   assert.doesNotMatch(log, new RegExp(key));
   assert.match(log, /\[redacted\]/);
+  assert.doesNotMatch(result.tail, new RegExp(key), 'the tail stored in the run summary is redacted too');
 });

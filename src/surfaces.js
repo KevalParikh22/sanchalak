@@ -22,6 +22,7 @@ export const ACTIONS = [
   { id: 'stats', title: 'Quality numbers: first-try accept rate, alpha gate, failure causes', cli: 'sanchalak stats [--failures]', mcp: 'sanchalak_stats', ui: 'GET /api/stats' },
   { id: 'where', title: 'Exact file:line ranges for a name or words, with tests and callers', cli: 'sanchalak where "<query>"', mcp: 'sanchalak_where', ui: { na: 'a lookup for the controller and workers, not a page' } },
   { id: 'ledger', title: 'Accepted changes and Claude/worker cost', cli: 'sanchalak ledger [--days 7] [--plan <file>]', mcp: { na: 'cost ledger is a local report: run it in the terminal' }, ui: { na: 'cost ledger is a terminal report' } },
+  { id: 'audit', title: 'Key changes and worker starts (the audit trail)', cli: 'sanchalak audit [--days 7] [--json]', mcp: { na: 'the audit trail is a local record: run it in the terminal' }, ui: { na: 'the audit trail is a terminal report' } },
   { id: 'dataset', title: 'The local training set from your accepted work', cli: 'sanchalak dataset [--json]', mcp: { na: 'the training set stays on your machine: run it in the terminal' }, ui: { na: 'the training set is a local file' } },
   { id: 'learned', title: 'What routing learned from accepted work and finished runs', cli: 'sanchalak learned [--json]', mcp: { na: 'routing outcomes are a local report: run it in the terminal' }, ui: { na: 'routing outcomes are a terminal report' } },
   { id: 'usage', title: 'Runs, tokens, cost and time per provider', cli: 'sanchalak usage', mcp: 'sanchalak_stats', ui: 'GET /api/runs' },

@@ -702,7 +702,7 @@ async function dispatchOnce(cfg, opts) {
         // a CLI worker's output as it arrives, for the running run's page (src/runs.js runDetail)
         const logBase = `${logStem}${mi ? `.${mi + 1}` : ''}${retry ? '.retry' : ''}`;
         const liveLog = path.join(runDir, `${logBase}.live.log`);
-        audit('worker.start', { provider: c.name, role, task: opts.taskId || opts.task || '', plan: opts.planPath || '', project: cfg.root });
+        audit('worker.start', { provider: c.name, role, task: opts.taskId || '', plan: opts.planPath || '', project: cfg.root });
         const slotKey = local ? `local:${(() => { try { return new URL(c.p.baseUrl).host; } catch { return c.name; } })()}` : (c.key || c.name);
         let res = kind === 'chat' && !p.model
           ? { ok: false, text: '', reason: 'no model set, and its model list could not be fetched', log: '' }

@@ -317,7 +317,7 @@ export const TEST_FILE = /(^|\/)(tests?|__tests__|spec)\/|[._-](test|spec)\.[a-z
 export async function runRepro(dir, cmd, logFile, timeoutMs = 300_000, settings = {}) {
   const r = await runSandboxed(cmd, { cwd: dir, env: codeEnv(), timeoutMs, settings });
   if (logFile) fs.writeFileSync(logFile, redactLoaded(`$ ${cmd}\n--- exit ${r.code}\n${r.stdout}\n${r.stderr}`));
-  return { status: r.code === 0 ? 'PASS' : 'FAIL', tail: `${r.stdout}\n${r.stderr}`.trim().split('\n').slice(-15).join('\n'), sandbox: r.sandbox };
+  return { status: r.code === 0 ? 'PASS' : 'FAIL', tail: redactLoaded(`${r.stdout}\n${r.stderr}`.trim().split('\n').slice(-15).join('\n')), sandbox: r.sandbox };
 }
 
 /**
