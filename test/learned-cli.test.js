@@ -4,10 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { makeRepo } from './helpers.js';
 
 function run(cwd, home, args = []) {
-  return spawnSync(process.execPath, [new URL('../bin/sanchalak.js', import.meta.url).pathname, 'learned', ...args], {
+  return spawnSync(process.execPath, [fileURLToPath(new URL('../bin/sanchalak.js', import.meta.url)), 'learned', ...args], {
     cwd, encoding: 'utf8', env: { ...process.env, SANCHALAK_HOME: home, CI: '1', NO_UPDATE_NOTIFIER: '1' },
   });
 }

@@ -27,7 +27,7 @@ test('scans run and dataset files and redacts findings while preserving modes', 
   assert.equal(JSON.stringify(findings).includes(value), false);
 
   assert.deepEqual(fixSecrets(findings, secrets), [file]);
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600); // Windows has no permission bits
   const after = fs.readFileSync(file, 'utf8');
   assert.equal(after.includes(value), false);
   assert.equal(after.includes('sk-12345678901234567890'), false);

@@ -124,8 +124,12 @@ function runCommand(command, dir) {
 export function parseVitestJson(text, dir) {
   const report = JSON.parse(text);
   const tests = {};
+  // vitest reports real paths: on macOS a /var/... workspace is /private/var/...
+  let real = dir;
+  try { real = fs.realpathSync(dir); } catch { /* keep dir */ }
   for (const file of report.testResults || []) {
-    const relative = path.relative(dir, path.resolve(dir, file.name)).split(path.sep).join('/');
+    const abs = path.resolve(dir, file.name);
+    const relative = path.relative(abs.startsWith(real + path.sep) ? real : dir, abs).split(path.sep).join('/');
     for (const assertion of file.assertionResults || []) {
       tests[`${relative} > ${assertion.fullName}`] = assertion.status;
     }

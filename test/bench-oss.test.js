@@ -319,3 +319,13 @@ test('install, score file restoration, quoting, tail truncation, and workerUsage
   fs.writeFileSync(path.join(run2, 'summary.json'), JSON.stringify({ attempts: [{ provider: 'codex-cli', tokens: { input: 1_000_000, cacheRead: 800_000, output: 10_000 } }] }));
   assert.ok(Math.abs(workerUsage(work.dir).cost - 0.6) < 1e-9);
 });
+
+test('vitest paths match when the workspace path is a symlink (macOS /var → /private/var)', { skip: process.platform === 'win32' }, () => {
+  const real = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-oss-real-'));
+  const link = `${real}-link`;
+  fs.symlinkSync(real, link);
+  try {
+    const report = JSON.stringify({ testResults: [{ name: path.join(real, 'test/a.test.js'), assertionResults: [{ fullName: 'works', status: 'passed' }] }] });
+    assert.deepEqual(parseVitestJson(report, link), { 'test/a.test.js > works': 'passed' });
+  } finally { fs.rmSync(link, { force: true }); fs.rmSync(real, { recursive: true, force: true }); }
+});
