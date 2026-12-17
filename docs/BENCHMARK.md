@@ -167,3 +167,19 @@ Seven merged pull requests from [zod](https://github.com/colinhacks/zod) and [es
 - The machine was heavily loaded during the delegated run (load average up to 27), and two tasks timed out.
 - Sanchalak's verify command for these repos (`pnpm run lint && pnpm run test`) couldn't run because `pnpm` isn't installed here, so workers worked without a passing check, and Claude ran the tests itself.
 - Antigravity is priced at Codex's list price; its real price may differ. The raw data is local (`bench/local/oss/`).
+
+## Packet on vs off, workers alone (2026-12-17)
+
+`node bench/oss/run.mjs W --provider codex-cli --setting packet=true|false`: no controller. Codex gets the issue text and the source files the real fix changed (what a plan would name), so the packet has files to pack: 1.3k–7.9k characters of code on top of a 5.8k–9.7k prompt. Seven real-repo fixes (es-toolkit, zod), two rounds per arm, scored by the hidden tests.
+
+| Codex alone, 14 runs per arm | Packet on | Packet off |
+|---|---|---|
+| Hidden tests passed | **2 of 14** | **6 of 14** |
+| Worker cost, list price, per round of 7 | $0.51 and $0.67 (one more run of $1.90 left out) | $0.75 and $0.84 |
+| Median time per task | 60 s | 99 s |
+
+**Read with care:**
+- **With the packet, Codex stopped sooner and fixed less.** It never passed a task the packet-off arm failed in both rounds: on es-toolkit-2180, -2201, zod-6660 and -6738, off passed once and on never did. zod-6738 with the packet broke 49 of 111 existing tests, both rounds.
+- About 26% cheaper per run, but more than twice as expensive per passing fix.
+- The packet text tells the worker to start from it and open other code "only when it isn't enough"; on a real repo that reads as "you have what you need".
+- 14 runs per arm is small (2 vs 6 is not significant on its own), but every task went the same way or tied. Codex marked every run PARTIAL, because its sandbox couldn't run these repos' tests.

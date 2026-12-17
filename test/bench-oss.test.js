@@ -336,3 +336,22 @@ test('vitest paths match when the workspace path is a symlink (macOS /var → /p
     assert.deepEqual(parseVitestJson(report, link), { 'test/a.test.js > works': 'passed' });
   } finally { fs.rmSync(link, { force: true }); fs.rmSync(real, { recursive: true, force: true }); }
 });
+
+test('OSS W mode: the fix files a plan would name (no tests, docs or the hidden file)', async (t) => {
+  const { fixFiles } = await import('../bench/oss/run.mjs');
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'oss-w-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const g = (...a) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { cwd: repo, encoding: 'utf8' });
+  g('init', '-q');
+  fs.writeFileSync(path.join(repo, 'a.ts'), '1');
+  g('add', '-A'); g('commit', '-qm', 'base');
+  const base = g('rev-parse', 'HEAD').stdout.trim();
+  for (const f of ['src/x.ts', 'src/tests/y.test.ts', 'src/z.spec.ts', 'README.md', '.changeset/c.md', 'h.test.ts']) {
+    fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
+    fs.writeFileSync(path.join(repo, f), '2');
+  }
+  fs.writeFileSync(path.join(repo, 'a.ts'), '2');
+  g('add', '-A'); g('commit', '-qm', 'fix');
+  const merge = g('rev-parse', 'HEAD').stdout.trim();
+  assert.deepEqual(fixFiles({ base, merge, hidden: ['h.test.ts'] }, repo).sort(), ['a.ts', 'src/x.ts']);
+});
