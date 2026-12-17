@@ -194,3 +194,21 @@ Seven merged pull requests from [zod](https://github.com/colinhacks/zod) and [es
 - **All four arms together: packet on 3 of 28, packet off 9 of 28.** The new wording didn't help (1 vs 2 of 14 before).
 - Packet off also varied between morning and afternoon (6, then 3 of 14), so single arms are noisy; the gap held in both pairs.
 - es-toolkit-2180 "timeout" is the worker's code hanging the tests (0 of 23 existing tests finished), not the machine: it happened in both packet-on rounds and once with the packet off.
+
+## B2 after the cost-aware spread (2026-12-17, evening)
+
+Three C runs, `--priority balanced`, after a batch started sending overflow to a cheap reliable route (deb062e). A is the 2026-12-14 Claude-alone runs.
+
+| B2 | Run 1 | Run 2 | Run 3 | A: Claude alone |
+|---|---|---|---|---|
+| Claude cost | $0.208 | $0.112 | $0.121 | $0.712 |
+| Workers at list prices | $0.582 | $0.488 | $0.387 | — |
+| Total | $0.790 | $0.600 | $0.508 | $0.712 |
+| Wall-clock | 230 s | 246 s | 365 s | 126 s |
+| Hidden tests | 5/5 | 5/5 | 4/5 | 15/15 (3 runs) |
+| Workers | Codex 3, Antigravity 1, OpenCode 1 | Codex 2, Antigravity 2, OpenCode 1 | OpenCode 3, Antigravity 2 | — |
+
+**What it shows:**
+- **The change didn't move T3 off Antigravity.** OpenCode (free) passes only 3 of 8 large build tasks in the usage history, so it isn't counted as reliable, and the cheap set was empty. The spread can only save when a cheap route is also reliable.
+- **Codex's ChatGPT quota ran out during run 2.** T5 fell back to Antigravity, and in run 3 OpenCode and AgentRouter took over; T2 on OpenCode failed a hidden test. The cheaper totals in runs 2–3 come from free workers, not from a better choice, and run 3 lost quality.
+- **So the binding limits are the workers' own:** one reliable cheap worker (Codex), with a plan quota, and no reliable free worker for larger tasks. Routing can't save more than that allows.
