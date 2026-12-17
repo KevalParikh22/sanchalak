@@ -401,7 +401,7 @@ async function dispatchOnce(cfg, opts) {
     }
     const notes = useWorktree ? extractSection(planText, 'Design notes') : '';
     body = useWorktree
-      ? `Plan: ${opts.planPath} (its Design notes are copied below; the file itself may not exist in your checkout)\nYour task id: ${opts.taskId}\n\n## Design notes\n${notes || '(none)'}\n\n${section}\n`
+      ? `Plan: ${opts.planPath} (its Design notes and your task are copied below, so you don't need to open it; it may not exist in your checkout)\nYour task id: ${opts.taskId}\n\n## Design notes\n${notes || '(none)'}\n\n${section}\n`
       : `Plan file: ${opts.planPath} (read its Design notes)\nYour task id: ${opts.taskId}\n\n${section}\n`;
     if (opts.task) body += `\nAdditional instructions: ${opts.task}\n`;
   } else if (opts.task) {

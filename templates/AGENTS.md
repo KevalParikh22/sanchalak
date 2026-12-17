@@ -33,7 +33,7 @@ Claude Code, Antigravity CLI, Codex CLI, OpenCode, Kimi and API models all follo
 One AI is the **controller** (default: Claude Code). It plans, delegates, reviews and commits. The others are **workers**, called through `sanchalak`.
 
 Workers:
-- Do only the task id you were given; read its plan file in `docs/plan/` first.
+- Do only the task id you were given. Your prompt already holds that task and the plan's Design notes; open the plan in `docs/plan/` only for what they point to and don't include.
 - Never `git commit`/`push`/`checkout`/`stash`/`reset`.
 - Never edit `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `HANDOFF.md`, `docs/plan/*`, `.claude/`, `.gemini/`, `.agents/`, `.sanchalak/`.
 - End with the report format given in your prompt (`## RESULT: DONE | PARTIAL | BLOCKED` …).
