@@ -8,7 +8,7 @@ This project uses **Sanchalak** to delegate work to other LLMs (Antigravity, Cod
 
 How to delegate (full playbook: `.sanchalak/ORCHESTRATOR.md`):
 - CLI: `sanchalak run <role> --plan docs/plan/<f>.md --task T3` (run in the background, since it can take minutes), or the `sanchalak_run` MCP tool.
-- When: delegate large changes (roughly 100+ new lines or several files) and separate work like tests and docs. A focused fix you have already found is cheaper to make yourself than to plan, wait for and review.
+- When: delegate a planned batch of small, well-specified tasks in one `sanchalak batch` call, plus separate work like tests and docs. That is where it saves your quota (benchmark: −85%, same results). Do a single bug fix yourself, above all one you still have to investigate: reading the issue, reviewing the diff and running the tests cost about as much as writing it (benchmark: delegating single fixes cost more and fixed fewer).
 - Roles: `build` `fix` `test` `docs` (write code) · `review` `ask` (read-only). Each role has a fallback chain the user set in `sanchalak ui`.
 - **Turn budget per task:** plan in 1–2 turns from the map (no exploring) · hand out in one `sanchalak batch` call · approve in one turn from `sanchalak diff sanchalak/<id>`, which shows the change report, test report and verify result above the compact diff · return it with `sanchalak retry <id> --note "<one line>"`, not by redoing it.
 - Approve from evidence, not trust: the verify result, the tests and the diff on that page. Open more only when something there looks wrong.

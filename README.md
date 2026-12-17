@@ -8,6 +8,8 @@
 
 ### Your coding agent plans and reviews. Free and cheap models write the code.
 
+Built for a planned batch of small tasks. A single bug fix is still best left to your coding agent alone.
+
 Formerly conductor-ai.
 
 [![CI](https://github.com/KevalParikh22/sanchalak/actions/workflows/ci.yml/badge.svg)](https://github.com/KevalParikh22/sanchalak/actions/workflows/ci.yml)
@@ -35,7 +37,7 @@ Your best agent's quota runs out fast when it types every line, and its strength
 npm install -g sanchalak     # Node 20+; or try it first: npx sanchalak demo (add --free to use only free models)
 ```
 
-**Measured, not claimed** ([benchmark](docs/BENCHMARK.md)): on five multi-file tasks, three runs each, Claude Code with Sanchalak spent **88% less** Claude quota than Claude alone ($0.09 vs $0.75), finished **13% faster** (131 s vs 150 s) and passed **15/15** hidden tests against 14/15. Codex did the winning work there; with other workers, your numbers will differ. Counting the workers at list price too (reviews included), the team's total came out about even with Claude alone ($0.70 vs $0.71) in the latest runs, and 70% slower: what you save is Claude quota, not total spend.
+**Measured, not claimed** ([benchmark](docs/BENCHMARK.md)): on a planned batch of five multi-file tasks, three runs each, Claude Code with Sanchalak spent **85% less** Claude quota than Claude alone ($0.11 vs $0.71) and passed the same **15/15** hidden tests. Counting the workers at list price too (reviews included), the team's total came out about even ($0.70 vs $0.71) and 70% slower: what you save is Claude quota, not total spend, so it pays off when Claude's limits are what stop you and the workers run on plans you already have. On seven single bug fixes in real repos (zod, es-toolkit), delegating cost more and fixed fewer than Claude alone, so Sanchalak's rules keep those with Claude.
 
 ### 🎯 Why Sanchalak
 
