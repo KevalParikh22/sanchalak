@@ -128,6 +128,23 @@ Same suite, three runs of each condition. Claude Code 2.1.316 (Sonnet), `--prior
 - **List prices, not what you pay:** on a ChatGPT or Claude subscription, both sides come out of plan limits instead.
 - **Without the cached rate,** Codex's tokens priced as full input came to $1.05–1.27 per run, more than Claude alone. Sanchalak's ledger now prices cached input separately.
 - **Three earlier C runs that day were invalid** and aren't counted: after the rename, the benchmark still asked for the old `/conduct-run` command, so Claude did the work itself. The runner is fixed.
+
+## B2 with every worker counted (2026-12-17)
+
+Three C runs, `--priority balanced`, after Sanchalak started counting Antigravity's cached input and logging review calls. A is the 2026-12-14 Claude-alone runs (not rerun).
+
+| B2, median of 3 | A: Claude alone | C: Claude + Sanchalak | Change |
+|---|---|---|---|
+| Claude cost | $0.712 | **$0.109** (0.109, 0.110, 0.109) | **−85%** |
+| Workers at list prices, reviews included | — | $0.590 (0.590, 0.568, 0.618) | |
+| **Total** | $0.712 | **$0.699** (0.699, 0.678, 0.727) | **−2%, about even** |
+| Wall-clock | **126 s** | 214 s (213, 232, 214) | 70% slower |
+| Hidden tests passed | 15/15 | 15/15 | same |
+
+**Read with care:**
+- **The −31% of 2026-12-14 understated the cost:** Antigravity's attempts and the review calls weren't counted then. Counted, Antigravity is about 65% of worker cost here (builds $0.25–0.30, reviews $0.11–0.13 per run); Codex about $0.20; OpenCode is free.
+- **Balanced priority races Antigravity on tasks Codex would have finished alone**, and a risky-looking file name (`checkout`) sent T5 to review. Both add cost without changing the result on this suite.
+- **So on list prices the team saves Claude's quota, not money,** on this suite and setup. On subscriptions (ChatGPT for Codex, Google for Antigravity) the workers' share comes out of those plans instead.
 - One small suite on one repo: a check on the claim, not proof of it.
 
 ## Real-repo fixes: zod and es-toolkit (2026-12-14/15)

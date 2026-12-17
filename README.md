@@ -35,7 +35,7 @@ Your best agent's quota runs out fast when it types every line, and its strength
 npm install -g sanchalak     # Node 20+; or try it first: npx sanchalak demo (add --free to use only free models)
 ```
 
-**Measured, not claimed** ([benchmark](docs/BENCHMARK.md)): on five multi-file tasks, three runs each, Claude Code with Sanchalak spent **88% less** Claude quota than Claude alone ($0.09 vs $0.75), finished **13% faster** (131 s vs 150 s) and passed **15/15** hidden tests against 14/15. Codex did the winning work there; with other workers, your numbers will differ.
+**Measured, not claimed** ([benchmark](docs/BENCHMARK.md)): on five multi-file tasks, three runs each, Claude Code with Sanchalak spent **88% less** Claude quota than Claude alone ($0.09 vs $0.75), finished **13% faster** (131 s vs 150 s) and passed **15/15** hidden tests against 14/15. Codex did the winning work there; with other workers, your numbers will differ. Counting the workers at list price too (reviews included), the team's total came out about even with Claude alone ($0.70 vs $0.71) in the latest runs, and 70% slower: what you save is Claude quota, not total spend.
 
 ### 🎯 Why Sanchalak
 
