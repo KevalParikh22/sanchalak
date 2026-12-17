@@ -183,3 +183,14 @@ Seven merged pull requests from [zod](https://github.com/colinhacks/zod) and [es
 - About 26% cheaper per run, but more than twice as expensive per passing fix.
 - The packet text tells the worker to start from it and open other code "only when it isn't enough"; on a real repo that reads as "you have what you need".
 - 14 runs per arm is small (2 vs 6 is not significant on its own), but every task went the same way or tied. Codex marked every run PARTIAL, because its sandbox couldn't run these repos' tests.
+
+**Reworded, and retested side by side (same afternoon).** The packet heading now says it is "a head start, not the whole picture" and asks for callers, related code and tests as usual. Both arms reran together, two rounds each, two Codex runs at a time:
+
+| Codex alone, 14 runs per arm | Packet on, new wording | Packet off, rerun |
+|---|---|---|
+| Hidden tests passed | **1 of 14** | **3 of 14** |
+| Worker cost per round of 7 | $0.67 and $0.64 | $0.59 and $0.89 |
+
+- **All four arms together: packet on 3 of 28, packet off 9 of 28.** The new wording didn't help (1 vs 2 of 14 before).
+- Packet off also varied between morning and afternoon (6, then 3 of 14), so single arms are noisy; the gap held in both pairs.
+- es-toolkit-2180 "timeout" is the worker's code hanging the tests (0 of 23 existing tests finished), not the machine: it happened in both packet-on rounds and once with the packet off.
