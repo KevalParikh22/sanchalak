@@ -10,6 +10,8 @@
 //   - under priority speed, the fastest reliable provider goes first, before the free-first rule.
 import path from 'node:path';
 import { readUsage } from './usage.js';
+import { costAtList } from './ledger.js';
+import { workerListPrice } from './prices.js';
 import { providerKind, providerLocation } from './config.js';
 import { acceptedScores, learnedScores, headroomShare } from './learned.js';
 
@@ -64,7 +66,7 @@ export function unhealthy(names, now = Date.now()) {
 }
 
 /**
- * Measured speed per provider for a role: { name: { n, okRate, median } } from successful and failed attempts in the
+ * Measured speed per provider for a role: { name: { n, okRate, median, cost } } from successful and failed attempts in the
  * last `days` days (only providers with at least `min` attempts). The median is over successful attempts.
  */
 export function speedStats(names, role, { days = 14, min = 3, now = Date.now(), size } = {}) {
@@ -77,7 +79,11 @@ export function speedStats(names, role, { days = 14, min = 3, now = Date.now(), 
     const all = recent.filter((e) => e.provider === n && e.reason !== 'quota' && !/cooldown|rate/i.test(e.reason || ''));
     if (all.length < min) continue;
     const secs = all.filter((e) => e.ok && e.seconds != null).map((e) => e.seconds).sort((a, b) => a - b);
-    out[n] = { n: all.length, okRate: all.filter((e) => e.ok).length / all.length, median: secs.length ? secs[Math.floor(secs.length / 2)] : null };
+    // cost per successful attempt: the recorded cost, else its tokens at list price; no list price (free routes) is 0
+    const price = workerListPrice(n);
+    const costs = all.filter((e) => e.ok).map((e) => e.cost ?? (price ? (e.tokens ? costAtList(e.tokens, price) : null) : 0)).filter((c) => c != null).sort((a, b) => a - b);
+    out[n] = { n: all.length, okRate: all.filter((e) => e.ok).length / all.length, median: secs.length ? secs[Math.floor(secs.length / 2)] : null,
+      cost: costs.length ? costs[Math.floor(costs.length / 2)] : null };
   }
   return out;
 }

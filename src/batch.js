@@ -110,12 +110,22 @@ export function spreadChains(cfg, items, { provider, priority } = {}) {
     // or newly working one gets tasks and gets measured); a measured, unreliable one goes last
     const cap = cfg.settings?.maxParallelPerProvider ?? ((priority || cfg.settings?.priority) === 'speed' ? 3 : 2);
     const size = taskSize({ role: t.role, mode: 'write', body: t.section || '', files: t.files || [] }).size;
-    const secs = expectedSeconds(speedStats(ready, t.role, { size }), ready);
+    const stats = speedStats(ready, t.role, { size });
+    const secs = expectedSeconds(stats, ready);
     const eta = (n) => secs(n) * (1 + 0.5 * (seen[n] || 0));
     // a provider's own limit wins (agy: 1, its quota belongs to the account); the setting is the default
     const capOf = (n) => cfg.providers?.[n]?.maxParallel ?? CLI_PRESETS[cfg.providers?.[n]?.preset]?.maxParallel ?? cap;
     const open = ready.filter((n) => (seen[n] || 0) < capOf(n));
-    const pool = open.length ? open : ready;
+    let pool = open.length ? open : ready;
+    // save/balanced: the overflow goes to a cheap reliable route, not the next-fastest pricey one (B2: Antigravity took
+    // the third task at ~$0.25 while free OpenCode sat idle). Unmeasured cost counts as cheap so new routes get tried.
+    // Within $0.10 a task of the cheapest counts as cheap too: Codex (~$0.07) stays in front of a slower free route.
+    if ((priority || cfg.settings?.priority || 'balanced') !== 'speed') {
+      const known = pool.map((n) => stats[n]?.cost).filter((c) => c != null);
+      const cheap = known.length ? Math.min(...known) : 0;
+      const thrifty = pool.filter((n) => eta(n) < Infinity && (stats[n]?.cost ?? cheap) <= Math.max(cheap * 2, cheap + 0.10));
+      if (thrifty.length) pool = thrifty;
+    }
     const first = pool.reduce((a, b) => (eta(b) < eta(a) ? b : a));
     seen[first] = (seen[first] || 0) + 1;
     return { ...t, chain: [first, ...names.filter((x) => x !== first)] };
