@@ -2,9 +2,13 @@
 //   checkTask:   is a plan task specific enough to hand to a worker? (files, checkable acceptance, verify, size)
 //   acceptance:  the task's criteria are repeated at the end of the worker's prompt, the worker answers each one with
 //                evidence in its report, and sanchalak counts the answers.
+import fs from 'node:fs';
+import path from 'node:path';
 import { taskFiles, extractTask } from './core.js';
 import { parseDuration } from './plan.js';
 import { TEST_FILE } from './gates.js';
+import { decidedRuns } from './learned.js';
+import { wilson } from './evalstats.js';
 
 const field = (section, name) => (section.match(new RegExp(`\\*\\*${name}:\\*\\*\\s*(.*)`, 'i')) || [])[1]?.trim() || '';
 const placeholder = (s) => !s || /^(\.\.\.|…|-|none|tbd|todo)$/i.test(s.trim()) || /^<[^>]*>$/.test(s.trim());
@@ -13,8 +17,12 @@ const placeholder = (s) => !s || /^(\.\.\.|…|-|none|tbd|todo)$/i.test(s.trim()
 const VAGUE = /^(it |everything |all |code )?(works?( correctly| fine| as expected)?|done|complete[d]?|finished|ok(ay)?|as expected|no (errors?|bugs?)|tests? (pass(es)?|green)|implemented|looks good|is correct|feature works?)\.?$/i;
 const SELF_HINT = 'small: one file and a short task. If you have already found the fix, make it yourself; a worker costs you extra turns to plan, wait for and review.';
 
-/** A nudge for tasks small enough to do without handing them to a worker. */
-export function selfHint(section) {
+/**
+ * A nudge for tasks small enough to do without handing them to a worker. `record` (smallTaskRecord) is the delegation
+ * threshold (6b): with 5+ decided small tasks in this project, its first-pass acceptance decides the hint. Workers
+ * that get small tasks right drop it (hand them out with the rest); workers that don't make it firmer.
+ */
+export function selfHint(section, record) {
   section = String(section || '');
   const role = field(section, 'role').split(/[\s|,]/)[0] || 'build';
   if (!['fix', 'build'].includes(role)) return null;
@@ -22,7 +30,29 @@ export function selfHint(section) {
   if (files.length > 1 || section.length >= 700) return null;
   const eta = field(section, 'eta');
   if (eta && parseDuration(eta) > 15 * 60_000) return null;
-  return SELF_HINT;
+  if (!record || record.n < 5) return SELF_HINT;
+  const { low, high } = wilson(record.accepted, record.n);
+  const seen = `${record.accepted} of ${record.n} small tasks handed out here were accepted on the first try`;
+  if (low >= 0.7) return null;
+  if (high < 0.5) return `small: only ${seen}. Do it yourself.`;
+  return `${SELF_HINT} (${seen}.)`;
+}
+
+/**
+ * How this project's small build/fix tasks fared when handed out: { accepted, n }, one count per plan task (a task
+ * that needed a retry is not accepted). Small is judged from the task in its plan, as selfHint does.
+ */
+export function smallTaskRecord(root, { days = 60, now } = {}) {
+  const plans = new Map(), tasks = new Map();
+  for (const r of decidedRuns(root, { days, ...(now ? { now } : {}) })) {
+    const { plan, task } = r.summary;
+    if (!r.decided || !['build', 'fix'].includes(r.role) || !plan || !task) continue;
+    if (!plans.has(plan)) { let text = null; try { text = fs.readFileSync(path.resolve(root, plan), 'utf8'); } catch { /* plan gone */ } plans.set(plan, text); }
+    const section = plans.get(plan) && extractTask(plans.get(plan), task);
+    if (!section || !selfHint(section)) continue;
+    tasks.set(r.task, tasks.get(r.task) || r.accepted);
+  }
+  return { accepted: [...tasks.values()].filter(Boolean).length, n: tasks.size };
 }
 
 /** The task's acceptance criteria: the items under `- **acceptance:**` (or text on the same line). */
@@ -71,7 +101,7 @@ export function checkTask(section, { verifyCmd = '', maxFiles = 4 } = {}) {
 }
 
 /** Every task in a plan (or just `ids`) with its problems. */
-export function checkPlan(planText, { ids, verifyCmd, maxFiles } = {}) {
+export function checkPlan(planText, { ids, verifyCmd, maxFiles, record } = {}) {
   planText = String(planText ?? '').replace(/\r\n?/g, '\n'); // Windows line endings (CRLF) read like LF
   return (ids?.length ? ids : planTaskIds(planText)).map((id) => {
     const section = extractTask(planText, id);
@@ -81,7 +111,7 @@ export function checkPlan(planText, { ids, verifyCmd, maxFiles } = {}) {
       title: (section.split('\n')[0].match(/[:—–-]\s*(.+)$/) || [])[1]?.trim() || '',
       role: field(section, 'role').split(/[\s|,]/)[0] || 'build',
       problems: checkTask(section, { verifyCmd, maxFiles }),
-      hint: selfHint(section),
+      hint: selfHint(section, record),
     };
   });
 }

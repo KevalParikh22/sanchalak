@@ -10,7 +10,7 @@ import { listWorktrees, removeWorktree, readWorktreeMeta } from '../src/worktree
 import { listSkills, setSkillOn, newSkill, addSkill, githubSkills, installGithubSkills, removeSkill, syncSkills, globalSkillsDir, projectSkillsDir } from '../src/skills.js';
 import { statusReport, statusData } from '../src/status.js';
 import { runVerify, detectVerify, verifyToolWarning } from '../src/verify.js';
-import { checkPlan, formatPlanCheck, planWarnings, selfHint } from '../src/plancheck.js';
+import { checkPlan, formatPlanCheck, planWarnings, selfHint, smallTaskRecord } from '../src/plancheck.js';
 import { listEvals, checkEvals, runEvals, formatEvals, loadResult } from '../src/evals.js';
 import { failureStats, formatFailureStats, qualityStats, formatQualityStats } from '../src/stats.js';
 import { readLessons, addLesson, removeLesson, promoteLesson, GUIDANCE, promotable, PROMOTE_AT } from '../src/lessons.js';
@@ -696,7 +696,7 @@ async function main() {
       const file = o._[1];
       const abs = path.resolve(cfg.root, file);
       if (!fs.existsSync(abs)) throw new UsageError(`plan not found: ${file}`);
-      const rows = checkPlan(fs.readFileSync(abs, 'utf8'), { ids: o.task ? String(o.task).split(',').map((x) => x.trim()).filter(Boolean) : undefined, verifyCmd: detectVerify(cfg.root, cfg.settings), maxFiles: cfg.settings.maxTaskFiles || 4 });
+      const rows = checkPlan(fs.readFileSync(abs, 'utf8'), { ids: o.task ? String(o.task).split(',').map((x) => x.trim()).filter(Boolean) : undefined, verifyCmd: detectVerify(cfg.root, cfg.settings), maxFiles: cfg.settings.maxTaskFiles || 4, record: smallTaskRecord(cfg.root) });
       if (!rows.length) throw new UsageError(`no tasks found in ${file} (expected headings like "### T1: title")`);
       const warns = planWarnings(fs.readFileSync(abs, 'utf8'));
       const verifyWarn = verifyToolWarning(detectVerify(cfg.root, cfg.settings), cfg.root);
@@ -803,7 +803,7 @@ async function main() {
       if (o.plan && o.task) {
         section = extractTask(fs.readFileSync(path.resolve(cfg.root, o.plan), 'utf8'), o.task);
         if (!section) throw new UsageError(`task "${o.task}" not found in ${o.plan}`);
-        hint = selfHint(section);
+        hint = selfHint(section, smallTaskRecord(cfg.root));
         role ||= (section.match(/\*\*role:\*\*\s*(\w+)/i) || [])[1];
         files.push(...taskFiles(section));
       }
