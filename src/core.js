@@ -461,7 +461,7 @@ async function dispatchOnce(cfg, opts) {
   };
   let packet;
   const packetFor = () => {
-    if (settings.packet === false) return '';
+    if (settings.packet !== true) return ''; // off by default: Codex passed 9/28 without it, 3/28 with it (docs/BENCHMARK.md)
     return packet ??= timed('context', () => taskPacket(work, {
       files: [...(opts.files || []), ...taskFiles(section)].flatMap(expandBraces).filter((f) => !withheld(work, f, settings.protectedPaths || [])), text: `${section}\n${body}`, budget: settings.packetBytes || 8000, secrets: secretValues(cfg),
     }));

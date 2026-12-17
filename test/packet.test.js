@@ -89,7 +89,7 @@ test('tokens remains exported for packet matching', () => {
   assert.ok(tokens('where does targetThing live').includes('targetThing'));
 });
 
-test('write agent prompts include the packet unless settings.packet is false, and read prompts omit it', async () => {
+test('write agent prompts include the packet only when settings.packet is true, and read prompts omit it', async () => {
   const { loadConfig } = await import('../src/config.js');
   const { dispatch } = await import('../src/core.js');
   const run = async (packetSetting, extraOpts = {}, extraSettings = {}) => {
@@ -104,12 +104,13 @@ test('write agent prompts include the packet unless settings.packet is false, an
     const prompt = fs.readFileSync(path.join(repo.dir, summary.runDir, 'codex-cli.prompt.md'), 'utf8');
     return prompt;
   };
-  const writePrompt = await run(undefined);
+  assert.doesNotMatch(await run(undefined), /# Packet:/, 'off by default');
+  const writePrompt = await run(true);
   assert.match(writePrompt, /# Packet: a head start, not the whole picture/);
   assert.ok(writePrompt.indexOf('## Context') < writePrompt.indexOf('# Packet: a head start, not the whole picture'));
   assert.doesNotMatch(await run(false), /# Packet: a head start, not the whole picture/);
-  assert.doesNotMatch(await run(undefined, { role: 'ask', files: ['src/small.js'], task: 'explain small' }), /# Packet: a head start, not the whole picture/);
-  const tinyBudgetPrompt = await run(undefined, {}, { packetBytes: 100 });
+  assert.doesNotMatch(await run(true, { role: 'ask', files: ['src/small.js'], task: 'explain small' }), /# Packet: a head start, not the whole picture/);
+  const tinyBudgetPrompt = await run(true, {}, { packetBytes: 100 });
   assert.match(tinyBudgetPrompt, /Not included \(read these ranges if you need them\):/);
 });
 
