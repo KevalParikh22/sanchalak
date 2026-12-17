@@ -172,6 +172,7 @@ In your controller, inside the project:
 **From the terminal instead:**
 - `sanchalak build --plan docs/plan/x.md --task T1 --worktree`
 - `sanchalak batch --plan docs/plan/x.md --tasks T1,T2,T3`
+- `sanchalak batch --plan docs/plan/x.md --all` runs every task in dependency order and merges each one that passes. When a merge conflicts or breaks verify, Sanchalak undoes it, brings the task's branch up to date, and sends it back to its worker once with a note. A second failure stops the batch. Turn this off with `settings.mergeRetry: false`.
 - `sanchalak review`
 
 ### Compare and repeat work

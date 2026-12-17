@@ -24,7 +24,7 @@ const plan = (...tasks) => `# Plan\n## Open questions\n- [x] none\n## Tasks\n${t
 // the worktree's folder names the task. A task with dependencies records which earlier files it could see, so the test
 // can tell it started from the merged code. MERGE_SHARED=1: every task writes the same file (a conflict).
 const worker = `let p='';process.stdin.on('data',d=>p+=d).on('end',()=>{const id=require('path').basename(process.cwd()).replace(/-h$/,'');
-  const f=process.env.MERGE_SHARED?'src/shared.js':'src/'+id+'.js';const saw=['T1','T2'].filter(x=>fs.existsSync('src/'+x+'.js')).join(',');
+  const f=process.env.MERGE_SHARED?'src/shared.js':'src/'+id+'.js';if(process.env.MERGE_LAZY&&fs.existsSync(f)&&fs.readFileSync(f,'utf8').includes('<<<<<<<')){fs.writeFileSync(args[args.indexOf('-o')+1],'## RESULT: DONE\\n## Files changed\\n- none\\n## Checks run\\n- true\\n## Acceptance\\n- [x] 1. exists — evidence: '+f+':1\\n');return;}const saw=['T1','T2'].filter(x=>fs.existsSync('src/'+x+'.js')).join(',');
   setTimeout(()=>{const o=args[args.indexOf('-o')+1];fs.mkdirSync('src',{recursive:true});fs.writeFileSync(f,'// '+id+' saw '+saw+'\\n');
   fs.writeFileSync(o,'## RESULT: DONE\\n## Files changed\\n- '+f+'\\n## Checks run\\n- true\\n## Acceptance\\n- [x] 1. exists — evidence: '+f+':1\\n');},150);});`;
 fakeBins({ 'm-a': worker, 'm-b': worker });
@@ -60,13 +60,50 @@ test('batch --all: runs every worker task, starts T3 after T1 and T2 are merged,
   assert.match(formatBatch(b), /merged: [0-9a-f]+, verify passed on the merged code/);
 });
 
-test('batch --merge stops at a conflict: the merge is undone, the checkout is clean, dependents never start', async () => {
+test('batch --merge: a conflict goes back to the task once; it takes in the branch, resolves the markers, and merges', async () => {
+  clearCooldowns();
+  process.env.MERGE_SHARED = '1';
+  try {
+    const { dir, git } = repo(plan(task('T1', 'none', 'src/T1.js'), task('T2', 'none', 'src/T2.js'), task('T3', 'T1, T2', 'src/shared.js')));
+    const events = [];
+    const b = await runBatch(cfgFor(dir), { planPath: 'docs/plan/p.md', tasks: ['T1', 'T2', 'T3'], merge: true, concurrency: 2, allowScope: true, onEvent: (e) => events.push(e) });
+    assert.equal(b.exitCode, 0, formatBatch(b));
+    assert.equal(b.merged, 3);
+    const retried = b.results.filter((r) => r.mergeRetry);
+    assert.equal(retried.length, 1, formatBatch(b));
+    assert.deepEqual(retried[0].mergeRetry.conflicted, ['src/shared.js']);
+    assert.ok(events.some((e) => e.type === 'merge-retry' && e.why === 'conflict'));
+    assert.match(formatBatch(b), /merge conflicted \(conflict in src\/shared\.js\); sent back to the task once/);
+    assert.match(retried[0].summary.note, /conflicts are committed with their markers .* in: src\/shared\.js/, 'the worker was told what to fix');
+    assert.ok(!/^(<{7}|>{7})/m.test(fs.readFileSync(path.join(dir, 'src/shared.js'), 'utf8')), 'no markers reach the branch');
+    assert.equal(git('status', '--porcelain', '--untracked-files=no').trim(), '');
+  } finally { delete process.env.MERGE_SHARED; }
+});
+
+test('batch --merge: a retry that leaves the conflict markers is not merged, and the batch stops', async () => {
+  clearCooldowns();
+  process.env.MERGE_SHARED = '1'; process.env.MERGE_LAZY = '1';
+  try {
+    const { dir, git } = repo(plan(task('T1', 'none', 'src/T1.js'), task('T2', 'none', 'src/T2.js')));
+    const b = await runBatch(cfgFor(dir), { planPath: 'docs/plan/p.md', tasks: ['T1', 'T2'], merge: true, concurrency: 2, allowScope: true });
+    assert.equal(b.exitCode, 3, formatBatch(b));
+    assert.equal(b.merged, 1);
+    const r = b.results.find((x) => x.mergeRetry);
+    assert.equal(r.merge.status, 'not-merged');
+    assert.match(r.merge.why, /left conflict markers/);
+    assert.match(formatBatch(b), /conflict markers are still in src\/shared\.js/);
+    assert.ok(git('for-each-ref', '--format=%(refname:short)', 'refs/heads/sanchalak').includes(`sanchalak/${r.task}`), 'its branch is kept for you');
+    assert.ok(!/^<{7}/m.test(fs.readFileSync(path.join(dir, 'src/shared.js'), 'utf8')));
+  } finally { delete process.env.MERGE_SHARED; delete process.env.MERGE_LAZY; }
+});
+
+test('batch --merge with mergeRetry off stops at a conflict: the merge is undone, the checkout is clean, dependents never start', async () => {
   clearCooldowns();
   process.env.MERGE_SHARED = '1';
   try {
     // the plan doesn't say T1 and T2 share a file, so they run at once and the second merge conflicts
     const { dir, git } = repo(plan(task('T1', 'none', 'src/T1.js'), task('T2', 'none', 'src/T2.js'), task('T3', 'T1, T2', 'src/shared.js')));
-    const b = await runBatch(cfgFor(dir), { planPath: 'docs/plan/p.md', tasks: ['T1', 'T2', 'T3'], merge: true, concurrency: 2, allowScope: true });
+    const b = await runBatch(cfgFor(dir, { mergeRetry: false }), { planPath: 'docs/plan/p.md', tasks: ['T1', 'T2', 'T3'], merge: true, concurrency: 2, allowScope: true });
     assert.equal(b.exitCode, 3);
     assert.equal(b.merged, 1);
     const conflict = b.results.find((r) => r.merge?.status === 'conflict');
@@ -99,7 +136,9 @@ test('batch --merge: a failing verify on the merged code keeps that merge, says 
   const b = await runBatch(cfgFor(dir, { verify: `node -e "process.exit(require('child_process').execSync('git log --merges --oneline').toString().trim() ? 1 : 0)"` }), { planPath: 'docs/plan/p.md', tasks: ['T1', 'T2'], merge: true });
   assert.equal(b.exitCode, 3);
   assert.equal(b.results[0].merge.status, 'verify-failed');
+  assert.equal(b.results[0].mergeRetry.first, 'verify-failed', 'sent back once before the batch stopped');
   assert.ok(b.results[1].blocked);
+  assert.match(formatBatch(b), /merge broke verify .*sent back to the task once/);
   assert.match(formatBatch(b), /verify FAILED on the merged code .*git reset --hard HEAD~1/);
 });
 

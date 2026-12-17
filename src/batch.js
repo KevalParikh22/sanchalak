@@ -171,6 +171,50 @@ export async function mergeTask(cfg, s, { emit, keepWorktree } = {}) {
   return { status: 'merged', branch: wt.branch, commit: head, verify: v.status };
 }
 
+const MARKERS = /^(<{7}|>{7})( |$)/m;
+// a commit in a worktree: as the user when git knows who they are, else as sanchalak (like commitWorktree)
+const gitCommitIn = (dir, args) => { try { return gitIn(dir, args); } catch { return gitIn(dir, ['-c', 'user.name=sanchalak', '-c', 'user.email=sanchalak@localhost', ...args]); } };
+
+/**
+ * Step 4: a merge that conflicts or breaks verify goes back to the task, once, instead of stopping the batch. The
+ * failed merge is undone (only sanchalak's own merge commit, with reset --keep, which refuses to touch the user's
+ * edits); the task's branch takes in the current branch, so the worker sees the code it has to fit, and a conflict
+ * is committed with its markers so the diff vs base stays the task's own. → { worktreeId, note, conflicted } or null
+ * when it can't be set up (then the batch stops, as before).
+ */
+export function prepareMergeRetry(cfg, s, m) {
+  const wt = s?.worktree;
+  if (!wt?.dir || !fs.existsSync(wt.dir) || !['conflict', 'verify-failed'].includes(m?.status)) return null;
+  const id = String(wt.id).replace(/-(s\d+|h\d*)$/, '');
+  try {
+    if (m.status === 'verify-failed') {
+      if (gitIn(cfg.root, ['rev-parse', '--short', 'HEAD']).trim() !== m.commit) return null; // HEAD moved on: not ours to undo
+      gitIn(cfg.root, ['reset', '--keep', 'HEAD~1']);
+    }
+    const target = gitIn(cfg.root, ['rev-parse', 'HEAD']).trim();
+    const branch = gitIn(cfg.root, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+    let conflicted = [], behind = true;
+    try { gitIn(cfg.root, ['merge-base', '--is-ancestor', target, wt.branch]); behind = false; } catch { /* the branch moved on */ }
+    try {
+      gitCommitIn(wt.dir, ['merge', '--no-edit', '-m', `sanchalak: ${id} takes in ${branch} (${target.slice(0, 7)})`, target]);
+    } catch {
+      conflicted = gitIn(wt.dir, ['diff', '--name-only', '--diff-filter=U']).trim().split('\n').filter(Boolean);
+      if (!conflicted.length) { try { gitIn(wt.dir, ['merge', '--abort']); } catch { /* none */ } return null; }
+      gitIn(wt.dir, ['add', '-A']);
+      gitCommitIn(wt.dir, ['commit', '-q', '--no-verify', '-m', `sanchalak: ${id} takes in ${branch} (${target.slice(0, 7)}), conflicts left for the worker`]);
+    }
+    const note = conflicted.length
+      ? `Your work on ${id} passed its checks, but it conflicted with work merged into ${branch} since you started. That code is now merged into this checkout, and the conflicts are committed with their markers (<<<<<<<, =======, >>>>>>>) in: ${conflicted.join(', ')}. Resolve each one so both changes work, remove every marker, and stay inside your task.`
+      : `Your work on ${id} passed its checks in your checkout, but ${behind ? `after merging it with work merged into ${branch} since you started, ` : `merged into ${branch}, `}the verify command \`${m.cmd}\` failed:\n\`\`\`\n${String(m.tail || '').slice(-1500)}\n\`\`\`\n${behind ? 'That code is now merged into this checkout. ' : ''}Make your change pass it, inside your task's files.`;
+    return { worktreeId: wt.id, note, conflicted, first: m.status };
+  } catch { return null; }
+}
+
+/** Conflict markers left in these files on a branch (after a retried conflict). */
+export function leftMarkers(root, ref, files) {
+  return files.filter((f) => { try { return MARKERS.test(gitIn(root, ['show', `${ref}:${f}`])); } catch { return false; } });
+}
+
 /** Set `status: done` for these tasks in the plan and commit it when the plan is tracked. → the ids changed. */
 export function markDone(root, planPath, ids) {
   const abs = path.resolve(root, planPath);
@@ -232,7 +276,7 @@ export async function runBatch(cfg, { planPath, tasks, role, provider, concurren
     }
   }, Number(cfg.settings?.hedgeCheckMs ?? 2000));
   monitor?.unref?.();
-  const runOne = async (t, emit) => {
+  const runOne = async (t, emit, more = {}) => {
     const base = { role: t.role, planPath, taskId: t.id, priority: prio, deferReview: true, note, noVerify, allowUnverified, allowScope, allowWeakPlan, noEscalate, allowNoRepro, review, noReview, timeoutMs, tokenBudget, worktree: true, replace, allowOpenQuestions, pair, onEvent: emit };
     const size = taskSize({ role: t.role, mode: 'write', body: t.section || '', files: t.files || [] }).size;
     const r = { start: Date.now(), primary: t.chain[0], chain: t.chain, role: t.role, size, tries: [], done: false };
@@ -246,7 +290,7 @@ export async function runBatch(cfg, { planPath, tasks, role, provider, concurren
       r.tries.push(x);
       wake();
     };
-    launch(t.chain[0], { chain: t.chain }, t.id);
+    launch((more.chain || t.chain)[0], { chain: t.chain, ...more }, more.worktreeId || t.id);
     r.startHedge = (to, from = r.primary) => {
       r.hedgeFrom ??= from; // the summary names who was slow when the first hedge started
       emit({ type: 'hedge', provider: to, from });
@@ -289,17 +333,42 @@ export async function runBatch(cfg, { planPath, tasks, role, provider, concurren
   let active = 0, merging = Promise.resolve(), mergesPending = 0, stop = null;
   const reviews = [];
   const waits = new Map();
+  let pump = () => {}; // set below; a merge retry restarts the scheduler when it ends
   const doMerge = async (i, keepWorktree) => {
     const r = results[i], t = work[i];
     if (stop) { r.merge = { status: 'not-merged', why: `stopped after ${stop}` }; state[t.id] = 'failed'; return; }
     try {
       r.merge = await mergeTask(cfg, r.summary, { emit: (e) => onEvent?.({ ...e, task: t.id }), keepWorktree });
     } catch (e) { r.merge = { status: 'error', why: e.message }; }
-    if (r.merge.status === 'merged' || r.merge.status === 'no-changes') state[t.id] = 'merged';
-    else { state[t.id] = 'failed'; stop = `${t.id}'s merge (${r.merge.status})`; }
+    if (r.merge.status === 'merged' || r.merge.status === 'no-changes') { state[t.id] = 'merged'; return; }
+    const retry = !r.mergeRetry && cfg.settings?.mergeRetry !== false && prepareMergeRetry(cfg, r.summary, r.merge);
+    if (!retry) { state[t.id] = 'failed'; stop = `${t.id}'s merge (${r.merge.status})`; return; }
+    // back to the task with a note; the slot counts as running so the batch waits for it
+    r.mergeRetry = { first: r.merge.status, why: r.merge.why || r.merge.cmd || '', conflicted: retry.conflicted };
+    const emit = (e) => onEvent?.({ ...e, task: t.id });
+    emit({ type: 'merge-retry', why: r.mergeRetry.first });
+    state[t.id] = 'running'; active++;
+    const s0 = r.summary;
+    const chain = [s0.winner, ...t.chain.filter((n) => n !== s0.winner)].filter(Boolean);
+    runOne(t, emit, { continue: true, worktreeId: retry.worktreeId, note: `${note ? `${note}\n\n` : ''}${retry.note}`, chain, noReview: true })
+      .then((s2) => { results[i] = { ...r, summary: s2 }; }, (e) => { results[i] = { ...r, summary: undefined, error: e.message }; })
+      .then(() => {
+        active--;
+        const ri = results[i];
+        const wt2 = ri.summary?.worktree;
+        // a retry that changed nothing has no new commit, but the branch still holds the task's work (and the take-in)
+        if (wt2?.branch && !wt2.commit) { try { wt2.commit = gitIn(cfg.root, ['rev-parse', '--short', wt2.branch]).trim(); } catch { /* branch gone */ } }
+        const markers = wt2?.commit ? leftMarkers(cfg.root, wt2.branch, retry.conflicted) : [];
+        if (markers.length && ri.summary) ri.summary.warnings.push(`conflict markers are still in ${markers.join(', ')}`);
+        if (accepts(ri) && !markers.length) {
+          mergesPending++;
+          merging = merging.then(() => doMerge(i)).finally(() => { mergesPending--; pump(); });
+        } else { state[t.id] = 'failed'; ri.merge = { status: 'not-merged', why: `sent back after the merge ${r.mergeRetry.first}, and the retry ${markers.length ? 'left conflict markers' : 'did not pass'}` }; stop ||= `${t.id}'s merge (${r.mergeRetry.first}, retried)`; }
+        pump();
+      });
   };
   await new Promise((done) => {
-    const pump = () => {
+    pump = () => {
       for (let i = 0; i < work.length; i++) {
         const t = work[i];
         if (state[t.id] !== 'pending') continue;
@@ -387,6 +456,7 @@ export function formatBatch(b) {
     const mark = { done: '✓', partial: '⚠', 'out-of-scope': '⚠', unverified: '?', 'verify-failed': '✗' }[r.outcome] || '✓';
     const why = r.outcome === 'partial' ? ` · ${(s.status || '').replace(/^#+\s*/, '').trim() || 'partly done: see its report'}` : r.outcome === 'out-of-scope' ? ` · outside its files: ${s.scope.outside.join(', ')}` : '';
     L.push(`${r.task.padEnd(6)} ${mark} ${s.winner} · ${v}${s.verify?.scope === 'task' ? ' (task)' : ''} · ${c} · ${s.changed.length} file(s)${why}`);
+    if (r.mergeRetry) L.push(`         merge ${r.mergeRetry.first === 'conflict' ? 'conflicted' : 'broke verify'} (${r.mergeRetry.why}); sent back to the task once`);
     if (r.merge) L.push(`         ${{ merged: `merged: ${r.merge.commit}${r.merge.verify === 'PASS' ? ', verify passed on the merged code' : r.merge.verify === 'SKIPPED' ? ', no verify command' : ''}`, 'no-changes': 'nothing to merge (no changes)',
       conflict: `NOT MERGED: ${r.merge.why}. Merge it yourself: git merge --no-ff ${r.merge.branch}`, 'verify-failed': `MERGED as ${r.merge.commit}, but verify FAILED on the merged code (${r.merge.cmd}); the batch stopped. Fix it, or undo: git reset --hard HEAD~1`,
       'not-merged': `not merged: ${r.merge.why}`, error: `merge failed: ${r.merge.why}` }[r.merge.status]}`);
