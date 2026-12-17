@@ -11,6 +11,20 @@ import { accountEnv } from './accounts.js';
  * @typedef {{ok:boolean, text:string, reason?:string, retryAfterSec?:number, log:string}} Attempt
  */
 
+/**
+ * A Codex worker gets its shell and file tools only: every plugin and MCP server in the Codex config it runs
+ * with (browser, computer use, documents…) is switched off for the run. They cost tokens on every call, and a
+ * coding worker has no business driving a browser or the desktop.
+ */
+export function codexToolsOffArgs(codexHome) {
+  let text = '';
+  try { text = fs.readFileSync(path.join(codexHome, 'config.toml'), 'utf8'); } catch { return []; }
+  const out = [];
+  // top-level tables only: [mcp_servers.x.env] is part of x, not a server
+  for (const m of text.matchAll(/^[ \t]*\[((?:plugins|mcp_servers)\.(?:"[^"\n]+"|[\w-]+))\][ \t]*(?:#.*)?$/gm)) out.push('-c', `${m[1]}.enabled=false`);
+  return out;
+}
+
 function expandArgs(template, vars, modelArgs) {
   const out = [];
   for (const a of template) {
@@ -214,9 +228,11 @@ async function runCliOnce(name, p, { mode, prompt, cwd, timeoutMs, idleTimeoutMs
   const gatewayArgs = gw ? ['-c', `model_provider="${gw}"`, '-c', `model_providers.${gw}.name=${JSON.stringify(p.label || gw)}`,
     '-c', `model_providers.${gw}.base_url=${JSON.stringify(p.baseUrl)}`, '-c', `model_providers.${gw}.env_key=${JSON.stringify(p.apiKeyEnv)}`,
     '-c', `model_providers.${gw}.wire_api="responses"`] : [];
-  const args = expandArgs(template, { prompt: promptArg, promptFile, outFile, ioDir: path.dirname(promptFile), cwd: realCwd, model: p.model, sessionSettings, gatewayArgs,
-    timeout: timeoutMs ? `${Math.max(1, Math.round(timeoutMs / 60_000))}m` : '0' }, preset.modelArgs || []);
   const env = workerEnv(preset, mode, realCwd, accountEnv(p.preset, account));
+  // the Codex home this run uses (an account's own, or the user's)
+  const toolsOff = preset.bin === 'codex' ? codexToolsOffArgs(env.CODEX_HOME || path.join(os.homedir(), '.codex')) : [];
+  const args = expandArgs(template, { prompt: promptArg, promptFile, outFile, ioDir: path.dirname(promptFile), cwd: realCwd, model: p.model, sessionSettings,
+    gatewayArgs: [...gatewayArgs, ...toolsOff], timeout: timeoutMs ? `${Math.max(1, Math.round(timeoutMs / 60_000))}m` : '0' }, preset.modelArgs || []);
   let context = prompt.length + 40_000, estimate = 0, pending = '', budgetStopped = false;
   const budgeted = preset.output === 'codex-json' && Number(tokenBudget) > 0;
   const controller = new AbortController();
