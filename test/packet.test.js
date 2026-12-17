@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { isolateHome, makeRepo, fakeBins } from './helpers.js';
+import './isolate.js';
+import { makeRepo, fakeBins } from './helpers.js';
 import { redactSecrets, taskPacket } from '../src/packet.js';
 import { tokens } from '../src/where.js';
 
-isolateHome();
 fakeBins({ codex: `const out=args[args.indexOf('-o')+1];fs.writeFileSync(out,'## RESULT: DONE\\n## Files changed\\n- (none)\\n## Notes\\n- no change needed');process.stdout.write('');` });
 
 test('packet includes short files whole and names importing tests', () => {

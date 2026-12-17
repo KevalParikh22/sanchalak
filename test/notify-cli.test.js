@@ -1,10 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { isolateHome } from './helpers.js';
+import './isolate.js';
 import { batchMessage, notify } from '../src/notify.js';
-
-isolateHome();
 
 async function server() {
   const bodies = [];
