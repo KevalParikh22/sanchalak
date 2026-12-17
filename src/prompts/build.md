@@ -15,4 +15,4 @@ End your final message with exactly:
 ## Checks run
 - command → pass/fail (key error lines if failed)
 ## Notes
-- assumptions, open questions, out-of-scope problems noticed
+- assumptions, open questions, out-of-scope problems noticed (or `- none`)

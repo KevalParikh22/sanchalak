@@ -20,6 +20,22 @@ export const isProtected = (p, extra = []) => {
  * Findings or notes the worker wrote before that line are kept too, and a bare "VERDICT: CHANGES_REQUESTED"
  * (or a PARTIAL/BLOCKED result) with nothing after it gets the end of the output before it.
  */
+/**
+ * Markdown links to files in the checkout ([x.js](/abs/worktree/src/x.js#L12)) → plain `src/x.js:12`: the controller
+ * reads report.md, and a worktree's absolute path costs ~20 tokens every time a worker links a file.
+ */
+export function plainLinks(text, roots = []) {
+  const bases = roots.filter(Boolean).map((r) => path.resolve(r).replace(/\\/g, '/'));
+  return String(text).replace(/\[([^\]\n]*)\]\((?:file:\/\/)?(\/[^)\s]+)\)/g, (all, label, target) => {
+    const m = target.match(/^(.*?)(?:#L(\d+)(?:-L?(\d+))?|:(\d+)(?:-(\d+))?)?$/);
+    const abs = m[1].replace(/\\/g, '/');
+    const base = bases.find((b) => abs.startsWith(b + '/'));
+    if (!base) return all;
+    const line = m[2] || m[4], end = m[3] || m[5];
+    return `\`${abs.slice(base.length + 1)}${line ? `:${line}${end ? `-${end}` : ''}` : ''}\``;
+  });
+}
+
 export function trimReport(text, maxBytes = 8000) {
   const at = text.search(/^#{0,4}\s*(RESULT|VERDICT):/m);
   let r = at > 0 ? text.slice(at) : text;

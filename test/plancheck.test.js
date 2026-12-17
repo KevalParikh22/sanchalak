@@ -83,6 +83,9 @@ test('acceptance answers are counted: all met, some not, none, or never answered
   const some = readAcceptance('## Acceptance\n- [x] 1. ok — evidence: t\n- [ ] 2. b throws — not done yet', c);
   assert.deepEqual([some.met, some.unmet], [1, ['2. b throws — not done yet']]);
   assert.deepEqual(readAcceptance('## Acceptance\n- [x] 1. only one', c).unmet, ['2. b throws (not answered)']);
+  // answers by number only (the prompt asks for that): an unmet one gets its criterion back for the controller
+  assert.deepEqual(readAcceptance('## Acceptance\n- [x] 1 — evidence: t\n- [ ] 2 — no time', c).unmet, ['2. b throws — no time']);
+  assert.match(acceptancePrompt(c), /- \[x\] 1 — evidence: .*number only/s);
   assert.equal(readAcceptance('## RESULT: DONE\n## Notes\n- none', c).answered, false);
   assert.match(acceptancePrompt(c), /^\n## Before you finish[\s\S]*1\. a returns 1\n2\. b throws[\s\S]*## Acceptance/);
 });

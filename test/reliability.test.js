@@ -115,3 +115,11 @@ test('an API call returns "timeout" even when fetch ignores its abort (a stalled
     assert.ok(Date.now() - t0 < 12_000, `gave up after ${Date.now() - t0} ms`);
   } finally { globalThis.fetch = real; }
 });
+
+test('report.md: links to files in the checkout become plain relative paths; other links stay', async () => {
+  const { plainLinks } = await import('../src/files.js');
+  const r = '- [src/a.js](/w/T2/src/a.js) — x\n- [x] 2 — evidence: [a.test.js](/w/T2/test/a.test.js:14), [b](file:///w/T2/src/b.js#L48-L60), [web](https://x.y/z), [out](/etc/passwd)';
+  assert.equal(plainLinks(r, ['/w/T2', '/repo']), '- `src/a.js` — x\n- [x] 2 — evidence: `test/a.test.js:14`, `src/b.js:48-60`, [web](https://x.y/z), [out](/etc/passwd)');
+  // the evidence check still reads the plain form
+  assert.deepEqual(claimedFiles(`## RESULT: DONE\n## Files changed\n${plainLinks('- [a](/w/T2/src/a.js) — x', ['/w/T2'])}\n## Checks run\n- t`), ['src/a.js']);
+});

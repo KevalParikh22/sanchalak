@@ -34,7 +34,7 @@ import { extractTask, extractSection, openQuestions, taskFiles, expandBraces, no
 import { getCooldowns, setCooldown, modelKey, withSlot } from './cooldowns.js';
 import { outcome, EXIT_UNVERIFIED, EXIT_WAITING, unverifiedBlocks } from './outcome.js';
 import { wantsPair, runPair } from './pair.js';
-import { isProtected, trimReport, parseFileBlocks, applyFileBlocks, checkEvidence, writeRefusal } from './files.js';
+import { isProtected, trimReport, plainLinks, parseFileBlocks, applyFileBlocks, checkEvidence, writeRefusal } from './files.js';
 import { localWindow, estimateTokens } from './local.js';
 import { listAccounts, markSignedIn } from './accounts.js';
 import { workerAgentsMd, mapWithout, squeeze, thinTaskFiles } from './promptopt.js';
@@ -946,7 +946,7 @@ async function dispatchOnce(cfg, opts) {
 
   // the controller reads report.md: keep it to the worker's structured answer; the full output stays in the run folder
   const reportPath = path.join(runDir, 'report.md');
-  const report = trimReport(winnerText, settings.maxReportBytes || 8000);
+  const report = plainLinks(trimReport(winnerText, settings.maxReportBytes || 8000), [work, root]);
   fs.writeFileSync(reportPath, report);
   if (report !== winnerText) fs.writeFileSync(path.join(runDir, 'report.full.md'), winnerText);
   // estimated tokens kept out of a model's context by this run

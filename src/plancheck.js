@@ -137,7 +137,8 @@ export function acceptancePrompt(criteria) {
   if (!criteria.length) return '';
   return `\n## Before you finish: check every acceptance criterion\n${criteria.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n\n` +
     'Add this section to your report, right after "## Checks run", with one line per criterion, in order:\n' +
-    '## Acceptance\n- [x] 1. <criterion> — evidence: <command → result, or file:line that does it>\n- [ ] 2. <criterion> — why it is not met\n' +
+    '## Acceptance\n- [x] 1 — evidence: <command → result, or file:line that does it>\n- [ ] 2 — why it is not met\n' +
+    'Give the number only; don\'t copy the criterion.\n' +
     'Mark [x] only with evidence. A criterion you did not meet is [ ] and the RESULT is PARTIAL, not DONE.\n';
 }
 
@@ -147,7 +148,9 @@ export function readAcceptance(text, criteria) {
   if (!m) return { total: criteria.length, met: 0, answered: false, unmet: criteria.map((c, i) => `${i + 1}. ${c}`) };
   const items = m[1].split('\n').map((l) => l.match(/^\s*[-*]\s*\[([ xX✓✔])\]\s*(.*)$/)).filter(Boolean);
   const met = items.filter((x) => x[1] !== ' ').length;
-  const unmet = items.filter((x) => x[1] === ' ').map((x) => x[2].trim());
+  // an answer by number only ("2 — why") gets its criterion back, so the controller reads what is missing
+  const named = (t) => { const n = t.match(/^(\d+)\.?\s*(?:—|–|-|:)\s*(.*)$/); return n && criteria[n[1] - 1] ? `${n[1]}. ${criteria[n[1] - 1]} — ${n[2]}` : t; };
+  const unmet = items.filter((x) => x[1] === ' ').map((x) => named(x[2].trim()));
   // criteria the worker didn't mention at all count as not met
   for (let i = items.length; i < criteria.length; i++) unmet.push(`${i + 1}. ${criteria[i]} (not answered)`);
   return { total: criteria.length, met: Math.min(met, criteria.length), answered: true, unmet };
