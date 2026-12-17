@@ -15,7 +15,7 @@ test('saving keys records dates without values and removing keys drops metadata'
   const meta = secretsMeta();
   assert.ok(meta.GROQ_API_KEY.setAt);
   assert.ok(Number.isFinite(Date.parse(meta.GROQ_API_KEY.setAt)));
-  assert.equal(fs.statSync(metaFile).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(metaFile).mode & 0o777, 0o600); // Windows has no unix modes
   assert.equal(fs.readFileSync(metaFile, 'utf8').includes(value), false);
   assert.equal(fs.existsSync(GLOBAL_SECRETS), true);
   writeSecrets({ GROQ_API_KEY: null });

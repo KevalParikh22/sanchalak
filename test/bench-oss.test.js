@@ -321,7 +321,8 @@ test('install, score file restoration, quoting, tail truncation, and workerUsage
 });
 
 test('vitest paths match when the workspace path is a symlink (macOS /var → /private/var)', { skip: process.platform === 'win32' }, () => {
-  const real = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-oss-real-'));
+  // vitest reports resolved paths, and on macOS os.tmpdir() is itself under a symlink
+  const real = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bench-oss-real-')));
   const link = `${real}-link`;
   fs.symlinkSync(real, link);
   try {

@@ -10,7 +10,7 @@ const file = path.join(home, 'audit.jsonl');
 
 test('audit writes entries to a mode 600 file and filters by days', () => {
   audit('key.set', { name: 'API_KEY', project: '/work/demo' });
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600); // Windows has no unix modes
   assert.equal(readAudit({ days: 1 }).length, 1);
   const old = { ts: new Date(Date.now() - 3 * 86_400_000).toISOString(), event: 'old' };
   fs.appendFileSync(file, `${JSON.stringify(old)}\n`);
