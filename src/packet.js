@@ -51,7 +51,8 @@ export function taskPacket(root, { files = [], text = '', budget = 24000, secret
     if (tests.length) blocks.push({ text: `Tests that import it: ${tests.join(', ')}` });
   }
   if (!blocks.some((b) => b.file)) return '';
-  const heading = '# Packet: the code this task touches\n\nStart from this packet. Open other files, or other parts of these files, only when it isn\'t enough, and then read only the line ranges you need (sanchalak where "<name>" finds them).';
+  // B: "only when it isn't enough" made Codex stop early on real repos (2 of 14 fixes vs 6 of 14 without a packet)
+  const heading = '# Packet: a head start, not the whole picture\n\nParts of the files this task names, so you don\'t have to find them. Fix the cause, not only these lines: read the callers, the related code and the tests the fix needs, as you would without this packet (sanchalak where "<name>" finds a definition).';
   let result = heading;
   for (const block of blocks) {
     // a block that doesn't fit is listed and the smaller ones after it still get their chance

@@ -22,7 +22,7 @@ test('packet includes short files whole and names importing tests', () => {
 test('packet selects matching definitions in large files and lists over-budget ranges', () => {
   const src = ['export function alpha() { return 1; }', ...Array.from({ length: 149 }, (_, i) => `// filler ${i}`), 'export function target() { return 2; }', ...Array.from({ length: 149 }, (_, i) => `// tail ${i}`), 'export function final() { return 3; }'].join('\n');
   const repo = makeRepo({ files: { 'src/large.js': src } });
-  const packet = taskPacket(repo.dir, { files: ['src/large.js'], text: 'update target and final', budget: 330 });
+  const packet = taskPacket(repo.dir, { files: ['src/large.js'], text: 'update target and final', budget: 450 });
   assert.match(packet, /### src\/large\.js:151-151/);
   assert.doesNotMatch(packet, /alpha/);
   assert.doesNotMatch(packet, /return 3/);
@@ -105,10 +105,10 @@ test('write agent prompts include the packet unless settings.packet is false, an
     return prompt;
   };
   const writePrompt = await run(undefined);
-  assert.match(writePrompt, /# Packet: the code this task touches/);
-  assert.ok(writePrompt.indexOf('## Context') < writePrompt.indexOf('# Packet: the code this task touches'));
-  assert.doesNotMatch(await run(false), /# Packet: the code this task touches/);
-  assert.doesNotMatch(await run(undefined, { role: 'ask', files: ['src/small.js'], task: 'explain small' }), /# Packet: the code this task touches/);
+  assert.match(writePrompt, /# Packet: a head start, not the whole picture/);
+  assert.ok(writePrompt.indexOf('## Context') < writePrompt.indexOf('# Packet: a head start, not the whole picture'));
+  assert.doesNotMatch(await run(false), /# Packet: a head start, not the whole picture/);
+  assert.doesNotMatch(await run(undefined, { role: 'ask', files: ['src/small.js'], task: 'explain small' }), /# Packet: a head start, not the whole picture/);
   const tinyBudgetPrompt = await run(undefined, {}, { packetBytes: 100 });
   assert.match(tinyBudgetPrompt, /Not included \(read these ranges if you need them\):/);
 });
