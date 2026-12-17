@@ -212,3 +212,22 @@ Three C runs, `--priority balanced`, after a batch started sending overflow to a
 - **The change didn't move T3 off Antigravity.** OpenCode (free) passes only 3 of 8 large build tasks in the usage history, so it isn't counted as reliable, and the cheap set was empty. The spread can only save when a cheap route is also reliable.
 - **Codex's ChatGPT quota ran out during run 2.** T5 fell back to Antigravity, and in run 3 OpenCode and AgentRouter took over; T2 on OpenCode failed a hidden test. The cheaper totals in runs 2–3 come from free workers, not from a better choice, and run 3 lost quality.
 - **So the binding limits are the workers' own:** one reliable cheap worker (Codex), with a plan quota, and no reliable free worker for larger tasks. Routing can't save more than that allows.
+
+## B2 without Codex (2026-12-17, night)
+
+Codex's quota was on cooldown, so the batch used OpenCode (free), Antigravity and AgentRouter. Three C runs, `--priority balanced`, with the waiting spread (364aa76). A is the 2026-12-14 Claude-alone runs.
+
+| B2 | Run 1 | Run 2 | Run 3 | Median | A: Claude alone |
+|---|---|---|---|---|---|
+| Claude cost | $0.200 | $0.111 | $0.118 | **$0.118 (−83%)** | $0.712 |
+| Workers at list prices | $0.430 | $0.383 | $0.484 | $0.430 | — |
+| Total | $0.630 | $0.494 | $0.602 | **$0.602 (−15%)** | $0.712 |
+| Wall-clock | 359 s | 334 s | 349 s | 349 s (2.8× slower) | 126 s |
+| Hidden tests | 5/5 | 5/5 | 5/5 | **15/15** | 15/15 |
+
+Every run: OpenCode did T1, T2 and T4, Antigravity T3 and T5. AgentRouter failed T2 first in two runs and OpenCode took it over.
+
+**Read with care:**
+- **The cheapest B2 so far with no quality loss,** because OpenCode's free models carried three of five tasks. Earlier today, in a run where Codex ran out mid-way, OpenCode failed a hidden test on T2, so this is three good runs, not proof.
+- **Slower:** Antigravity takes one task at a time, and the free models are slower than Codex.
+- **T5's review never ran:** every reviewer failed in all three runs (Codex on cooldown; the others failed). Its cost isn't in these totals, and T5 (checkout) merged on its tests alone.
