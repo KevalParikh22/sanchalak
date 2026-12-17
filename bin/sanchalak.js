@@ -37,7 +37,7 @@ import { listRuns, readRun, formatRuns, runDetail, runGates, formatGates, rechec
 import { CATALOG, CATEGORIES, urlFields } from '../src/catalog.js';
 import { runAdd, catalogStatus, detect, enableDetected, enableLocal, keyList, interactive, askSecret, confirm, choose } from '../src/setup.js';
 import { detectLocal } from '../src/local.js';
-import { writeSecrets, writeScope } from '../src/config.js';
+import { writeSecrets, writeScope, keyStore, moveKeys } from '../src/config.js';
 import { ROUTE_TEMPLATES, resolveTemplate, addTemplates, starterIds, describeRoute, routeErrors } from '../src/routing.js';
 import { compactDiff } from '../src/diffview.js';
 import { runProgress, batchProgress } from '../src/progress.js';
@@ -83,7 +83,7 @@ Setup
   sanchalak providers [--free] [--search x] [--json]   every provider sanchalak can add (${Object.keys(CATALOG).length}), with status
   sanchalak catalog status | refresh   inspect or refresh the live provider catalog
   sanchalak add <provider> [--model m] [--yes] [--project]   add one: key, model, test, role chains
-  sanchalak keys [set NAME | rm NAME | scan [--fix] [--json]]  list, set, remove or scan API keys${accountsEnabled() ? '\n  sanchalak accounts [<provider>] | add|login|check|rename|rm|order|on|off   manage CLI logins' : ''}
+  sanchalak keys [set NAME | rm NAME | store keychain|file | scan [--fix] [--json]]  list, set, remove, move or scan API keys${accountsEnabled() ? '\n  sanchalak accounts [<provider>] | add|login|check|rename|rm|order|on|off   manage CLI logins' : ''}
   sanchalak audit [--days 7] [--json]  key changes and worker starts
   sanchalak local [--enable]           find local model servers (Ollama, LM Studio, llama.cpp…) and turn them on
   sanchalak init [--controller <c>] [--verify "<cmd>"] [--guards] [--vscode] [--no-mcp] [--share]   add sanchalak to the current project (its files go in .gitignore unless --share)
@@ -1198,6 +1198,15 @@ async function keys(o) {
     }
     return findings.length ? 1 : 0;
   }
+  if (sub === 'store') {
+    // where keys live: the OS keychain or secrets.env (mode 600); moves the keys already set
+    if (!['keychain', 'file'].includes(name)) throw new UsageError(`usage: sanchalak keys store keychain|file   (now: ${keyStore()})`);
+    const { moved, inFile } = moveKeys(name);
+    audit('key.store', { to: name, count: moved.length });
+    console.log(`${moved.length} key(s) now in the ${name === 'keychain' ? 'OS keychain' : `file ${GLOBAL_SECRETS} (mode 600)`}${name === 'keychain' ? `; ${GLOBAL_SECRETS} keeps only placeholder lines` : ''}`);
+    for (const w of inFile) console.log(`  kept in the file: ${w}`);
+    return 0;
+  }
   if (sub === 'set' || sub === 'rm') {
     if (!name || !/^[A-Z_][A-Z0-9_]*$/.test(name)) throw new UsageError(`usage: sanchalak keys ${sub} NAME   (an env var name, e.g. GROQ_API_KEY)`);
     if (sub === 'rm') { writeSecrets({ [name]: null }); audit('key.removed', { name, project: findProjectRoot() }); console.log(`removed ${name} from ${GLOBAL_SECRETS}`); return 0; }
@@ -1205,9 +1214,9 @@ async function keys(o) {
     if (process.stdin.isTTY) value = await askSecret(`${name} (hidden): `);
     else { for await (const c of process.stdin) value += c; value = value.trim(); }
     if (!value) throw new UsageError('no value given; nothing changed');
-    writeSecrets({ [name]: value });
+    const { inFile } = writeSecrets({ [name]: value });
     audit('key.set', { name, project: findProjectRoot() });
-    console.log(`saved ${name} to ${GLOBAL_SECRETS} (mode 600)`);
+    console.log(keyStore() === 'keychain' && !inFile.length ? `saved ${name} to the OS keychain` : `saved ${name} to ${GLOBAL_SECRETS} (mode 600)${inFile.length ? ` (${inFile[0]})` : ''}`);
     return 0;
   }
   const list = keyList(loadConfig());

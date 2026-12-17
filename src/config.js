@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { DEFAULT_CONFIG, CLI_PRESETS, ROLES } from './presets.js';
 import { routeErrors } from './routing.js';
 import { LEGACY_DIRS } from './brand.js';
+import { keychainKind, keychainSet, keychainDelete, MARKER as KEYCHAIN_MARKER } from './keychain.js';
 import { GLOBAL_DIR, readJSON, writeJSON, deepMerge, deepDiff, loadEnvFile, which, isPlainObject, SECRET_VARS, keyValue } from './util.js';
 
 export const GLOBAL_CONFIG = path.join(GLOBAL_DIR, 'config.json');
@@ -44,21 +45,50 @@ export function findProjectRoot(cwd = process.cwd()) {
   }
 }
 
+/** Where new keys go: 'keychain' (the OS keychain, when this machine has one) or 'file' (secrets.env, mode 600). */
+export function keyStore() {
+  return readJSON(GLOBAL_CONFIG, {}).settings?.keyStore === 'keychain' && keychainKind() ? 'keychain' : 'file';
+}
+
+/**
+ * Move every global key to the keychain or back to the file, and remember the choice. → { moved, inFile }: a key the
+ * keychain refuses stays in the file, with the reason.
+ */
+export function moveKeys(to) {
+  if (!['keychain', 'file'].includes(to)) throw new Error('keys go to "keychain" or "file"');
+  if (to === 'keychain' && !keychainKind()) throw new Error('no keychain on this machine (macOS: security; Linux: install libsecret-tools for secret-tool). Keys stay in the file');
+  const values = loadEnvFile(GLOBAL_SECRETS);
+  const cfg = readJSON(GLOBAL_CONFIG, {});
+  cfg.settings = { ...(cfg.settings || {}), keyStore: to };
+  writeJSON(GLOBAL_CONFIG, cfg);
+  const names = Object.keys(values).filter((k) => values[k]);
+  const { inFile } = writeSecrets(Object.fromEntries(names.map((k) => [k, values[k]])));
+  return { moved: names.filter((k) => !inFile.some((x) => x.startsWith(`${k}:`))), inFile };
+}
+
 /** Set (string) or remove (null or "") keys in the global secrets file, mode 600. Also updates process.env. */
 export function writeSecrets(updates) {
   let lines = [];
   try { lines = fs.readFileSync(GLOBAL_SECRETS, 'utf8').split('\n'); } catch { /* new file */ }
   const meta = secretsMeta();
+  const inFile = []; // keys the keychain refused, kept in the file instead
   for (const [k, v] of Object.entries(updates)) {
     if (!/^[A-Z_][A-Z0-9_]*$/.test(k)) throw new Error(`bad key name ${k}`);
     if (typeof v === 'string' && /[\r\n]/.test(v)) throw new Error('key values cannot contain newlines');
     const idx = lines.findIndex((l) => new RegExp(`^\\s*(export\\s+)?${k}\\s*=`).test(l));
     if (v === null || v === '') {
       if (idx >= 0) lines.splice(idx, 1);
+      keychainDelete(k);
       delete meta[k];
       delete process.env[k];
     } else {
-      const line = `${k}=${v}`;
+      if (v === KEYCHAIN_MARKER) throw new Error(`${KEYCHAIN_MARKER} is sanchalak's placeholder, not a key`);
+      // keys in the OS keychain (sanchalak keys store keychain): the file keeps only a placeholder line
+      let stored = v;
+      if (keyStore() === 'keychain') {
+        try { keychainSet(k, v); stored = KEYCHAIN_MARKER; } catch (e) { inFile.push(`${k}: ${e.message}`); }
+      } else keychainDelete(k);
+      const line = `${k}=${stored}`;
       if (idx >= 0) lines[idx] = line; else lines.push(line);
       process.env[k] = v;
       SECRET_VARS.add(k);
@@ -72,6 +102,7 @@ export function writeSecrets(updates) {
   try { fs.chmodSync(GLOBAL_SECRETS, 0o600); } catch { /* windows */ }
   fs.writeFileSync(SECRETS_META, `${JSON.stringify(meta, null, 2)}\n`, { mode: 0o600 });
   try { fs.chmodSync(SECRETS_META, 0o600); } catch { /* windows */ }
+  return { inFile };
 }
 
 export function projectConfigPath(root) { return path.join(root, PROJECT_DIRNAME, 'config.json'); }

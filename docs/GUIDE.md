@@ -58,7 +58,7 @@ Sanchalak reads **built-in defaults → your global settings → the project's s
 
 | Where | Path | Holds |
 |---|---|---|
-| **Global** (all projects) | `~/.config/sanchalak/` | `config.json`: providers, roles, settings. `secrets.env`: API keys, mode 600. `skills/`: your skill library. Also run usage, cooldowns, task worktrees |
+| **Global** (all projects) | `~/.config/sanchalak/` | `config.json`: providers, roles, settings. `secrets.env`: API keys, mode 600 (or only placeholders, after `sanchalak keys store keychain` moves them into the OS keychain on macOS or Linux). `skills/`: your skill library. Also run usage, cooldowns, task worktrees |
 | **Project** | `<project>/.sanchalak/` | `config.json`: controller, project overrides (roles, routing rules, verify, skills switched off). `skills/`: project-only skills. `runs/`: history |
 | **Project rules** | `AGENTS.md` (+ `CLAUDE.md` / `GEMINI.md`) | Stack, conventions and the **Verify** command. Every worker reads it |
 

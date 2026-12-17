@@ -22,7 +22,7 @@ For every agent, `git push`, `commit`, `reset`, `checkout`, `rebase`, `stash`, `
 
 ### 2. Your keys stay yours
 
-- API keys live in `~/.config/sanchalak/secrets.env` (mode 600), never in config files or the repo.
+- API keys live in `~/.config/sanchalak/secrets.env` (mode 600), never in config files or the repo. `sanchalak keys store keychain` moves them into the OS keychain: the macOS login keychain, or the Secret Service on Linux via `secret-tool`. The file then keeps only `NAME=@keychain` lines, and values reach the keychain on stdin, never on a command line. Windows has no keychain command that can read a key back, so keys stay in the file there.
 - Keys loaded from there are removed from each worker's environment, except the one key that CLI needs, even when your shell exports the same key. They are also removed from the environment of verify, a plan's `repro:` command and acceptance checks.
 - Files that look like secrets (`.env*`, `auth.json`, `secrets.env`, `.npmrc`, SSH keys, `*.pem`/`*.key`, and anything in `protectedPaths`) are never sent to an API model as context, even if a task asks for them. A symlink is judged by where it points, and one pointing outside the repo is not sent at all.
 - `.env*`, `auth.json`, `app/etc/env.php` and Sanchalak's own `secrets.env`, `config.json`, `state.json` and `usage.jsonl` are unreadable through Antigravity's file tools. (Task worktrees live in Sanchalak's folder too, so the folder as a whole stays open to the worker working there.)

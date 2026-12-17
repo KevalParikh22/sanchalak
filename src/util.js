@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { LEGACY_GLOBAL_DIRS } from './brand.js';
+import { keychainGet, MARKER as KEYCHAIN_MARKER } from './keychain.js';
 
 export const envOf = (name, env = process.env) => env[`SANCHALAK_${name}`] ?? env[`CONDUCTOR_AI_${name}`];
 const CONFIG_ROOT = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
@@ -103,9 +104,15 @@ export function loadEnvFile(file) {
     if (!m) continue;
     let v = m[2];
     if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+    SECRET_VARS.add(m[1]); // also when the shell exports it too: it is still one of sanchalak's keys
+    if (v === KEYCHAIN_MARKER) {
+      // kept in the OS keychain (sanchalak keys store keychain); a key the keychain can't give back stays unset
+      if (process.env[m[1]] !== undefined) { vars[m[1]] = process.env[m[1]]; continue; }
+      v = keychainGet(m[1]);
+      if (v == null) continue;
+    }
     vars[m[1]] = v;
     if (process.env[m[1]] === undefined) process.env[m[1]] = v;
-    SECRET_VARS.add(m[1]); // also when the shell exports it too: it is still one of sanchalak's keys
   }
   return vars;
 }

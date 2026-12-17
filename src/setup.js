@@ -1,5 +1,6 @@
 // Adding providers and first-time setup, shared by the CLI (`sanchalak add`, `sanchalak setup`, `sanchalak keys`)
 // and the settings UI, so both behave the same.
+import fs from 'node:fs';
 import readline from 'node:readline';
 import { CATALOG, CATEGORIES, providerFromCatalog, urlFields } from './catalog.js';
 import { CLI_PRESETS, ROLES, DEFAULT_CONFIG, controllerWorker } from './presets.js';
@@ -218,11 +219,13 @@ export function enableLocal(root, local) {
 /** Keys sanchalak knows about, with where each comes from. Values are never returned. */
 export function keyList(cfg) {
   const file = loadEnvFile(GLOBAL_SECRETS);
+  let raw = ''; try { raw = fs.readFileSync(GLOBAL_SECRETS, 'utf8'); } catch { /* none */ }
+  const inKeychain = new Set([...raw.matchAll(/^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*@keychain\s*$/gm)].map((m) => m[1]));
   const meta = secretsMeta();
   const names = new Set([...Object.values(CATALOG).map((e) => e.apiKeyEnv), ...Object.values(cfg.providers).map((p) => p.apiKeyEnv)].filter(Boolean));
   return [...names].sort().map((n) => ({
     name: n, set: !!keyValue(n), placeholder: !!process.env[n] && !keyValue(n), setAt: meta[n]?.setAt || null,
-    source: file[n] !== undefined ? 'secrets file' : process.env[n] ? 'environment' : null,
+    source: inKeychain.has(n) ? (file[n] !== undefined ? 'OS keychain' : 'OS keychain (not found there)') : file[n] !== undefined ? 'secrets file' : process.env[n] ? 'environment' : null,
     usedBy: Object.entries(cfg.providers).filter(([, p]) => p.apiKeyEnv === n).map(([k]) => k),
   }));
 }
