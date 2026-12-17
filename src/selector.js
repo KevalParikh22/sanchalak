@@ -79,13 +79,31 @@ export function speedStats(names, role, { days = 14, min = 3, now = Date.now(), 
     const all = recent.filter((e) => e.provider === n && e.reason !== 'quota' && !/cooldown|rate/i.test(e.reason || ''));
     if (all.length < min) continue;
     const secs = all.filter((e) => e.ok && e.seconds != null).map((e) => e.seconds).sort((a, b) => a - b);
-    // cost per successful attempt: the recorded cost, else its tokens at list price; no list price (free routes) is 0
-    const price = workerListPrice(n);
-    const costs = all.filter((e) => e.ok).map((e) => e.cost ?? (price ? (e.tokens ? costAtList(e.tokens, price) : null) : 0)).filter((c) => c != null).sort((a, b) => a - b);
+    const costs = costRows(n, all);
     out[n] = { n: all.length, okRate: all.filter((e) => e.ok).length / all.length, median: secs.length ? secs[Math.floor(secs.length / 2)] : null,
-      cost: costs.length ? costs[Math.floor(costs.length / 2)] : null };
+      cost: mid(costs.map((r) => r.cost)) };
+  }
+  // Raw medians mix different work (one route ran the big real-repo fixes, another only small tasks), so where two
+  // routes ran in the same projects, a route's cost is the most-used route's cost times their median per-project ratio.
+  const measured = Object.keys(out).filter((n) => out[n].cost != null);
+  const ref = measured.sort((a, b) => out[b].n - out[a].n)[0];
+  if (ref) {
+    const perProject = (n) => { const g = {}; for (const r of costRows(n, recent.filter((e) => e.provider === n))) (g[r.project] ??= []).push(r.cost); return Object.fromEntries(Object.entries(g).map(([k, v]) => [k, mid(v)])); };
+    const base = perProject(ref);
+    for (const n of measured) {
+      if (n === ref) continue;
+      const ratios = Object.entries(perProject(n)).filter(([k]) => base[k] > 0).map(([k, c]) => c / base[k]);
+      if (ratios.length) out[n].cost = mid(ratios) * out[ref].cost;
+    }
   }
   return out;
+}
+
+const mid = (v) => { const s = v.filter((x) => x != null).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
+// cost of each successful attempt: the recorded cost, else its tokens at list price; no list price (free routes) is 0
+function costRows(n, rows) {
+  const price = workerListPrice(n);
+  return rows.filter((e) => e.ok).map((e) => ({ project: e.project || '', cost: e.cost ?? (price ? (e.tokens ? costAtList(e.tokens, price) : null) : 0) })).filter((r) => r.cost != null);
 }
 
 /**

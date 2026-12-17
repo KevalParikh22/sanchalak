@@ -121,10 +121,22 @@ export function spreadChains(cfg, items, { provider, priority } = {}) {
     // the third task at ~$0.25 while free OpenCode sat idle). Unmeasured cost counts as cheap so new routes get tried.
     // Within $0.10 a task of the cheapest counts as cheap too: Codex (~$0.07) stays in front of a slower free route.
     if ((priority || cfg.settings?.priority || 'balanced') !== 'speed') {
-      const known = pool.map((n) => stats[n]?.cost).filter((c) => c != null);
+      const costOf = (n) => stats[n]?.cost;
+      const reliable = ready.filter((n) => eta(n) < Infinity);
+      const known = reliable.map(costOf).filter((c) => c != null);
       const cheap = known.length ? Math.min(...known) : 0;
-      const thrifty = pool.filter((n) => eta(n) < Infinity && (stats[n]?.cost ?? cheap) <= Math.max(cheap * 2, cheap + 0.10));
+      const isCheap = (n) => (costOf(n) ?? cheap) <= Math.max(cheap * 2, cheap + 0.10);
+      const thrifty = pool.filter((n) => eta(n) < Infinity && isCheap(n));
       if (thrifty.length) pool = thrifty;
+      else if (open.length) {
+        // no cheap reliable route has room: queue on the cheapest one rather than pay for a pricey one. The batch
+        // starts the task when that route has a slot free: slower, cheaper (B2's spill to Antigravity cost the most)
+        const target = reliable.filter((n) => costOf(n) != null && isCheap(n)).sort((x, y) => costOf(x) - costOf(y))[0];
+        if (target) {
+          seen[target] = (seen[target] || 0) + 1;
+          return { ...t, chain: [target, ...names.filter((x) => x !== target)], wait: { provider: target, cap: capOf(target) } };
+        }
+      }
     }
     const first = pool.reduce((a, b) => (eta(b) < eta(a) ? b : a));
     seen[first] = (seen[first] || 0) + 1;
@@ -393,6 +405,14 @@ export async function runBatch(cfg, { planPath, tasks, role, provider, concurren
         const blocker = blockedByFiles(t, work.filter((x) => state[x.id] === 'running'));
         if (blocker) {
           const reason = `shares ${blocker.file} with ${blocker.id}`;
+          if (waits.get(t.id) !== reason) onEvent?.({ type: 'wait', task: t.id, reason });
+          waits.set(t.id, reason);
+          continue;
+        }
+        // queued on a cheap route (spreadChains): start when that route has a slot free
+        const onIt = t.wait && work.filter((x) => state[x.id] === 'running' && x.chain[0] === t.wait.provider).length;
+        if (t.wait && onIt >= t.wait.cap) {
+          const reason = `waits for ${t.wait.provider} (cheaper than the routes with room)`;
           if (waits.get(t.id) !== reason) onEvent?.({ type: 'wait', task: t.id, reason });
           waits.set(t.id, reason);
           continue;

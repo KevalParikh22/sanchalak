@@ -159,3 +159,16 @@ test('batch --all skips tasks already marked status: done (a re-run picks up wha
   assert.deepEqual(items.map((t) => t.id), ['T2']);
   assert.ok(warnings.includes('T1: status done, skipped'));
 });
+
+test('balanced: a task with no cheap route free waits for the cheap one instead of spilling to a pricey one', async () => {
+  const usageFile = path.join(process.env.SANCHALAK_HOME, 'usage.jsonl');
+  const row = (provider, cost) => JSON.stringify({ ts: new Date().toISOString(), provider, ok: true, seconds: provider === 'm-a' ? 30 : 60, role: 'build', reason: 'ok', kind: 'agent', cost });
+  fs.writeFileSync(usageFile, [1, 2, 3].flatMap(() => [row('m-a', 0.07), row('m-b', 0.25)]).join('\n') + '\n');
+  try {
+    const { dir } = repo(plan(task('T1'), task('T2')));
+    const events = [];
+    const b = await runBatch(cfgFor(dir, { maxParallelPerProvider: 1 }), { planPath: 'docs/plan/p.md', tasks: ['T1', 'T2'], concurrency: 2, onEvent: (e) => events.push(e) });
+    assert.deepEqual(b.results.map((r) => r.summary?.winner), ['m-a', 'm-a'], 'both on the cheap route');
+    assert.ok(events.some((e) => e.type === 'wait' && e.task === 'T2' && /waits for m-a/.test(e.reason)), 'T2 said it was waiting');
+  } finally { fs.rmSync(usageFile, { force: true }); }
+});
