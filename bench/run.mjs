@@ -17,6 +17,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { costAtList } from '../src/ledger.js';
+import { workerListPrice } from '../src/prices.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -88,7 +90,9 @@ function workerUsage(dir) {
     let s; try { s = JSON.parse(fs.readFileSync(path.join(runs, n, 'summary.json'), 'utf8')); } catch { continue; }
     out.runs++;
     for (const a of s.attempts || []) {
-      out.tokens += (a.tokens?.input || 0) + (a.tokens?.output || 0); out.cost += a.cost || 0;
+      out.tokens += (a.tokens?.input || 0) + (a.tokens?.output || 0);
+      // CLI agents report tokens, not money: price them at list prices, as bench/oss does
+      out.cost += a.cost ?? (a.tokens ? costAtList(a.tokens, workerListPrice(a.provider)) || 0 : 0);
       if (!a.skipped) out.providers[a.provider] = (out.providers[a.provider] || 0) + 1;
     }
   }
