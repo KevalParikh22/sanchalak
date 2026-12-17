@@ -17,8 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { costAtList } from '../src/ledger.js';
-import { workerListPrice } from '../src/prices.js';
+import { workerUsage } from './oss/lib.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -68,8 +67,15 @@ function score(dir) {
 /** One headless Claude call; → { ok, cost, tokens: { input, output, cacheRead, cacheWrite }, seconds, turns, result } */
 function claude(dir, prompt, allowed) {
   const t0 = Date.now();
-  const r = sh('claude', ['-p', prompt, '--output-format', 'json', '--model', model, '--permission-mode', 'acceptEdits', '--allowedTools', ...allowed], dir, { timeout: 60 * 60_000 });
-  let j = null; try { j = JSON.parse(r.stdout); } catch { /* not JSON */ }
+  // --trace: keep Claude's turn-by-turn stream (tool calls, tool results, usage per turn) in bench/local
+  const trace = argv.includes('--trace');
+  const r = sh('claude', ['-p', prompt, '--output-format', trace ? 'stream-json' : 'json', ...(trace ? ['--verbose'] : []), '--model', model, '--permission-mode', 'acceptEdits', '--allowedTools', ...allowed], dir, { timeout: 60 * 60_000 });
+  let j = null;
+  if (trace) {
+    fs.mkdirSync(path.join(HERE, 'local'), { recursive: true });
+    fs.writeFileSync(path.join(HERE, 'local', `${new Date(t0).toISOString().replace(/[:.]/g, '-')}-${SUITE}-trace.jsonl`), String(r.stdout || ''));
+    for (const line of String(r.stdout || '').trim().split('\n').reverse()) { try { const e = JSON.parse(line); if (e.type === 'result') { j = e; break; } } catch { /* not JSON */ } }
+  } else try { j = JSON.parse(r.stdout); } catch { /* not JSON */ }
   const u = j?.usage || {};
   return {
     ok: !!j && !j.is_error, cost: j?.total_cost_usd ?? null, seconds: Math.round((Date.now() - t0) / 1000), turns: j?.num_turns ?? null,
@@ -81,23 +87,6 @@ function claude(dir, prompt, allowed) {
 }
 
 const sum = (calls, k) => calls.reduce((t, c) => t + (k === 'cost' ? (c.cost || 0) : c.tokens[k]), 0);
-
-function workerUsage(dir) {
-  const runs = path.join(dir, '.sanchalak', 'runs');
-  const out = { runs: 0, tokens: 0, cost: 0, providers: {} };
-  let names = []; try { names = fs.readdirSync(runs); } catch { return out; }
-  for (const n of names) {
-    let s; try { s = JSON.parse(fs.readFileSync(path.join(runs, n, 'summary.json'), 'utf8')); } catch { continue; }
-    out.runs++;
-    for (const a of s.attempts || []) {
-      out.tokens += (a.tokens?.input || 0) + (a.tokens?.output || 0);
-      // CLI agents report tokens, not money: price them at list prices, as bench/oss does
-      out.cost += a.cost ?? (a.tokens ? costAtList(a.tokens, workerListPrice(a.provider)) || 0 : 0);
-      if (!a.skipped) out.providers[a.provider] = (out.providers[a.provider] || 0) + 1;
-    }
-  }
-  return out;
-}
 
 function check() {
   const start = prepare();

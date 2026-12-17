@@ -9,13 +9,20 @@ import { execFileSync } from 'node:child_process';
 import { compactDiff } from './diffview.js';
 import { providerKind, readOnlyEnforced } from './config.js';
 import { agreeFindings, swarmVerdict } from './swarm.js';
-import { estimateCost } from './usage.js';
+import { estimateCost, recordUsage } from './usage.js';
 import { redactLoaded } from './packet.js';
 
 function addUsage(total, res, provider) {
   if (res?.tokens) for (const [key, value] of Object.entries(res.tokens)) if (value != null) total.tokens[key] = (total.tokens[key] || 0) + value;
   const cost = res?.cost ?? (res?.tokens ? estimateCost(provider || {}, res.tokens) : null);
   if (cost != null) { total.cost += cost; total.costKnown = true; }
+}
+
+// each reviewer call goes in usage.jsonl like a worker attempt, so stats and benchmarks see what reviews cost
+function logReview(c, res, project) {
+  if (!res || res.reason === 'cancelled') return;
+  recordUsage({ provider: c.name, model: res.model || c.p?.model || null, kind: providerKind(c.p || {}), role: 'review', project,
+    ok: !!res.ok, reason: res.ok ? 'ok' : (res.reason || 'error'), tokens: res.tokens || null, cost: res.cost ?? null });
 }
 
 function usageFields(total) {
@@ -150,6 +157,7 @@ export async function independentReview({ work, base, worker, workerModel, secti
   for (const c of candidates.slice(0, 2)) {
     const res = await runProvider(c.name, c.p, { mode: 'read', prompt, system, cwd: work, runDir, quotaRe, timeoutMs });
     addUsage(usage, res, c.p);
+    logReview(c, res, deps.project);
     fs.writeFileSync(path.join(runDir, `review-${c.name}.log`), redactLoaded(res.log || ''));
     if (!res.ok) continue;
     fs.writeFileSync(path.join(runDir, 'review.md'), res.text);
@@ -179,6 +187,7 @@ export async function swarmReview({ work, base, worker, workerModel, section, re
     try {
       const res = await runProvider(c.name, c.p, { mode: 'read', ...review, cwd: work, runDir, quotaRe, timeoutMs });
       addUsage(usage, res, c.p);
+      logReview(c, res, deps.project);
       fs.writeFileSync(path.join(runDir, `review-${c.name}.log`), redactLoaded(res.log || ''));
       if (!res.ok) return null;
       fs.writeFileSync(path.join(runDir, `review-${c.name}.md`), res.text);

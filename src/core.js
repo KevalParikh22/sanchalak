@@ -1059,7 +1059,7 @@ async function dispatchOnce(cfg, opts) {
           emit({ type: 'review' });
           const reviewFn = wantsSwarm({ changed: summary.changed, section, settings }) ? swarmReview : independentReview;
           summary.review = await timed('review', () => reviewFn({ work, base, worker: summary.winner, workerModel: summary.model, section, reasons,
-            deps: { cfg, resolveChain, runProvider, loadPrompt, quotaRe, runDir, timeoutMs: (settings.reviewTimeoutSec || 600) * 1000 } }));
+            deps: { cfg, resolveChain, runProvider, loadPrompt, quotaRe, runDir, project: path.basename(root), timeoutMs: (settings.reviewTimeoutSec || 600) * 1000 } }));
           if (summary.review?.report) summary.review.report = rel(root, summary.review.report);
         };
         if (opts.deferReview) {

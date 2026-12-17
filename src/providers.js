@@ -112,7 +112,8 @@ export function parseAgyJson(stdout) {
     text: typeof j.response === 'string' ? j.response : '',
     status: j.status || '',
     denied: Array.isArray(j.denied_actions) ? j.denied_actions.map((d) => d.action || d.display_name || '?') : [],
-    tokens: u.input_tokens != null ? { input: u.input_tokens, output: (u.output_tokens || 0) + (u.thinking_tokens || 0) } : undefined,
+    // output_tokens already includes thinking_tokens (total_tokens = input + output); cache reads come on top of input_tokens
+    tokens: u.input_tokens != null ? { input: u.input_tokens + (u.cache_read_tokens || 0), output: u.output_tokens || 0, ...(u.cache_read_tokens ? { cacheRead: u.cache_read_tokens } : {}) } : undefined,
   };
 }
 

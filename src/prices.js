@@ -14,7 +14,7 @@ export const CLAUDE_PRICES = {
 
 const DEFAULT_WORKER_PRICES = {
   'codex-cli': { input: 1.25, output: 10, cacheRead: 0.125 },
-  'antigravity-cli': { input: 1.25, output: 10 },
+  'antigravity-cli': { input: 1.25, output: 10, cacheRead: 0.125 },
 };
 
 export function claudePrice(model) {

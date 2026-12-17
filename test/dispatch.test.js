@@ -236,7 +236,10 @@ test('agy JSON: refused actions are caught even though agy exits 0 with status S
   for (const m of ['write', 'read']) assert.deepEqual(CLI_PRESETS.antigravity[m].slice(-4), ['--output-format', 'json', '-p', '{prompt}']);
   // the shape agy 1.5.3 really prints
   const real = '{"conversation_id":"x","status":"SUCCESS","response":"","duration_seconds":7.4,"num_turns":1,"usage":{"input_tokens":9508,"output_tokens":690,"thinking_tokens":638},"denied_actions":[{"action":"command","display_name":"RunCommand"}]}';
-  assert.deepEqual(parseAgyJson(real), { text: '', status: 'SUCCESS', denied: ['command'], tokens: { input: 9508, output: 1328 } });
+  assert.deepEqual(parseAgyJson(real), { text: '', status: 'SUCCESS', denied: ['command'], tokens: { input: 9508, output: 690 } });
+  // agy 1.6: output_tokens already includes thinking_tokens (total = input + output), cache reads are on top of input
+  const cached = '{"status":"SUCCESS","response":"ok","usage":{"input_tokens":38097,"output_tokens":13419,"thinking_tokens":8119,"cache_read_tokens":156630,"total_tokens":51516}}';
+  assert.deepEqual(parseAgyJson(cached).tokens, { input: 194727, output: 13419, cacheRead: 156630 });
   assert.equal(parseAgyJson('plain text answer'), null, 'older agy without JSON: treated as text');
 
   const say = (o) => `console.log(JSON.stringify(${JSON.stringify(o)}));`;

@@ -28,7 +28,7 @@ test('Claude cost prices input, output, cache reads, and cache writes separately
 
 test('worker list prices use defaults and allow per-provider overrides', () => {
   assert.deepEqual(workerListPrice('codex-cli', {}), { input: 1.25, output: 10, cacheRead: 0.125 });
-  assert.deepEqual(workerListPrice('antigravity-cli', {}), { input: 1.25, output: 10 });
+  assert.deepEqual(workerListPrice('antigravity-cli', {}), { input: 1.25, output: 10, cacheRead: 0.125 });
   assert.equal(workerListPrice('codex-cli', {
     listPrices: { 'codex-cli': { input: 2, output: 8 } },
   }).output, 8);

@@ -243,6 +243,13 @@ export function workerUsage(dir) {
       output.cost += attempt.cost ?? (attempt.tokens ? costAtList(attempt.tokens, workerListPrice(attempt.provider)) || 0 : 0);
       if (!attempt.skipped) output.providers[attempt.provider] = (output.providers[attempt.provider] || 0) + 1;
     }
+    // the independent review is worker spend too (tokens summed over its reviewers, priced at the one that answered)
+    const review = summary.review;
+    if (review?.tokens) {
+      output.tokens += (review.tokens.input || 0) + (review.tokens.output || 0);
+      output.cost += review.cost ?? (costAtList(review.tokens, workerListPrice(review.reviewer)) || 0);
+      output.reviews = (output.reviews || 0) + 1;
+    }
   }
   return output;
 }

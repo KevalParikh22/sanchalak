@@ -318,6 +318,12 @@ test('install, score file restoration, quoting, tail truncation, and workerUsage
   // no reported cost: Codex tokens at list prices, cached input at the cached rate
   fs.writeFileSync(path.join(run2, 'summary.json'), JSON.stringify({ attempts: [{ provider: 'codex-cli', tokens: { input: 1_000_000, cacheRead: 800_000, output: 10_000 } }] }));
   assert.ok(Math.abs(workerUsage(work.dir).cost - 0.6) < 1e-9);
+  // the independent review counts too, priced at the reviewer's list price
+  fs.writeFileSync(path.join(run2, 'summary.json'), JSON.stringify({ attempts: [], review: { reviewer: 'antigravity-cli', tokens: { input: 1_000_000, output: 100_000 } } }));
+  const withReview = workerUsage(work.dir);
+  assert.equal(withReview.reviews, 1);
+  assert.equal(withReview.tokens, 20 + 1_100_000);
+  assert.ok(Math.abs(withReview.cost - (0.15 + 1.25 + 1)) < 1e-9);
 });
 
 test('vitest paths match when the workspace path is a symlink (macOS /var → /private/var)', { skip: process.platform === 'win32' }, () => {
