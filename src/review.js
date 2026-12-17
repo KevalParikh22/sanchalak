@@ -52,9 +52,13 @@ export function riskReasons({ changed = [], lines = 0, section = '', settings = 
   return out;
 }
 
-/** Security work or a task explicitly requesting a swarm gets multiple independent reviewers. */
-export function wantsSwarm({ changed = [], section = '' }) {
-  return changed.some((f) => SECURITY.test(f)) || /(?:\*\*review:\*\*|\breview:)\s*swarm\b/i.test(section);
+// several reviewers cost several times one: only for files that handle who may do what, or money.
+// Words like token/role/query/session also name ordinary code (token counts, querystrings), so they get one reviewer.
+const SWARM_SECURITY = /(^|[/._-])(auth|login|logout|password|passwd|secret|cookie|crypto|encrypt|permission|acl|oauth|jwt|csrf|payment|billing|sanitiz)/i;
+
+/** A task asking for a swarm, or a change to security files, gets several independent reviewers (settings.autoSwarm: false turns the second off). */
+export function wantsSwarm({ changed = [], section = '', settings = {} }) {
+  return /(?:\*\*review:\*\*|\breview:)\s*swarm\b/i.test(section) || (settings?.autoSwarm !== false && changed.some((f) => SWARM_SECURITY.test(f)));
 }
 
 function reviewCandidates(cfg, resolveChain, worker, workerModel) {
@@ -67,9 +71,9 @@ function reviewCandidates(cfg, resolveChain, worker, workerModel) {
 }
 
 function reviewPrompt({ work, base, worker, wf, section, cfg, loadPrompt, makeDiff = compactDiff }) {
-  const diff = makeDiff(work, { base, maxFileLines: 300 });
+  const diff = makeDiff(work, { base, maxFileLines: 150 });
   if (diff.empty) return null;
-  const prompt = `# Independent review\nAnother model (${worker}, ${wf}) did the task below, and it passes the project's checks. Review the diff for what checks miss: wrong behaviour against the task, security problems, missing error handling, unmet acceptance criteria. Cite \`path:line\` from the diff for every finding.\n\n## Task\n${section || '(no plan task)'}\n\n## Diff\n\`\`\`diff\n${diff.text.slice(0, cfg.settings?.maxDiffBytes || 100000)}\n\`\`\`\n`;
+  const prompt = `# Independent review\nAnother model (${worker}, ${wf}) did the task below, and it passes the project's checks. Review the diff for what checks miss: wrong behaviour against the task, security problems, missing error handling, unmet acceptance criteria. Cite \`path:line\` from the diff for every finding.\n\n## Task\n${section || '(no plan task)'}\n\n## Diff\n\`\`\`diff\n${diff.text.slice(0, cfg.settings?.maxDiffBytes || 30000)}\n\`\`\`\n`;
   return { prompt, system: `${loadPrompt('_worker')}\n${loadPrompt('review')}` };
 }
 

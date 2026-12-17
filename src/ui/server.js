@@ -22,6 +22,7 @@ import { detectLocal } from '../local.js';
 import { listSkills, setSkillOn, newSkill, removeSkill, saveSkill, syncSkills, globalSkillsDir, projectSkillsDir, githubSkills, installGithubSkills } from '../skills.js';
 import { ROUTE_TEMPLATES, resolveTemplate, addTemplates } from '../routing.js';
 import { usageReport } from '../usage.js';
+import { controllerUsage } from '../controllerusage.js';
 import { quotaStatus, agentUsage, freeProviders } from '../quota.js';
 import { testProvider } from '../providers.js';
 import { listFreeModels, listProviderModels } from '../models.js';
@@ -331,7 +332,7 @@ export function createUiServer({ cwd = process.cwd(), token = crypto.randomBytes
           try { return send(200, { rows: await recheckRuns(root, Array.isArray(body.ids) ? body.ids.map(String) : [], loadConfig(root).settings) }); }
           finally { rechecking = false; }
         }
-        case 'GET /api/runs': return send(200, { runs: listRuns(root, { limit: 50 }), usage: usageReport(7), budget: loadConfig(root).settings.dailyBudgetUSD || 0 });
+        case 'GET /api/runs': return send(200, { runs: listRuns(root, { limit: 50 }), usage: usageReport(7), controller: controllerUsage(root, { since: new Date(Date.now() - 7 * 86_400_000) }), budget: loadConfig(root).settings.dailyBudgetUSD || 0 });
         case 'GET /api/models': return send(200, { models: await listFreeModels() });
         case 'POST /api/providers/add': {
           const r = await addProviderAuto(root, String(body.id || ''), { key: body.key || undefined, model: body.model || undefined, fields: body.fields || {}, scope: body.scope === 'project' ? 'project' : 'global' });

@@ -17,7 +17,8 @@ import { checkPlan, formatPlanCheck, planWarnings } from './plancheck.js';
 import { readLessons, addLesson, removeLesson, promoteLesson, GUIDANCE, PROMOTE_AT } from './lessons.js';
 import { qualityStats, formatQualityStats, failureStats, formatFailureStats } from './stats.js';
 import { where, formatWhere } from './where.js';
-import { usageReport, formatUsage } from './usage.js';
+import { usageReport, formatUsage, recordSaving } from './usage.js';
+import { outcome } from './outcome.js';
 import { doctorData } from './doctor.js';
 import { importAnswer, ImportError } from './manual.js';
 import { readRules } from './controllers.js';
@@ -111,7 +112,7 @@ const TOOLS = [
     name: 'sanchalak_diff',
     description: 'The compact diff to review: whitespace-only changes, lockfiles and build output left out, long files cut. ' +
       'No target = the working tree (new files included); a branch like sanchalak/T3 = that task\'s work; or a range A..B.',
-    inputSchema: { type: 'object', properties: { target: { type: 'string', description: 'Branch (sanchalak/T3) or range (A..B). Empty = working tree' }, lines: { type: 'number', description: 'Max lines per file (default 200)' }, reports: { type: 'boolean', description: 'For a task branch, show its change report, test report and verify result first (default true)' } } },
+    inputSchema: { type: 'object', properties: { target: { type: 'string', description: 'Branch (sanchalak/T3) or range (A..B). Empty = working tree' }, lines: { type: 'number', description: 'Max lines per file (default 200)' }, max_chars: { type: 'number', description: 'Max total diff chars (default 12000)' }, reports: { type: 'boolean', description: 'For a task branch, show its change report, test report and verify result first (default true)' } } },
   },
   {
     name: 'sanchalak_plan_check',
@@ -172,7 +173,9 @@ async function callTool(name, args, startRoot) {
   }
   if (name === 'sanchalak_diff') {
     const t = args.target;
-    const d = compactDiff(root, { ...(t ? { range: t.includes('..') ? t : `HEAD...${t}` } : {}), maxFileLines: Number(args.lines) || 200 });
+    const maxTotalChars = Number(args.max_chars) || cfg.settings?.maxDiffResponseBytes || 12000;
+    const d = compactDiff(root, { ...(t ? { range: t.includes('..') ? t : `HEAD...${t}` } : {}), maxFileLines: Number(args.lines) || 200, maxTotalChars });
+    if (!d.empty && d.fullChars > d.chars) recordSaving({ source: 'compact-diff', chars: d.fullChars - d.chars, project: path.basename(root) });
     const head = t && !t.includes('..') && !d.empty && args.reports !== false ? formatBranchReports(branchReports(root, t, secretValues(cfg))) : '';
     return text(d.empty ? (t ? `no changes in ${t}` : 'no changes') : `${head ? `${head}\n` : ''}${d.text.trimEnd()}\n\n[compact: ${d.chars.toLocaleString()} of ${d.fullChars.toLocaleString()} characters of the full diff]`);
   }
@@ -236,7 +239,7 @@ async function callTool(name, args, startRoot) {
       const r = readRun(root, args.run);
       if (!r) return text(`sanchalak: no run "${args.run}" (or the prefix matches several)`, true);
       let report = ''; try { report = r.summary.report ? fs.readFileSync(path.join(root, r.summary.report), 'utf8') : ''; } catch { /* gone */ }
-      return text(`${formatSummary(r.summary)}\n\n${formatGates(runGates(r.summary))}${report ? `\n\n---- report ----\n${report.slice(-20000)}` : ''}`);
+      return text(`${formatSummary(r.summary)}\n\n${formatGates(runGates(r.summary))}${report ? `\n\n---- report ----\n${report.length > 4000 ? `${report.slice(0, 4000)}\n… [cut at 4000 chars; read ${r.summary.report}]` : report}` : ''}`);
     }
     return text(formatRuns(listRuns(root, { limit: Number(args.limit) || 15 })));
   }
@@ -275,9 +278,18 @@ async function callTool(name, args, startRoot) {
       let out = formatSummary(s);
       if (s.report) {
         const report = fs.readFileSync(path.join(cfg.root, s.report), 'utf8');
-        out += `\n\n---- worker report (${s.winner}) ----\n${report.length > 20000 ? report.slice(-20000) : report}`;
+        const outState = outcome(s);
+        const needsReport = s.role === 'ask' || s.role === 'review' || outState !== 'done' || (s.review?.findings?.length > 0);
+        const maxInline = cfg.settings?.maxInlineReportBytes ?? 2500;
+        if (needsReport) {
+          const excerpt = report.length > maxInline ? `${report.slice(0, maxInline)}\n… [cut at ${maxInline} chars; full: ${s.report}]` : report;
+          out += `\n\n---- worker report (${s.winner}) ----\n${excerpt}`;
+          if (report.length > excerpt.length) recordSaving({ source: 'receipt', chars: report.length - excerpt.length, project: path.basename(cfg.root) });
+        } else if (report.length > 0) {
+          recordSaving({ source: 'receipt', chars: report.length, project: path.basename(cfg.root) });
+        }
       }
-      if (s.verify?.status === 'FAIL') out += `\n\n---- verify output (tail) ----\n${s.verify.tail}`;
+      if (s.verify?.status === 'FAIL' && s.verify.tail) out += `\n\n---- verify output (tail) ----\n${s.verify.tail.slice(-1500)}`;
       return text(out, !s.winner);
     } catch (e) {
       return text(`sanchalak: ${e.message}`, true);

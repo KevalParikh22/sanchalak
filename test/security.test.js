@@ -66,6 +66,19 @@ test('API models cannot write hook scripts and never receive secrets files as co
   assert.deepEqual(s.applied, ['src/a.js']);
 });
 
+test('a protected code file over 150 lines is withheld, not packed for an API model', async () => {
+  clearCooldowns();
+  const big = Array.from({ length: 200 }, (_, i) => `export function chargeCard${i}() { return 'PRIVATE_MARKER_${i}'; }`).join('\n');
+  const { dir } = makeRepo({ files: { 'src/private/billing.js': `${big}\n`, 'src/a.js': 'ok\n' } });
+  reply = '<<<FILE src/a.js\nfine\nFILE>>>\n## RESULT: DONE';
+  const cfg = cfgFor(dir);
+  cfg.settings = { ...cfg.settings, protectedPaths: ['^src/private/'] };
+  await dispatch(cfg, { role: 'fix', task: 'fix chargeCard5', chain: ['api'], files: ['src/private/billing.js', 'src/a.js'], noVerify: true });
+  assert.ok(lastBody.length > 0, 'the model was called');
+  assert.ok(!lastBody.includes('PRIVATE_MARKER'), 'protected code never sent');
+  assert.match(lastBody, /withheld/);
+});
+
 test('verify runs without sanchalak API keys in its environment', async () => {
   const { dir } = makeRepo();
   process.env.SANCHALAK_TEST_KEY = 'sk-secret'; SECRET_VARS.add('SANCHALAK_TEST_KEY');

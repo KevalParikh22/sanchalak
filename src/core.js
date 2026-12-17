@@ -154,17 +154,24 @@ export function resolveChain(cfg, role, { provider, chain } = {}) {
 // never sent to an API model as context, even when asked to
 const SECRET_PATHS = [/(^|\/)\.env(\.|$)/i, /(^|\/)auth\.json$/i, /(^|\/)secrets?\.env$/i, /(^|\/)\.npmrc$/i, /(^|\/)id_(rsa|ed25519|ecdsa)/i, /\.(pem|key|p12|pfx)$/i];
 
+/** True when a file must not reach a model: outside the project, a secrets or protected file, or a link to one. */
+function withheld(root, f, extraSecret = []) {
+  const abs = path.resolve(root, f);
+  if (!abs.startsWith(path.resolve(root) + path.sep)) return true;
+  const norm = rel(root, abs);
+  // a symlink is judged by where it points: one to ~/.ssh or to secrets.env must not reach an API model
+  let real = norm;
+  try { real = path.relative(fs.realpathSync(root), fs.realpathSync(abs)).replaceAll('\\', '/'); } catch { /* missing: a new file */ }
+  const secret = (p) => SECRET_PATHS.some((re) => re.test(p)) || extraSecret.some((src) => new RegExp(src, 'i').test(p));
+  return !real || /^\.\.(\/|$)/.test(real) || path.isAbsolute(real) || secret(norm) || secret(real);
+}
+
 function readContextFiles(root, files, budget, extraSecret = []) {
   let out = '', used = 0;
   for (const f of [...new Set(files)]) {
     const abs = path.resolve(root, f);
     if (!abs.startsWith(path.resolve(root) + path.sep)) continue;
-    const norm = rel(root, abs);
-    // a symlink is judged by where it points: one to ~/.ssh or to secrets.env must not reach an API model
-    let real = norm;
-    try { real = path.relative(fs.realpathSync(root), fs.realpathSync(abs)).replaceAll('\\', '/'); } catch { /* missing: a new file */ }
-    const secret = (p) => SECRET_PATHS.some((re) => re.test(p)) || extraSecret.some((src) => new RegExp(src, 'i').test(p));
-    if (!real || /^\.\.(\/|$)/.test(real) || path.isAbsolute(real) || secret(norm) || secret(real)) { out += `\n### ${f}\n(withheld: looks like a secrets file)\n`; continue; }
+    if (withheld(root, f, extraSecret)) { out += `\n### ${f}\n(withheld: looks like a secrets file)\n`; continue; }
     let body;
     try { body = fs.readFileSync(abs, 'utf8'); } catch { out += `\n### ${f}\n(does not exist yet: new file)\n`; continue; }
     if (used + body.length > budget) { out += `\n### ${f}\n(omitted: context budget reached)\n`; continue; }
@@ -447,7 +454,8 @@ async function dispatchOnce(cfg, opts) {
     if (settings.contextPack === false) return '';
     const k = small ? `${kind}-small` : kind;
     if (packs[k] === undefined) {
-      packs[k] = timed('context', () => contextPack(work, { files: [...(opts.files || []), ...taskFiles(section)].flatMap(expandBraces), verifyCmd: detectVerify(work, verifySettings), kind, budget: small ? 1500 : settings.contextPackBytes || 4000 }));
+      const defaultBudget = kind === 'agent' ? 2000 : 3000;
+      packs[k] = timed('context', () => contextPack(work, { files: [...(opts.files || []), ...taskFiles(section)].flatMap(expandBraces), verifyCmd: detectVerify(work, verifySettings), kind, budget: small ? 1500 : settings.contextPackBytes || defaultBudget }));
     }
     return packs[k];
   };
@@ -455,13 +463,14 @@ async function dispatchOnce(cfg, opts) {
   const packetFor = () => {
     if (settings.packet === false) return '';
     return packet ??= timed('context', () => taskPacket(work, {
-      files: [...(opts.files || []), ...taskFiles(section)].flatMap(expandBraces), text: `${section}\n${body}`, budget: settings.packetBytes || 24000, secrets: secretValues(cfg),
+      files: [...(opts.files || []), ...taskFiles(section)].flatMap(expandBraces).filter((f) => !withheld(work, f, settings.protectedPaths || [])), text: `${section}\n${body}`, budget: settings.packetBytes || 8000, secrets: secretValues(cfg),
     }));
   };
   // E3: a short task that names no files gets up to 3 likely ones as context (never as allowed files); found once per run
   let likely;
   const likelyFiles = () => (likely ??= mode === 'write' && settings.promptOptimizer !== false && ![...(opts.files || []), ...taskFiles(section)].length
     ? thinTaskFiles(work, section || body, { protectedPaths: settings.protectedPaths || [] }) : []);
+  let packetSavedChars = 0;
   // V13: small = a local model's prompt: no project map, a shorter AGENTS.md and context pack, fewer file bytes
   const chatContext = ({ small = false } = {}) => {
     let ctx = '';
@@ -473,8 +482,9 @@ async function dispatchOnce(cfg, opts) {
     const sq = (t) => (optimize ? squeeze(t) : t);
     const agents = path.join(work, 'AGENTS.md');
     if (fs.existsSync(agents)) {
-      const text = fs.readFileSync(agents, 'utf8').slice(0, small ? 6000 : 20000);
-      const cleaned = optimize ? workerAgentsMd(text) : text;
+      const text = fs.readFileSync(agents, 'utf8');
+      // cut after the cleanup, so the cap keeps rules and not the template text cleanup drops
+      const cleaned = (optimize ? workerAgentsMd(text) : text).slice(0, small ? 4000 : 6000);
       if (cleaned) { const part = sq(`# AGENTS.md (project rules, authoritative)\n${cleaned}\n`); ctx += part; sections.agents += part.length; }
     }
     const notes = planText && extractSection(planText, 'Design notes');
@@ -487,8 +497,33 @@ async function dispatchOnce(cfg, opts) {
       if (optimize) map = mapWithout(map, listedFiles.flatMap(expandBraces));
       if (map) { const part = sq(`\n# Project map (files, and the names each code file defines)\n${map}\n`); ctx += part; sections.map += part.length; }
     }
-    const files = [...listedFiles, ...thinFiles];
-    if (files.length) { const part = `\n# Relevant files (current content)\n${readContextFiles(work, files, small ? Math.min(settings.maxContextBytes || 60000, 20000) : settings.maxContextBytes || 60000, settings.protectedPaths || [])}`; ctx += part; sections.files += part.length; }
+    const files = [...listedFiles, ...thinFiles].flatMap(expandBraces);
+    if (files.length) {
+      const maxCtx = small ? Math.min(settings.maxContextBytes || 60000, 20000) : settings.maxContextBytes || 60000;
+      const largeFiles = [], restFiles = [];
+      for (const f of [...new Set(files)]) {
+        // a withheld file stays with readContextFiles, which says so instead of packing its code
+        if (optimize && settings.packet !== false && !withheld(work, f, settings.protectedPaths || [])) {
+          let lineCount = 0;
+          try { lineCount = fs.readFileSync(path.join(work, f), 'utf8').split('\n').length; } catch { /* missing */ }
+          if (lineCount > 150) { largeFiles.push(f); continue; }
+        }
+        restFiles.push(f);
+      }
+      const pkt = largeFiles.length ? timed('context', () => taskPacket(work, { files: largeFiles, text: `${section}\n${body}`, budget: Math.min(maxCtx, settings.packetBytes || 12000), secrets: secretValues(cfg) })) : '';
+      if (pkt) {
+        const rawBytes = largeFiles.reduce((t, f) => { try { return t + fs.statSync(path.join(work, f)).size; } catch { return t; } }, 0);
+        if (rawBytes > pkt.length) packetSavedChars = Math.max(packetSavedChars, rawBytes - pkt.length);
+        const part = `\n${pkt}\n`;
+        ctx += part; sections.files += part.length;
+      } else if (largeFiles.length) {
+        restFiles.push(...largeFiles);
+      }
+      if (restFiles.length) {
+        const part = `\n# Relevant files (current content)\n${readContextFiles(work, restFiles, Math.max(2000, maxCtx - sections.files), settings.protectedPaths || [])}`;
+        ctx += part; sections.files += part.length;
+      }
+    }
     if (mode === 'write') { const part = sq(packFor('chat', small)); ctx += part; sections.pack += part.length; }
     return { text: ctx, sections };
   };
@@ -916,7 +951,7 @@ async function dispatchOnce(cfg, opts) {
   if (report !== winnerText) fs.writeFileSync(path.join(runDir, 'report.full.md'), winnerText);
   // estimated tokens kept out of a model's context by this run
   const proj = path.basename(root);
-  const saved = { report: recordSaving({ source: 'report', chars: winnerText.length - report.length, project: proj }), 'review-diff': recordSaving({ source: 'review-diff', chars: reviewSaved, project: proj }), 'edit-blocks': recordSaving({ source: 'edit-blocks', chars: summary.attempts.at(-1)?.edits?.savedChars || 0, project: proj }) };
+  const saved = { report: recordSaving({ source: 'report', chars: winnerText.length - report.length, project: proj }), 'review-diff': recordSaving({ source: 'review-diff', chars: reviewSaved, project: proj }), 'edit-blocks': recordSaving({ source: 'edit-blocks', chars: summary.attempts.at(-1)?.edits?.savedChars || 0, project: proj }), packet: recordSaving({ source: 'packet', chars: packetSavedChars, project: proj }) };
   const win = summary.attempts.at(-1);
   if (summary.selector && win && isFreeProvider(cfg.providers[win.provider]) && !isFreeProvider(cfg.providers[(cfg.roles[role] || []).find((n) => providerReadiness(n, cfg.providers[n] || {}).ready)] || {})) {
     saved['free-model'] = recordSaving({ source: 'free-model', tokens: (win.tokens?.input || 0) + (win.tokens?.output || 0) || Math.round((lastPromptChars + winnerText.length) / 4), project: proj });
@@ -1022,7 +1057,7 @@ async function dispatchOnce(cfg, opts) {
       } else if (reasons.length) {
         const review = async () => {
           emit({ type: 'review' });
-          const reviewFn = wantsSwarm({ changed: summary.changed, section }) ? swarmReview : independentReview;
+          const reviewFn = wantsSwarm({ changed: summary.changed, section, settings }) ? swarmReview : independentReview;
           summary.review = await timed('review', () => reviewFn({ work, base, worker: summary.winner, workerModel: summary.model, section, reasons,
             deps: { cfg, resolveChain, runProvider, loadPrompt, quotaRe, runDir, timeoutMs: (settings.reviewTimeoutSec || 600) * 1000 } }));
           if (summary.review?.report) summary.review.report = rel(root, summary.review.report);

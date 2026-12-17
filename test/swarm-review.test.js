@@ -26,6 +26,10 @@ const answer = (line, verdict = 'APPROVE') => ({ ok: true, text: `## Findings\n1
 
 test('security paths and explicit swarm directive select swarm mode', () => {
   assert.equal(wantsSwarm({ changed: ['src/auth/session.js'] }), true);
+  assert.equal(wantsSwarm({ changed: ['src/payment.js'] }), true);
+  assert.equal(wantsSwarm({ changed: ['src/auth/session.js'], settings: { autoSwarm: false } }), false);
+  // ordinary code whose names only look security-related gets one reviewer
+  for (const f of ['src/tokens.js', 'src/roles.js', 'src/query-string.js', 'src/session-list.js']) assert.equal(wantsSwarm({ changed: [f] }), false, f);
   assert.equal(wantsSwarm({ changed: ['src/ordinary.js'], section: '- **review:** swarm' }), true);
   assert.equal(wantsSwarm({ changed: ['src/ordinary.js'], section: '- **review:** yes' }), false);
   assert.equal(wantsSwarm({ changed: [] }), false);

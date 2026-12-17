@@ -159,7 +159,8 @@ function runsShownList(runs) {
 Object.assign(views, {
   runs() {
     if (!runsData) { loadRuns(); return `<div class="head"><h1>Runs</h1></div>${dsSkeleton(8)}`; }
-    const { runs, usage, budget } = runsData;
+    const { runs, usage, budget, controller } = runsData;
+    const ctrlTok = controller?.tokens ? (controller.tokens.input || 0) + (controller.tokens.output || 0) + (controller.tokens.cacheRead || 0) + (controller.tokens.cacheWrite || 0) : 0;
     const money = (n) => (n == null ? '–' : n ? `$${n.toFixed(n < 0.01 ? 4 : 2)}` : '$0');
     const failed = runs.filter((r) => r.verify === 'FAIL' && r.branch).length; // only runs kept as a commit can be checked again
     const opts = (key, label, vals) => `<select class="runs-select" data-runs-filter="${key}" aria-label="${label}"><option value="">${label}: all</option>${[...new Set(vals.filter(Boolean))].sort().map((v) => `<option value="${esc(v)}" ${runsFilter[key] === v ? 'selected' : ''}>${esc(key === 'plan' ? baseName(v) : v)}</option>`).join('')}</select>`;
@@ -186,6 +187,7 @@ Object.assign(views, {
       <div class="card stat"><div class="l">Runs (last ${usage.days} days, all projects)</div><div class="n">${usage.rows.reduce((t, r) => t + r.runs, 0)}</div></div>
       <div class="card stat"><div class="l" title="Estimated from characters (about 4 per token) kept out of each model's context. Not measured Claude usage.">Context kept out (estimate)</div><div class="n">${usage.savings?.total ? `~${usage.savings.total.toLocaleString()}` : '<span class="note" style="font-size:16px">none yet</span>'}</div><div class="note">${usage.savings?.total ? `controller ~${usage.savings.controller.toLocaleString()} · workers ~${usage.savings.workers.toLocaleString()}${usage.savings.freeRuns ? ` · ${usage.savings.freeRuns} task${usage.savings.freeRuns === 1 ? '' : 's'} moved to free models` : ''}` : 'compact diffs, trimmed reports and free-model picks'}</div></div>
       <div class="card stat"><div class="l">Known API cost today</div><div class="n">${money(usage.today)}</div><div class="note">${budget ? `daily budget ${money(budget)}` : 'no daily budget (Settings)'}</div></div>
+      ${controller?.turns ? `<div class="card stat"><div class="l">Controller (Claude, ${usage.days}d)</div><div class="n">${ctrlTok.toLocaleString()}</div><div class="note">${controller.turns} turns · cache read ${(controller.tokens.cacheRead || 0).toLocaleString()} · ${money(controller.cost)}</div></div>` : ''}
     </div>
     <div class="card"><h2>Usage by provider</h2><p class="note">Last ${usage.days} days, all projects. CLI agents run on your subscriptions, so they show runs and time; API providers also show tokens and, when a price is set, cost.</p>
       ${usage.rows.length ? `<table><tr><th>Provider</th><th>Runs</th><th>Succeeded</th><th>Tokens in / out</th><th>Cost</th><th>Time</th></tr>
