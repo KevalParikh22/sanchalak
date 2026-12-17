@@ -295,6 +295,8 @@ const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boole
 /** Does a skill's `metadata` (roles, files, text) match this task? A skill with none of them applies to every task. */
 export function skillMatches(s, { role, files = [], body = '' }) {
   const w = s.when || {};
+  // `workers: no`: a skill for the controller only (its rules are already in the worker prompts)
+  if (/^(no|false|off)$/i.test(String(w.workers ?? ''))) return false;
   if (!w.roles && !w.files && !w.text) return true;
   if (w.roles && !list(w.roles).includes(role)) return false;
   if (w.files) { const res = list(w.files).map(globToRegex); if (!files.some((f) => res.some((re) => re.test(f.replace(/^\.\//, ''))))) return false; }

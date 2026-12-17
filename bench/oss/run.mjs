@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   claude as runClaude, cleanEnv, git, install as runInstall, listTasks, loadTask, score,
@@ -129,12 +130,17 @@ async function main(argv) {
   const started = Date.now();
   fs.mkdirSync(RESULTS, { recursive: true });
   const file = path.join(RESULTS, `${new Date().toISOString().replace(/[:.]/g, '-')}-${condition}.json`);
+  // which Sanchalak was measured: the commit, and whether the checkout had uncommitted changes
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+  const head = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).stdout?.trim() || null;
+  const dirty = !!spawnSync('git', ['status', '--porcelain', '--', 'src', 'bin', 'defaults', 'templates'], { cwd: repoRoot, encoding: 'utf8' }).stdout?.trim();
+  const commit = head ? `${head}${dirty ? '+dirty' : ''}` : null;
   // saved after every run, and one task's error doesn't stop the rest: a pilot runs for hours
   for (const task of tasks) for (let run = 1; run <= runs; run++) {
     let result;
     try { result = await runTask({ task, condition, model, run, delegate: argv.includes('--delegate') }); }
     catch (error) { result = { task: task.id, run, condition, model, pass: false, hiddenPass: false, suitePass: null, claude: null, workers: null, error: String(error.message || error).slice(0, 2000) }; }
-    results.push(result);
+    results.push({ ...result, commit });
     fs.writeFileSync(file, `${JSON.stringify(results, null, 2)}\n`);
     console.error(`${task.id} run ${run}: ${result.pass ? 'pass' : result.error ? `error: ${result.error.split('\n')[0]}` : (result.status || 'fail')}${result.claude?.cost != null ? ` · $${result.claude.cost.toFixed(4)}` : ''}`);
   }

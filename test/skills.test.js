@@ -91,14 +91,14 @@ test('skills reach workers: matching by role/files/text; agents get paths, API m
   assert.equal(skillMatches(php, { role: 'build', files: ['app/code/A.php'] }), true);
   assert.equal(skillMatches(php, { role: 'build', files: ['a.ts'] }), false);
   const agent = skillsForTask(dir, { role: 'build', files: ['x.php'] });
-  assert.deepEqual(agent.names.sort(), ['always', 'karpathy-guidelines', 'php-style']);
+  assert.deepEqual(agent.names.sort(), ['always', 'php-style']);
   assert.match(agent.text, /read \.agents\/skills\/php-style\/SKILL\.md/);
   assert.match(skillsForTask(dir, { role: 'build', files: ['x.php'] }, { inline: true }).text, /# php-style/);
   clearCooldowns();
   const cfg = loadConfig(dir);
   cfg.providers.look = { type: 'cli', enabled: true, bin: 'agent-look', write: ['{prompt}'], read: ['{prompt}'] };
   const s = await dispatch(cfg, { role: 'ask', task: 'what?', files: ['src/a.php'], chain: ['look'] });
-  assert.deepEqual(s.skills.sort(), ['always', 'karpathy-guidelines', 'php-style']);
+  assert.deepEqual(s.skills.sort(), ['always', 'php-style']);
   assert.match(fs.readFileSync(path.join(dir, s.report), 'utf8'), /prompt-skill:true/);
 });
 
@@ -182,8 +182,11 @@ test('built-in skills: karpathy-guidelines is built in, active by default, overr
   // a second sync with unchanged skills changes nothing (init stays idempotent)
   assert.deepEqual(syncSkills(dir), { added: [], updated: [], removed: [], skipped: [] });
 
-  // skillsForTask for any task includes it
-  assert.ok(skillsForTask(dir, { role: 'build', files: ['src/index.js'] }).names.includes('karpathy-guidelines'));
+  // it's for the controller: workers' prompts already hold the same rules, so skillsForTask leaves it out
+  assert.equal(builtin.when.workers, 'no');
+  assert.ok(!skillsForTask(dir, { role: 'build', files: ['src/index.js'] }).names.includes('karpathy-guidelines'));
+  assert.equal(skillMatches({ when: { workers: 'no' } }, { role: 'build' }), false);
+  assert.equal(skillMatches({ when: {} }, { role: 'build' }), true);
 
   // setSkillOn(root, 'karpathy-guidelines', false) removes it from skillsForTask
   setSkillOn(dir, 'karpathy-guidelines', false);

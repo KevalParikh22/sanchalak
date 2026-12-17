@@ -78,9 +78,12 @@ function reviewCandidates(cfg, resolveChain, worker, workerModel) {
 }
 
 function reviewPrompt({ work, base, worker, wf, section, cfg, loadPrompt, makeDiff = compactDiff }) {
-  const diff = makeDiff(work, { base, maxFileLines: 150 });
+  // the budget goes to compactDiff, which drops whole files and says so, instead of a blind slice mid-line
+  const diff = makeDiff(work, { base, maxFileLines: 150, maxTotalChars: cfg.settings?.maxDiffBytes || 30000 });
   if (diff.empty) return null;
-  const prompt = `# Independent review\nAnother model (${worker}, ${wf}) did the task below, and it passes the project's checks. Review the diff for what checks miss: wrong behaviour against the task, security problems, missing error handling, unmet acceptance criteria. Cite \`path:line\` from the diff for every finding.\n\n## Task\n${section || '(no plan task)'}\n\n## Diff\n\`\`\`diff\n${diff.text.slice(0, cfg.settings?.maxDiffBytes || 30000)}\n\`\`\`\n`;
+  const cut = diff.omitted?.length || /… \d+ more lines in |… \[cut to fit /.test(diff.text);
+  const cutNote = cut ? `\nThis diff is shortened: the lines marked "…" are left out. Agents can read the full change with \`git diff ${base}\`; if you can't, judge only what you see and don't guess about the rest.\n` : '';
+  const prompt = `# Independent review\nAnother model (${worker}, ${wf}) did the task below, and it passes the project's checks. Review the diff for what checks miss: wrong behaviour against the task, security problems, missing error handling, unmet acceptance criteria. Cite \`path:line\` from the diff for every finding.\n\n## Task\n${section || '(no plan task)'}\n\n## Diff\n\`\`\`diff\n${diff.text}\n\`\`\`\n${cutNote}`;
   return { prompt, system: `${loadPrompt('_worker')}\n${loadPrompt('review')}` };
 }
 

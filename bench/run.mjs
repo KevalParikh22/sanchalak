@@ -156,8 +156,11 @@ async function main() {
     calls.push({ task: null, ...c });
   }
   const hidden = Object.fromEntries(Object.entries(score(dir)).filter(([t]) => tasks.includes(t)));
+  // which Sanchalak was measured: the commit, and whether the checkout had uncommitted changes
+  const head = sh('git', ['rev-parse', '--short', 'HEAD'], path.join(HERE, '..')).stdout.trim() || null;
+  const dirty = !!sh('git', ['status', '--porcelain', '--', 'src', 'bin', 'defaults', 'templates'], path.join(HERE, '..')).stdout.trim();
   const res = {
-    suite: SUITE, condition, model, priority: argv.includes('--priority') ? argv[argv.indexOf('--priority') + 1] : 'balanced', tasks, startedAt, seconds: Math.round((Date.now() - t0) / 1000), stopped, dir,
+    suite: SUITE, condition, model, commit: head ? `${head}${dirty ? '+dirty' : ''}` : null, priority: argv.includes('--priority') ? argv[argv.indexOf('--priority') + 1] : 'balanced', tasks, startedAt, seconds: Math.round((Date.now() - t0) / 1000), stopped, dir,
     claudeCost: sum(calls, 'cost'), claudeTokens: { input: sum(calls, 'input'), output: sum(calls, 'output'), cacheRead: sum(calls, 'cacheRead'), cacheWrite: sum(calls, 'cacheWrite') },
     hidden, calls, workers: condition !== 'A' ? workerUsage(dir) : null, dry: argv.includes('--dry'),
   };

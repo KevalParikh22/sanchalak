@@ -90,3 +90,21 @@ test('when only one reviewer answers, the result is an ordinary single review', 
   assert.equal(review.reviewer, 'one');
   assert.ok(fs.existsSync(review.report));
 });
+
+test('a shortened diff is passed to compactDiff as a budget and the reviewer is told it was cut', async () => {
+  const { work, base } = repo();
+  const models = [['one', 'claude-sonnet'], ['two', 'gemini-pro']];
+  const prompts = [], asked = [];
+  const deps = dependencies(work, models, {});
+  deps.cfg.settings.maxDiffBytes = 5000;
+  deps.runProvider = async (_name, _p, o) => { prompts.push(o.prompt); return answer(1); };
+  deps.compactDiff = (_w, o) => { asked.push(o); return { empty: false, omitted: ['src/b.js'], text: 'diff --git a/src/auth/session.js b/src/auth/session.js\n+changed\n… 1 more file(s) omitted' }; };
+  await swarmReview({ work, base, worker: 'worker', workerModel: 'gpt-5', section: '', reasons: ['security'], deps });
+  assert.equal(asked[0].maxTotalChars, 5000);
+  assert.ok(prompts.length && prompts.every((p) => /This diff is shortened/.test(p) && p.includes(`git diff ${base}`)));
+  // a whole diff gets no note
+  prompts.length = 0;
+  deps.compactDiff = () => ({ empty: false, omitted: [], text: 'diff --git a/src/auth/session.js b/src/auth/session.js\n+changed' });
+  await swarmReview({ work, base, worker: 'worker', workerModel: 'gpt-5', section: '', reasons: ['security'], deps });
+  assert.ok(prompts.length && prompts.every((p) => !/This diff is shortened/.test(p)));
+});
