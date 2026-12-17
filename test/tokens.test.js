@@ -82,17 +82,43 @@ test('compact diff: whitespace ignored, lockfiles hidden, new files included, lo
   assert.match(d.text, /more lines in new\.js/);
   assert.ok(d.chars < d.fullChars);
 
-  git('add', '-A'); git('commit', '-qm', 'work'); git('switch', '-qc', 'conductor-ai/T1');
+  git('add', '-A'); git('commit', '-qm', 'work'); git('switch', '-qc', 'sanchalak/T1');
   fs.writeFileSync(path.join(dir, 'b.js'), 'b\n'); git('add', '-A'); git('commit', '-qm', 'T1'); git('switch', '-q', 'feat/x');
-  const out = execFileSync(process.execPath, [fileURLToPath(new URL('../bin/conductor-ai.js', import.meta.url)), 'diff', 'conductor-ai/T1'], { cwd: dir }).toString();
-  assert.match(out, /1 file changed, \+1 -0 \(HEAD\.\.\.conductor-ai\/T1\)/);
+  const out = execFileSync(process.execPath, [fileURLToPath(new URL('../bin/sanchalak.js', import.meta.url)), 'diff', 'sanchalak/T1'], { cwd: dir }).toString();
+  assert.match(out, /1 file changed, \+1 -0 \(HEAD\.\.\.sanchalak\/T1\)/);
+
+  // maxTotalChars caps multi-file diffs and lists omitted files
+  fs.writeFileSync(path.join(dir, 'one.js'), Array.from({ length: 40 }, (_, i) => `export const o${i} = ${i};`).join('\n'));
+  fs.writeFileSync(path.join(dir, 'two.js'), Array.from({ length: 40 }, (_, i) => `export const t${i} = ${i};`).join('\n'));
+  const capped = compactDiff(dir, { maxTotalChars: 500 });
+  assert.ok(capped.omitted.length >= 1);
+  assert.match(capped.text, /more file\(s\) omitted to fit 500 char budget/);
+  assert.ok(capped.chars <= 500, `stays within the budget: ${capped.chars}`);
+  // many files: the file list itself is cut, so the budget still holds
+  for (let i = 0; i < 40; i++) fs.writeFileSync(path.join(dir, `many_file_number_${i}.js`), 'x\n'.repeat(30));
+  const many = compactDiff(dir, { maxTotalChars: 500 });
+  assert.ok(many.chars <= 500, `40 files stay within the budget: ${many.chars}`);
+  assert.match(many.text, /… and \d+ more files/);
+});
+
+test('usageReport classifies receipt, compact-diff, and packet savings', async () => {
+  const { recordSaving, usageReport } = await import('../src/usage.js');
+  recordSaving({ source: 'receipt', chars: 4000, project: 'p' });
+  recordSaving({ source: 'compact-diff', chars: 2000, project: 'p' });
+  recordSaving({ source: 'packet', chars: 8000, project: 'p' });
+  const r = usageReport(1);
+  assert.ok(r.savings.by.receipt >= 1000);
+  assert.ok(r.savings.by['compact-diff'] >= 500);
+  assert.ok(r.savings.by.packet >= 2000);
+  assert.ok(r.savings.controller >= 1500);
+  assert.ok(r.savings.workers >= 2000);
 });
 
 test('help: short by default, everything with help all', () => {
-  const bin = fileURLToPath(new URL('../bin/conductor-ai.js', import.meta.url));
+  const bin = fileURLToPath(new URL('../bin/sanchalak.js', import.meta.url));
   const short = execFileSync(process.execPath, [bin, '--help']).toString();
   const all = execFileSync(process.execPath, [bin, 'help', 'all']).toString();
   assert.ok(short.split('\n').length < 25, 'short help fits on one screen');
-  assert.match(all, /conductor-ai cooldown/);
+  assert.match(all, /sanchalak cooldown/);
   assert.ok(all.length > short.length * 2);
 });

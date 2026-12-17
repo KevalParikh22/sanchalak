@@ -1,4 +1,4 @@
-// Usage and cost: every provider attempt is appended to ~/.config/conductor-ai/usage.jsonl, so you can see
+// Usage and cost: every provider attempt is appended to ~/.config/sanchalak/usage.jsonl, so you can see
 // where work went and cap paid spend per day. Cost is only known for API providers that report tokens and
 // have a `price` set ({ "input": $ per 1M tokens, "output": $ per 1M tokens }); free providers cost 0.
 import fs from 'node:fs';
@@ -28,9 +28,13 @@ export function recordUsage(entry) {
 // Tokens saved are estimates: characters kept out of a model's context, at about 4 characters per token.
 export const CHARS_PER_TOKEN = 4;
 export const SAVING_SOURCES = {
-  diff: 'compact diffs the controller read (conductor-ai diff)',
+  diff: 'compact diffs the controller read (sanchalak diff)',
+  'compact-diff': 'compact diffs returned by MCP (sanchalak_diff)',
   report: 'trimmed worker reports the controller read',
+  receipt: 'compact receipts returned to controller (sanchalak_run)',
   'review-diff': 'compact diffs sent to review workers',
+  'edit-blocks': 'SEARCH/REPLACE edit blocks instead of whole files',
+  packet: 'symbol-level task packets instead of whole files',
   'free-model': 'tasks the selector gave to a free model first',
 };
 /** Log a saving: { source, chars } or { source, tokens }. Ignored when there is nothing to count. */
@@ -83,7 +87,7 @@ export function usageReport(days = 7) {
     if (e.kind === 'saving') {
       savings.total += e.tokens || 0;
       savings.by[e.source] = (savings.by[e.source] || 0) + (e.tokens || 0);
-      if (e.source === 'diff' || e.source === 'report') savings.controller += e.tokens || 0; else savings.workers += e.tokens || 0;
+      if (e.source === 'diff' || e.source === 'compact-diff' || e.source === 'report' || e.source === 'receipt') savings.controller += e.tokens || 0; else savings.workers += e.tokens || 0;
       if (e.source === 'free-model') savings.freeRuns++;
       continue;
     }

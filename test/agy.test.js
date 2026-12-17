@@ -107,7 +107,9 @@ test('one agy task at a time: batch spreads past it, and concurrent calls wait t
   const order = [];
   const job = (id, ms) => withSlot('agy-slot', 1, async () => { order.push(`${id}+`); await new Promise((r) => setTimeout(r, ms)); order.push(`${id}-`); }, () => order.push(`${id} waits`));
   await Promise.all([job('a', 40), job('b', 5), job('c', 5)]);
-  assert.deepEqual(order, ['a+', 'b waits', 'c waits', 'a-', 'b+', 'b-', 'c+', 'c-']);
+  // one at a time, in order; b and c wait while a holds the slot (taking the slot file is async, so a+ may be logged after their waits)
+  assert.deepEqual(order.filter((x) => !x.endsWith('waits')), ['a+', 'a-', 'b+', 'b-', 'c+', 'c-']);
+  for (const w of ['b waits', 'c waits']) assert.ok(order.indexOf(w) >= 0 && order.indexOf(w) < order.indexOf('a-'), w);
   const free = [];
   await Promise.all([withSlot('x', undefined, async () => free.push(1)), withSlot('x', undefined, async () => free.push(2))]);
   assert.equal(free.length, 2, 'no limit: no waiting');

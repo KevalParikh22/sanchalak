@@ -1,0 +1,61 @@
+{
+  "suite": "b2",
+  "condition": "C",
+  "model": "sonnet",
+  "priority": "speed",
+  "tasks": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5"
+  ],
+  "startedAt": "2026-12-14T17:17:39.209Z",
+  "seconds": 142,
+  "stopped": null,
+  "dir": "/tmp/conductor-b2-oGOLXd",
+  "claudeCost": 0.1119618,
+  "claudeTokens": {
+    "input": 7,
+    "output": 553,
+    "cacheRead": 153138,
+    "cacheWrite": 22776
+  },
+  "hidden": {
+    "T1": true,
+    "T2": true,
+    "T3": true,
+    "T4": true,
+    "T5": true
+  },
+  "calls": [
+    {
+      "task": null,
+      "ok": true,
+      "cost": 0.1119618,
+      "seconds": 142,
+      "turns": 4,
+      "tokens": {
+        "input": 7,
+        "output": 553,
+        "cacheRead": 153138,
+        "cacheWrite": 22776
+      },
+      "result": "All 5 tasks (T1–T5) passed their checks and merged into `feat/orders`. Sanchalak ran verify on the merged code after each merge, and it passed every time.\n\n| Task | Worker | Merged commit |\n|---|---|---|\n| T1 cart | freemodel | cabf26f |\n| T2 discounts | codex-cli | 27b9678 |\n| T3 CSV import | codex-cli | 236ee7c |\n| T4 order lifecycle | codex-cli | f7fb378 |\n| T5 checkout | codex-cli | ad40655 |\n\n- **Review:** I skipped the extra review because every task passed its checks the first time. I did not read the diffs myself.\n- **Leftovers:** No worktrees are left and the working tree is clean.\n\nThe batch started backup attempts on other providers for T2, T3 and T4 after 58 seconds. The first worker finished each time and the backup attempts were cancelled.",
+      "denied": []
+    }
+  ],
+  "workers": {
+    "runs": 12,
+    "tokens": 824445,
+    "cost": 0,
+    "providers": {
+      "codex-cli": 5,
+      "freemodel": 6,
+      "antigravity-cli": 2,
+      "opencode": 1,
+      "agentrouter": 1
+    }
+  },
+  "dry": false
+}

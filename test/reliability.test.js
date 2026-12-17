@@ -26,7 +26,7 @@ test('linked node_modules outside the worker folder becomes readable in the agy 
 });
 
 test('outcome: verify failures and PARTIAL results are not done; batch counts them so', () => {
-  const base = { winner: 'codex-cli', changed: ['a.js'], warnings: [], worktree: { commit: 'abc1234', branch: 'conductor-ai/T1' } };
+  const base = { winner: 'codex-cli', changed: ['a.js'], warnings: [], worktree: { commit: 'abc1234', branch: 'sanchalak/T1' } };
   assert.equal(outcome({ ...base, status: '## RESULT: DONE', verify: { status: 'PASS' } }), 'done');
   assert.equal(outcome({ ...base, status: '## RESULT: DONE', verify: { status: 'FAIL' } }), 'verify-failed');
   assert.equal(outcome({ ...base, status: '## RESULT: PARTIAL', verify: { status: 'PASS' } }), 'partial');
@@ -44,7 +44,7 @@ test('outcome: verify failures and PARTIAL results are not done; batch counts th
 });
 
 test('report paths: links, braces, absolute paths and prose', () => {
-  const wt = '/home/u/.conductor-ai/worktrees/app/T3';
+  const wt = '/home/u/.sanchalak/worktrees/app/T3';
   const r = [
     '## Files changed',
     `- [src/food/types.ts](file://${wt}/src/food/types.ts) — new type`,
@@ -86,7 +86,7 @@ test('overriding only the time limit keeps read-only enforced; dropping --sandbo
 });
 
 test('batch: unverified results are counted, marked "?" and fail the batch unless allowed', () => {
-  const base = { winner: 'codex-cli', mode: 'write', changed: ['a.js'], warnings: [], worktree: { commit: 'abc1234', branch: 'conductor-ai/T1' } };
+  const base = { winner: 'codex-cli', mode: 'write', changed: ['a.js'], warnings: [], worktree: { commit: 'abc1234', branch: 'sanchalak/T1' } };
   const results = [
     { task: 'T1', summary: { ...base, status: '## RESULT: DONE', verify: { status: 'PASS' } } },
     { task: 'T2', summary: { ...base, status: '## RESULT: DONE', verify: { status: 'SKIPPED', cmd: '' } } },
@@ -114,4 +114,12 @@ test('an API call returns "timeout" even when fetch ignores its abort (a stalled
     assert.equal(r.reason, 'timeout');
     assert.ok(Date.now() - t0 < 12_000, `gave up after ${Date.now() - t0} ms`);
   } finally { globalThis.fetch = real; }
+});
+
+test('report.md: links to files in the checkout become plain relative paths; other links stay', async () => {
+  const { plainLinks } = await import('../src/files.js');
+  const r = '- [src/a.js](/w/T2/src/a.js) — x\n- [x] 2 — evidence: [a.test.js](/w/T2/test/a.test.js:14), [b](file:///w/T2/src/b.js#L48-L60), [web](https://x.y/z), [out](/etc/passwd)';
+  assert.equal(plainLinks(r, ['/w/T2', '/repo']), '- `src/a.js` — x\n- [x] 2 — evidence: `test/a.test.js:14`, `src/b.js:48-60`, [web](https://x.y/z), [out](/etc/passwd)');
+  // the evidence check still reads the plain form
+  assert.deepEqual(claimedFiles(`## RESULT: DONE\n## Files changed\n${plainLinks('- [a](/w/T2/src/a.js) — x', ['/w/T2'])}\n## Checks run\n- t`), ['src/a.js']);
 });

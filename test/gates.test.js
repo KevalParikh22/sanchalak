@@ -6,7 +6,7 @@ import path from 'node:path';
 import { isolateHome, makeRepo, tmpdir } from './helpers.js';
 
 isolateHome();
-const { scopeCheck, failureLines, newFailures, baseVerify } = await import('../src/gates.js');
+const { scopeCheck, failureLines, newFailures, baseVerify, contractNames, missingContract, definedAtCommit } = await import('../src/gates.js');
 const { outcome, formatSummary } = await import('../src/core.js');
 
 test('scope gate: listed files, their tests, folders, lockfiles and snapshots are in scope; the rest is listed', () => {
@@ -23,6 +23,25 @@ test('failure lines ignore timings, so the same failure before and after compare
   const after = 'not ok 3 - parses dates (40.1ms)\nFAIL src/a.test.ts\nFAIL src/b.test.ts\n';
   assert.deepEqual(failureLines(before).length, 2);
   assert.deepEqual(newFailures(failureLines(before), after), ['FAIL src/b.test.ts']);
+});
+
+test('CSS functions in task code spans are not contracts', () => {
+  const section = '`transition: color 1s var(--tone) cubic-bezier(0.2, 0.8, 0.2, 1)`';
+  assert.deepEqual(contractNames(section), []);
+});
+
+test('definedAtCommit finds definitions that the worker removed', () => {
+  const { dir, git } = makeRepo({ branch: null, files: { 'src/old.js': 'export function oldContract() {}\n' } });
+  const commit = git('rev-parse', 'HEAD').trim();
+  fs.rmSync(path.join(dir, 'src/old.js'));
+  git('add', '-A'); git('commit', '-qm', 'remove old contract');
+  assert.deepEqual(definedAtCommit(dir, commit, ['oldContract', 'newContract']), ['oldContract']);
+  assert.deepEqual(missingContract(dir, '`oldContract()` `newContract()`'), ['oldContract', 'newContract']);
+});
+
+test('a requested new name with no definition remains missing', () => {
+  const { dir } = makeRepo({ branch: null });
+  assert.deepEqual(missingContract(dir, '`brandNewContract()`'), ['brandNewContract']);
 });
 
 test('base check runs verify once per commit and command, then reads the cache', async () => {

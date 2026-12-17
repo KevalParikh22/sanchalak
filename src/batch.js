@@ -1,4 +1,4 @@
-// `conductor-ai batch`: run several independent plan tasks at the same time, each in its own worktree,
+// `sanchalak batch`: run several independent plan tasks at the same time, each in its own worktree,
 // spreading them across different providers so no single quota takes all the load.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +16,14 @@ import { controllerWorker } from './presets.js';
 import { dispatch, extractTask, taskFiles, resolveChain, chooseChain, openQuestions, UsageError, outcome, unverifiedBlocks } from './core.js';
 
 const field = (section, name) => (section.match(new RegExp(`\\*\\*${name}:\\*\\*\\s*(.+)`, 'i')) || [])[1]?.trim() || '';
+
+export function blockedByFiles(task, runningTasks) {
+  for (const running of runningTasks) {
+    const file = task.files.find((f) => running.files.includes(f));
+    if (file) return { id: running.id, file };
+  }
+  return null;
+}
 
 /** Read and check the tasks before anything runs. */
 export function planBatch(cfg, { planPath, tasks, role, allowOpenQuestions, allowWeakPlan, all, merge }) {
@@ -51,7 +59,7 @@ export function planBatch(cfg, { planPath, tasks, role, allowOpenQuestions, allo
   if (cfg.settings?.planGate !== false && !allowWeakPlan) {
     const verifyCmd = detectVerify(cfg.root, cfg.settings || {});
     const bad = items.map((t) => ({ id: t.id, problems: checkTask(t.section, { verifyCmd, maxFiles: cfg.settings?.maxTaskFiles || 4 }) })).filter((x) => x.problems.length);
-    if (bad.length) throw new UsageError(`not ready to hand to workers:\n${bad.map((b) => `  ${b.id}:\n    - ${b.problems.join('\n    - ')}`).join('\n')}\nFix the tasks in ${planPath} (conductor-ai plan check ${planPath}), or pass --allow-weak-plan`);
+    if (bad.length) throw new UsageError(`not ready to hand to workers:\n${bad.map((b) => `  ${b.id}:\n    - ${b.problems.join('\n    - ')}`).join('\n')}\nFix the tasks in ${planPath} (sanchalak plan check ${planPath}), or pass --allow-weak-plan`);
   }
   for (const t of items) {
     const inBatch = t.deps.filter((d) => ids.includes(d));
@@ -72,7 +80,7 @@ export function planBatch(cfg, { planPath, tasks, role, allowOpenQuestions, allo
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
       const shared = items[i].files.filter((f) => items[j].files.includes(f));
-      if (shared.length && !(merge && dependsOn(items[i], items[j]))) warnings.push(`${items[i].id} and ${items[j].id} both list ${shared.join(', ')}: expect a merge conflict`);
+      if (shared.length && !(merge && dependsOn(items[i], items[j]))) warnings.push(`${items[i].id} and ${items[j].id} both list ${shared.join(', ')}: they will run one after the other`);
     }
   }
   return { items, warnings };
@@ -102,12 +110,34 @@ export function spreadChains(cfg, items, { provider, priority } = {}) {
     // or newly working one gets tasks and gets measured); a measured, unreliable one goes last
     const cap = cfg.settings?.maxParallelPerProvider ?? ((priority || cfg.settings?.priority) === 'speed' ? 3 : 2);
     const size = taskSize({ role: t.role, mode: 'write', body: t.section || '', files: t.files || [] }).size;
-    const secs = expectedSeconds(speedStats(ready, t.role, { size }), ready);
+    const stats = speedStats(ready, t.role, { size });
+    const secs = expectedSeconds(stats, ready);
     const eta = (n) => secs(n) * (1 + 0.5 * (seen[n] || 0));
     // a provider's own limit wins (agy: 1, its quota belongs to the account); the setting is the default
     const capOf = (n) => cfg.providers?.[n]?.maxParallel ?? CLI_PRESETS[cfg.providers?.[n]?.preset]?.maxParallel ?? cap;
     const open = ready.filter((n) => (seen[n] || 0) < capOf(n));
-    const pool = open.length ? open : ready;
+    let pool = open.length ? open : ready;
+    // save/balanced: the overflow goes to a cheap reliable route, not the next-fastest pricey one (B2: Antigravity took
+    // the third task at ~$0.25 while free OpenCode sat idle). Unmeasured cost counts as cheap so new routes get tried.
+    // Within $0.10 a task of the cheapest counts as cheap too: Codex (~$0.07) stays in front of a slower free route.
+    if ((priority || cfg.settings?.priority || 'balanced') !== 'speed') {
+      const costOf = (n) => stats[n]?.cost;
+      const reliable = ready.filter((n) => eta(n) < Infinity);
+      const known = reliable.map(costOf).filter((c) => c != null);
+      const cheap = known.length ? Math.min(...known) : 0;
+      const isCheap = (n) => (costOf(n) ?? cheap) <= Math.max(cheap * 2, cheap + 0.10);
+      const thrifty = pool.filter((n) => eta(n) < Infinity && isCheap(n));
+      if (thrifty.length) pool = thrifty;
+      else if (open.length) {
+        // no cheap reliable route has room: queue on the cheapest one rather than pay for a pricey one. The batch
+        // starts the task when that route has a slot free: slower, cheaper (B2's spill to Antigravity cost the most)
+        const target = reliable.filter((n) => costOf(n) != null && isCheap(n)).sort((x, y) => costOf(x) - costOf(y))[0];
+        if (target) {
+          seen[target] = (seen[target] || 0) + 1;
+          return { ...t, chain: [target, ...names.filter((x) => x !== target)], wait: { provider: target, cap: capOf(target) } };
+        }
+      }
+    }
     const first = pool.reduce((a, b) => (eta(b) < eta(a) ? b : a));
     seen[first] = (seen[first] || 0) + 1;
     return { ...t, chain: [first, ...names.filter((x) => x !== first)] };
@@ -130,7 +160,7 @@ export function hedgeAllowed(cfg, name, priority) {
 
 const gitIn = (root, args) => execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
 
-/** S2: merging into your branch needs a clean checkout (tracked files): conductor-ai won't mix its merges with your edits. */
+/** S2: merging into your branch needs a clean checkout (tracked files): sanchalak won't mix its merges with your edits. */
 export function assertCleanCheckout(root) {
   let dirty;
   try { dirty = gitIn(root, ['status', '--porcelain', '--untracked-files=no']).trim(); } catch (e) { throw new UsageError(`--merge needs a git repository: ${e.message}`); }
@@ -148,7 +178,7 @@ export async function mergeTask(cfg, s, { emit, keepWorktree } = {}) {
   if (!wt?.commit) { if (wt?.id && !keepWorktree) removeWorktree(cfg.root, wt.id, { force: true }); return { status: 'no-changes' }; }
   emit?.({ type: 'merge', branch: wt.branch });
   try {
-    gitIn(cfg.root, ['merge', '--no-ff', '--no-edit', '-m', `conductor-ai: merge ${String(wt.id).replace(/-(s\d+|h\d*)$/, '')} (${s.winner})`, wt.branch]);
+    gitIn(cfg.root, ['merge', '--no-ff', '--no-edit', '-m', `sanchalak: merge ${String(wt.id).replace(/-(s\d+|h\d*)$/, '')} (${s.winner})`, wt.branch]);
   } catch (e) {
     let files = [];
     try { files = gitIn(cfg.root, ['diff', '--name-only', '--diff-filter=U']).trim().split('\n').filter(Boolean); } catch { /* none */ }
@@ -163,6 +193,50 @@ export async function mergeTask(cfg, s, { emit, keepWorktree } = {}) {
   return { status: 'merged', branch: wt.branch, commit: head, verify: v.status };
 }
 
+const MARKERS = /^(<{7}|>{7})( |$)/m;
+// a commit in a worktree: as the user when git knows who they are, else as sanchalak (like commitWorktree)
+const gitCommitIn = (dir, args) => { try { return gitIn(dir, args); } catch { return gitIn(dir, ['-c', 'user.name=sanchalak', '-c', 'user.email=sanchalak@localhost', ...args]); } };
+
+/**
+ * Step 4: a merge that conflicts or breaks verify goes back to the task, once, instead of stopping the batch. The
+ * failed merge is undone (only sanchalak's own merge commit, with reset --keep, which refuses to touch the user's
+ * edits); the task's branch takes in the current branch, so the worker sees the code it has to fit, and a conflict
+ * is committed with its markers so the diff vs base stays the task's own. → { worktreeId, note, conflicted } or null
+ * when it can't be set up (then the batch stops, as before).
+ */
+export function prepareMergeRetry(cfg, s, m) {
+  const wt = s?.worktree;
+  if (!wt?.dir || !fs.existsSync(wt.dir) || !['conflict', 'verify-failed'].includes(m?.status)) return null;
+  const id = String(wt.id).replace(/-(s\d+|h\d*)$/, '');
+  try {
+    if (m.status === 'verify-failed') {
+      if (gitIn(cfg.root, ['rev-parse', '--short', 'HEAD']).trim() !== m.commit) return null; // HEAD moved on: not ours to undo
+      gitIn(cfg.root, ['reset', '--keep', 'HEAD~1']);
+    }
+    const target = gitIn(cfg.root, ['rev-parse', 'HEAD']).trim();
+    const branch = gitIn(cfg.root, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+    let conflicted = [], behind = true;
+    try { gitIn(cfg.root, ['merge-base', '--is-ancestor', target, wt.branch]); behind = false; } catch { /* the branch moved on */ }
+    try {
+      gitCommitIn(wt.dir, ['merge', '--no-edit', '-m', `sanchalak: ${id} takes in ${branch} (${target.slice(0, 7)})`, target]);
+    } catch {
+      conflicted = gitIn(wt.dir, ['diff', '--name-only', '--diff-filter=U']).trim().split('\n').filter(Boolean);
+      if (!conflicted.length) { try { gitIn(wt.dir, ['merge', '--abort']); } catch { /* none */ } return null; }
+      gitIn(wt.dir, ['add', '-A']);
+      gitCommitIn(wt.dir, ['commit', '-q', '--no-verify', '-m', `sanchalak: ${id} takes in ${branch} (${target.slice(0, 7)}), conflicts left for the worker`]);
+    }
+    const note = conflicted.length
+      ? `Your work on ${id} passed its checks, but it conflicted with work merged into ${branch} since you started. That code is now merged into this checkout, and the conflicts are committed with their markers (<<<<<<<, =======, >>>>>>>) in: ${conflicted.join(', ')}. Resolve each one so both changes work, remove every marker, and stay inside your task.`
+      : `Your work on ${id} passed its checks in your checkout, but ${behind ? `after merging it with work merged into ${branch} since you started, ` : `merged into ${branch}, `}the verify command \`${m.cmd}\` failed:\n\`\`\`\n${String(m.tail || '').slice(-1500)}\n\`\`\`\n${behind ? 'That code is now merged into this checkout. ' : ''}Make your change pass it, inside your task's files.`;
+    return { worktreeId: wt.id, note, conflicted, first: m.status };
+  } catch { return null; }
+}
+
+/** Conflict markers left in these files on a branch (after a retried conflict). */
+export function leftMarkers(root, ref, files) {
+  return files.filter((f) => { try { return MARKERS.test(gitIn(root, ['show', `${ref}:${f}`])); } catch { return false; } });
+}
+
 /** Set `status: done` for these tasks in the plan and commit it when the plan is tracked. → the ids changed. */
 export function markDone(root, planPath, ids) {
   const abs = path.resolve(root, planPath);
@@ -174,12 +248,12 @@ export function markDone(root, planPath, ids) {
   fs.writeFileSync(abs, text);
   try {
     gitIn(root, ['ls-files', '--error-unmatch', planPath]);
-    gitIn(root, ['commit', '-q', '-m', `conductor-ai: ${changed.join(', ')} done in ${planPath}`, '--', planPath]);
+    gitIn(root, ['commit', '-q', '-m', `sanchalak: ${changed.join(', ')} done in ${planPath}`, '--', planPath]);
   } catch { /* untracked or ignored plan: the edit stays in the file */ }
   return changed;
 }
 
-export async function runBatch(cfg, { planPath, tasks, role, provider, concurrency, noVerify, allowUnverified, allowScope, allowWeakPlan, noEscalate, allowNoRepro, review, noReview, replace, note, allowOpenQuestions, timeoutMs, priority, all, merge, onEvent }) {
+export async function runBatch(cfg, { planPath, tasks, role, provider, concurrency, pair, noVerify, allowUnverified, allowScope, allowWeakPlan, noEscalate, allowNoRepro, review, noReview, replace, note, allowOpenQuestions, timeoutMs, tokenBudget, priority, all, merge, onEvent }) {
   merge = merge || all; // --all schedules by depends, which needs each task merged before its dependents start
   if (merge) assertCleanCheckout(cfg.root);
   const { items, warnings } = planBatch(cfg, { planPath, tasks, role, allowOpenQuestions, allowWeakPlan, all, merge });
@@ -189,7 +263,7 @@ export async function runBatch(cfg, { planPath, tasks, role, provider, concurren
   const prio = priority || cfg.settings?.priority || 'balanced';
   if (prio === 'speed') {
     const routes = [...new Set(work.flatMap((t) => t.chain))].filter((n) => hedgeAllowed(cfg, n, 'speed'));
-    if (routes.length < 2) warnings.push(`priority speed: ${routes.length} route(s) can take a second attempt (${routes.join(', ') || 'none'}); hedging needs 2. Add a free route (conductor-ai providers --free) or enable another agent`);
+    if (routes.length < 2) warnings.push(`priority speed: ${routes.length} route(s) can take a second attempt (${routes.join(', ') || 'none'}); hedging needs 2. Add a free route (sanchalak providers --free) or enable another agent`);
   }
   // S1: hedge stragglers. Once a task in this batch has finished, a task still running past 1.5× the finished ones'
   // median (and at least hedgeAfterSec) gets a second attempt on the idle route its priority allows that is expected to
@@ -224,8 +298,8 @@ export async function runBatch(cfg, { planPath, tasks, role, provider, concurren
     }
   }, Number(cfg.settings?.hedgeCheckMs ?? 2000));
   monitor?.unref?.();
-  const runOne = async (t, emit) => {
-    const base = { role: t.role, planPath, taskId: t.id, priority: prio, deferReview: true, note, noVerify, allowUnverified, allowScope, allowWeakPlan, noEscalate, allowNoRepro, review, noReview, timeoutMs, worktree: true, replace, allowOpenQuestions, onEvent: emit };
+  const runOne = async (t, emit, more = {}) => {
+    const base = { role: t.role, planPath, taskId: t.id, priority: prio, deferReview: true, note, noVerify, allowUnverified, allowScope, allowWeakPlan, noEscalate, allowNoRepro, review, noReview, timeoutMs, tokenBudget, worktree: true, replace, allowOpenQuestions, pair, onEvent: emit };
     const size = taskSize({ role: t.role, mode: 'write', body: t.section || '', files: t.files || [] }).size;
     const r = { start: Date.now(), primary: t.chain[0], chain: t.chain, role: t.role, size, tries: [], done: false };
     running.set(t.id, r);
@@ -238,7 +312,7 @@ export async function runBatch(cfg, { planPath, tasks, role, provider, concurren
       r.tries.push(x);
       wake();
     };
-    launch(t.chain[0], { chain: t.chain }, t.id);
+    launch((more.chain || t.chain)[0], { chain: t.chain, ...more }, more.worktreeId || t.id);
     r.startHedge = (to, from = r.primary) => {
       r.hedgeFrom ??= from; // the summary names who was slow when the first hedge started
       emit({ type: 'hedge', provider: to, from });
@@ -272,7 +346,7 @@ export async function runBatch(cfg, { planPath, tasks, role, provider, concurren
     if (win.result.e) throw win.result.e;
     return win.result.s;
   };
-  // S2/S3: tasks start when their in-batch dependencies are merged; with merge, conductor-ai merges each task that passed
+  // S2/S3: tasks start when their in-batch dependencies are merged; with merge, sanchalak merges each task that passed
   // (one at a time, in the order they finish), runs verify on the merged result, and stops at the first conflict or
   // failing verify. Without merge, tasks are independent (planBatch refused dependencies) and all start at once.
   const accepts = (r) => r.summary && (outcome(r.summary) === 'done' || (outcome(r.summary) === 'unverified' && !unverifiedBlocks(r.summary, { allowUnverified: allowUnverified || cfg.settings?.allowUnverified })));
@@ -280,17 +354,43 @@ export async function runBatch(cfg, { planPath, tasks, role, provider, concurren
   const ids = new Set(work.map((t) => t.id));
   let active = 0, merging = Promise.resolve(), mergesPending = 0, stop = null;
   const reviews = [];
+  const waits = new Map();
+  let pump = () => {}; // set below; a merge retry restarts the scheduler when it ends
   const doMerge = async (i, keepWorktree) => {
     const r = results[i], t = work[i];
     if (stop) { r.merge = { status: 'not-merged', why: `stopped after ${stop}` }; state[t.id] = 'failed'; return; }
     try {
       r.merge = await mergeTask(cfg, r.summary, { emit: (e) => onEvent?.({ ...e, task: t.id }), keepWorktree });
     } catch (e) { r.merge = { status: 'error', why: e.message }; }
-    if (r.merge.status === 'merged' || r.merge.status === 'no-changes') state[t.id] = 'merged';
-    else { state[t.id] = 'failed'; stop = `${t.id}'s merge (${r.merge.status})`; }
+    if (r.merge.status === 'merged' || r.merge.status === 'no-changes') { state[t.id] = 'merged'; return; }
+    const retry = !r.mergeRetry && cfg.settings?.mergeRetry !== false && prepareMergeRetry(cfg, r.summary, r.merge);
+    if (!retry) { state[t.id] = 'failed'; stop = `${t.id}'s merge (${r.merge.status})`; return; }
+    // back to the task with a note; the slot counts as running so the batch waits for it
+    r.mergeRetry = { first: r.merge.status, why: r.merge.why || r.merge.cmd || '', conflicted: retry.conflicted };
+    const emit = (e) => onEvent?.({ ...e, task: t.id });
+    emit({ type: 'merge-retry', why: r.mergeRetry.first });
+    state[t.id] = 'running'; active++;
+    const s0 = r.summary;
+    const chain = [s0.winner, ...t.chain.filter((n) => n !== s0.winner)].filter(Boolean);
+    runOne(t, emit, { continue: true, worktreeId: retry.worktreeId, note: `${note ? `${note}\n\n` : ''}${retry.note}`, chain, noReview: true })
+      .then((s2) => { results[i] = { ...r, summary: s2 }; }, (e) => { results[i] = { ...r, summary: undefined, error: e.message }; })
+      .then(() => {
+        active--;
+        const ri = results[i];
+        const wt2 = ri.summary?.worktree;
+        // a retry that changed nothing has no new commit, but the branch still holds the task's work (and the take-in)
+        if (wt2?.branch && !wt2.commit) { try { wt2.commit = gitIn(cfg.root, ['rev-parse', '--short', wt2.branch]).trim(); } catch { /* branch gone */ } }
+        const markers = wt2?.commit ? leftMarkers(cfg.root, wt2.branch, retry.conflicted) : [];
+        if (markers.length && ri.summary) ri.summary.warnings.push(`conflict markers are still in ${markers.join(', ')}`);
+        if (accepts(ri) && !markers.length) {
+          mergesPending++;
+          merging = merging.then(() => doMerge(i)).finally(() => { mergesPending--; pump(); });
+        } else { state[t.id] = 'failed'; ri.merge = { status: 'not-merged', why: `sent back after the merge ${r.mergeRetry.first}, and the retry ${markers.length ? 'left conflict markers' : 'did not pass'}` }; stop ||= `${t.id}'s merge (${r.mergeRetry.first}, retried)`; }
+        pump();
+      });
   };
   await new Promise((done) => {
-    const pump = () => {
+    pump = () => {
       for (let i = 0; i < work.length; i++) {
         const t = work[i];
         if (state[t.id] !== 'pending') continue;
@@ -302,6 +402,22 @@ export async function runBatch(cfg, { planPath, tasks, role, provider, concurren
           onEvent?.({ type: 'done', task: t.id, outcome: 'blocked' });
           continue;
         }
+        const blocker = blockedByFiles(t, work.filter((x) => state[x.id] === 'running'));
+        if (blocker) {
+          const reason = `shares ${blocker.file} with ${blocker.id}`;
+          if (waits.get(t.id) !== reason) onEvent?.({ type: 'wait', task: t.id, reason });
+          waits.set(t.id, reason);
+          continue;
+        }
+        // queued on a cheap route (spreadChains): start when that route has a slot free
+        const onIt = t.wait && work.filter((x) => state[x.id] === 'running' && x.chain[0] === t.wait.provider).length;
+        if (t.wait && onIt >= t.wait.cap) {
+          const reason = `waits for ${t.wait.provider} (cheaper than the routes with room)`;
+          if (waits.get(t.id) !== reason) onEvent?.({ type: 'wait', task: t.id, reason });
+          waits.set(t.id, reason);
+          continue;
+        }
+        waits.delete(t.id);
         if (active >= limit || !deps.every((d) => state[d] === 'merged')) continue;
         state[t.id] = 'running'; active++;
         const emit = (e) => onEvent?.({ ...e, task: t.id });
@@ -313,7 +429,7 @@ export async function runBatch(cfg, { planPath, tasks, role, provider, concurren
             // S4: the review (advisory) runs now that the worker's slot is free. Under speed the merge doesn't wait for
             // it (the worktree stays until it reports); otherwise only this task's merge waits, other tasks go on.
             const s = results[i].summary;
-            const rv = s?.reviewLater ? s.reviewLater() : null;
+            const rv = s?.reviewLater ? s.reviewLater().then((r) => { emit({ type: 'reviewed', review: r }); return r; }) : null;
             if (rv) reviews.push(rv);
             if (merge && accepts(results[i])) {
               mergesPending++;
@@ -339,7 +455,7 @@ export async function runBatch(cfg, { planPath, tasks, role, provider, concurren
   if (monitor) clearInterval(monitor);
   await Promise.allSettled(reviews);
   await merging;
-  // conductor-ai marks merged tasks done in the plan (one commit), so the controller doesn't spend turns on it
+  // sanchalak marks merged tasks done in the plan (one commit), so the controller doesn't spend turns on it
   let marked = [];
   if (merge && cfg.settings?.markDone !== false) {
     marked = results.filter((r) => r.merge?.status === 'merged' || r.merge?.status === 'no-changes').map((r) => r.task);
@@ -359,7 +475,7 @@ export async function runBatch(cfg, { planPath, tasks, role, provider, concurren
 }
 
 export function formatBatch(b) {
-  const L = ['', '===================== CONDUCTOR BATCH =====================', `plan:      ${b.plan}`];
+  const L = ['', '===================== SANCHALAK BATCH =====================', `plan:      ${b.plan}`];
   for (const w of b.warnings) L.push(`WARNING:   ${w}`);
   for (const r of b.results) {
     const s = r.summary;
@@ -370,6 +486,7 @@ export function formatBatch(b) {
     const mark = { done: '✓', partial: '⚠', 'out-of-scope': '⚠', unverified: '?', 'verify-failed': '✗' }[r.outcome] || '✓';
     const why = r.outcome === 'partial' ? ` · ${(s.status || '').replace(/^#+\s*/, '').trim() || 'partly done: see its report'}` : r.outcome === 'out-of-scope' ? ` · outside its files: ${s.scope.outside.join(', ')}` : '';
     L.push(`${r.task.padEnd(6)} ${mark} ${s.winner} · ${v}${s.verify?.scope === 'task' ? ' (task)' : ''} · ${c} · ${s.changed.length} file(s)${why}`);
+    if (r.mergeRetry) L.push(`         merge ${r.mergeRetry.first === 'conflict' ? 'conflicted' : 'broke verify'} (${r.mergeRetry.why}); sent back to the task once`);
     if (r.merge) L.push(`         ${{ merged: `merged: ${r.merge.commit}${r.merge.verify === 'PASS' ? ', verify passed on the merged code' : r.merge.verify === 'SKIPPED' ? ', no verify command' : ''}`, 'no-changes': 'nothing to merge (no changes)',
       conflict: `NOT MERGED: ${r.merge.why}. Merge it yourself: git merge --no-ff ${r.merge.branch}`, 'verify-failed': `MERGED as ${r.merge.commit}, but verify FAILED on the merged code (${r.merge.cmd}); the batch stopped. Fix it, or undo: git reset --hard HEAD~1`,
       'not-merged': `not merged: ${r.merge.why}`, error: `merge failed: ${r.merge.why}` }[r.merge.status]}`);
@@ -382,12 +499,12 @@ export function formatBatch(b) {
   L.push(`result:    ${b.merge ? `${b.merged}/${b.results.length} merged · ` : ''}${b.ok} done, ${b.partial ? `${b.partial} partial, ` : ''}${b.outOfScope ? `${b.outOfScope} out of scope, ` : ''}${b.unverified ? `${b.unverified} unverified, ` : ''}${b.failed} failed${b.blocked ? `, ${b.blocked} not started` : ''}`);
   if (b.marked?.length) L.push(`plan:      marked ${b.marked.join(', ')} status: done in the plan`);
   if (b.stopped) L.push(`stopped:   after ${b.stopped}; tasks after it were not started or merged`);
-  if (b.results.some((r) => r.summary?.verify?.scope === 'task')) L.push('verify:    "(task)" = the task\'s own verify line from the plan; run `conductor-ai verify` after merging');
+  if (b.results.some((r) => r.summary?.verify?.scope === 'task')) L.push('verify:    "(task)" = the task\'s own verify line from the plan; run `sanchalak verify` after merging');
   if (b.merge) L.push(b.merged === b.results.length ? 'next:      everything is merged into your branch. Review it: git log --oneline, git diff <start>..HEAD' : 'next:      merged tasks are on your branch; for the rest see their lines above.');
-  else L.push('next:      for each ✓: review `conductor-ai diff conductor-ai/<id>`, then `git merge --no-ff conductor-ai/<id>`; afterwards `conductor-ai worktree rm <id>` (or run the batch with --merge).');
-  if (b.results.some((r) => r.summary?.hedged && /-h\d*$/.test(r.summary.worktree?.id || ''))) L.push('           A hedged task that the second attempt won lives on conductor-ai/<id>-h… (the branch on its line).');
-  if (b.unverified) L.push('           For each ?: no verify ran, so nothing proves it works. Set a verify command (conductor-ai init --verify "<cmd>"), or check it yourself before merging.');
+  else L.push('next:      for each ✓: review `sanchalak diff sanchalak/<id>`, then `git merge --no-ff sanchalak/<id>`; afterwards `sanchalak worktree rm <id>` (or run the batch with --merge).');
+  if (b.results.some((r) => r.summary?.hedged && /-h\d*$/.test(r.summary.worktree?.id || ''))) L.push('           A hedged task that the second attempt won lives on sanchalak/<id>-h… (the branch on its line).');
+  if (b.unverified) L.push('           For each ?: no verify ran, so nothing proves it works. Set a verify command (sanchalak init --verify "<cmd>"), or check it yourself before merging.');
   if (b.partial) L.push('           For each ⚠: the worker did only part of it. Read its report.md, then finish it or retry the rest.');
-  if (b.failed || b.results.some((r) => r.merge && !['merged', 'no-changes'].includes(r.merge.status))) L.push('           For each ✗: retry it alone with `conductor-ai run <role> --plan … --task <id> --worktree --provider <other>`, or do it yourself.');
+  if (b.failed || b.results.some((r) => r.merge && !['merged', 'no-changes'].includes(r.merge.status))) L.push('           For each ✗: retry it alone with `sanchalak run <role> --plan … --task <id> --worktree --provider <other>`, or do it yourself.');
   return L.join('\n');
 }

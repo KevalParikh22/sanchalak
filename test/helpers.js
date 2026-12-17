@@ -3,18 +3,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-export function tmpdir(prefix = 'conductor-test-') { return fs.mkdtempSync(path.join(os.tmpdir(), prefix)); }
+export function tmpdir(prefix = 'sanchalak-test-') { return fs.mkdtempSync(path.join(os.tmpdir(), prefix)); }
 
-/** Isolated CONDUCTOR_HOME. Call before importing src modules. */
+/** Isolated SANCHALAK_HOME. Call before importing src modules. */
 export function isolateHome() {
-  const home = tmpdir('conductor-home-');
-  process.env.CONDUCTOR_HOME = home;
-  for (const k of ['GEMINI_API_KEY', 'OPENROUTER_API_KEY', 'OPENAI_API_KEY', 'MOONSHOT_API_KEY', 'ANTHROPIC_API_KEY', 'MOCK_API_KEY', 'KILO_API_KEY', 'OPENCODE_API_KEY']) delete process.env[k];
+  const home = tmpdir('sanchalak-home-');
+  process.env.SANCHALAK_HOME = home;
+  // every provider key, not a list: a developer's own exported keys (FREEMODEL_API_KEY…) changed what tests saw
+  for (const k of Object.keys(process.env)) if (/_API_KEY$/.test(k) || k === 'SANCHALAK_TEAM_TOKEN') delete process.env[k];
   return home;
 }
 
 export function makeRepo({ branch = 'feat/x', files = {} } = {}) {
-  const dir = tmpdir('conductor-repo-');
+  const dir = tmpdir('sanchalak-repo-');
   const git = (...a) => execFileSync('git', a, { cwd: dir, stdio: 'pipe' }).toString();
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
@@ -27,7 +28,7 @@ export function makeRepo({ branch = 'feat/x', files = {} } = {}) {
 
 /** Create fake CLI binaries (node scripts) and prepend them to PATH. */
 export function fakeBins(scripts) {
-  const bin = tmpdir('conductor-bin-');
+  const bin = tmpdir('sanchalak-bin-');
   for (const [name, body] of Object.entries(scripts)) {
     const p = path.join(bin, name);
     fs.writeFileSync(p, `#!/usr/bin/env node\nconst fs=require('fs');const args=process.argv.slice(2);\n${body}\n`);
@@ -59,3 +60,9 @@ export const PLAN = `# Plan: demo
 - **acceptance:**
   - [ ] README explains add(a, b)
 `;
+
+/** The UI's whole source (page, stylesheet, script), for tests that look for text in any of them. */
+export const uiSource = () => ['index.html', 'app.css'].map((f) => fs.readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n') + '\n' + uiScript();
+/** The page's scripts, in the order index.html loads them (they share one global scope). */
+export const uiScripts = () => [...fs.readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8').matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
+export const uiScript = () => uiScripts().map((f) => fs.readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8')).join('\n');

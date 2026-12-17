@@ -1,14 +1,59 @@
 // Plan gate (Q1) and acceptance check (H5): enforced by code, not by asking the model.
 //   checkTask:   is a plan task specific enough to hand to a worker? (files, checkable acceptance, verify, size)
 //   acceptance:  the task's criteria are repeated at the end of the worker's prompt, the worker answers each one with
-//                evidence in its report, and conductor-ai counts the answers.
+//                evidence in its report, and sanchalak counts the answers.
+import fs from 'node:fs';
+import path from 'node:path';
 import { taskFiles, extractTask } from './core.js';
+import { parseDuration } from './plan.js';
+import { TEST_FILE } from './gates.js';
+import { decidedRuns } from './learned.js';
+import { wilson } from './evalstats.js';
 
 const field = (section, name) => (section.match(new RegExp(`\\*\\*${name}:\\*\\*\\s*(.*)`, 'i')) || [])[1]?.trim() || '';
 const placeholder = (s) => !s || /^(\.\.\.|…|-|none|tbd|todo)$/i.test(s.trim()) || /^<[^>]*>$/.test(s.trim());
 
 // criteria nobody can check: "works", "done", "tests pass" with nothing about what is observed
 const VAGUE = /^(it |everything |all |code )?(works?( correctly| fine| as expected)?|done|complete[d]?|finished|ok(ay)?|as expected|no (errors?|bugs?)|tests? (pass(es)?|green)|implemented|looks good|is correct|feature works?)\.?$/i;
+const SELF_HINT = 'small: one file and a short task. If you have already found the fix, make it yourself; a worker costs you extra turns to plan, wait for and review.';
+
+/**
+ * A nudge for tasks small enough to do without handing them to a worker. `record` (smallTaskRecord) is the delegation
+ * threshold (6b): with 5+ decided small tasks in this project, its first-pass acceptance decides the hint. Workers
+ * that get small tasks right drop it (hand them out with the rest); workers that don't make it firmer.
+ */
+export function selfHint(section, record) {
+  section = String(section || '');
+  const role = field(section, 'role').split(/[\s|,]/)[0] || 'build';
+  if (!['fix', 'build'].includes(role)) return null;
+  const files = taskFiles(section).filter((f) => !TEST_FILE.test(f));
+  if (files.length > 1 || section.length >= 700) return null;
+  const eta = field(section, 'eta');
+  if (eta && parseDuration(eta) > 15 * 60_000) return null;
+  if (!record || record.n < 5) return SELF_HINT;
+  const { low, high } = wilson(record.accepted, record.n);
+  const seen = `${record.accepted} of ${record.n} small tasks handed out here were accepted on the first try`;
+  if (low >= 0.7) return null;
+  if (high < 0.5) return `small: only ${seen}. Do it yourself.`;
+  return `${SELF_HINT} (${seen}.)`;
+}
+
+/**
+ * How this project's small build/fix tasks fared when handed out: { accepted, n }, one count per plan task (a task
+ * that needed a retry is not accepted). Small is judged from the task in its plan, as selfHint does.
+ */
+export function smallTaskRecord(root, { days = 60, now } = {}) {
+  const plans = new Map(), tasks = new Map();
+  for (const r of decidedRuns(root, { days, ...(now ? { now } : {}) })) {
+    const { plan, task } = r.summary;
+    if (!r.decided || !['build', 'fix'].includes(r.role) || !plan || !task) continue;
+    if (!plans.has(plan)) { let text = null; try { text = fs.readFileSync(path.resolve(root, plan), 'utf8'); } catch { /* plan gone */ } plans.set(plan, text); }
+    const section = plans.get(plan) && extractTask(plans.get(plan), task);
+    if (!section || !selfHint(section)) continue;
+    tasks.set(r.task, tasks.get(r.task) || r.accepted);
+  }
+  return { accepted: [...tasks.values()].filter(Boolean).length, n: tasks.size };
+}
 
 /** The task's acceptance criteria: the items under `- **acceptance:**` (or text on the same line). */
 export function taskAcceptance(section) {
@@ -49,14 +94,14 @@ export function checkTask(section, { verifyCmd = '', maxFiles = 4 } = {}) {
     if (vague.length) problems.push(`acceptance too vague to check: ${vague.map((v) => `"${v}"`).join(', ')}. Say what can be observed (a return value, an HTTP status, a command that passes)`);
   }
   const taskVerify = (field(section, 'verify').match(/`([^`]+)`/) || [])[1];
-  if (!verifyCmd && (!taskVerify || taskVerify.includes('<'))) problems.push('no verify command: add - **verify:** `<command>` to the task, or set one for the project (conductor-ai init --verify "<cmd>")');
+  if (!verifyCmd && (!taskVerify || taskVerify.includes('<'))) problems.push('no verify command: add - **verify:** `<command>` to the task, or set one for the project (sanchalak init --verify "<cmd>")');
   const code = files.filter((f) => !/(^|[/._-])(tests?|spec|__tests__)([/._-]|$)/i.test(f));
   if (code.length > maxFiles) problems.push(`too big for one worker: ${code.length} files besides tests (limit ${maxFiles}). Split it into smaller tasks`);
   return problems;
 }
 
 /** Every task in a plan (or just `ids`) with its problems. */
-export function checkPlan(planText, { ids, verifyCmd, maxFiles } = {}) {
+export function checkPlan(planText, { ids, verifyCmd, maxFiles, record } = {}) {
   planText = String(planText ?? '').replace(/\r\n?/g, '\n'); // Windows line endings (CRLF) read like LF
   return (ids?.length ? ids : planTaskIds(planText)).map((id) => {
     const section = extractTask(planText, id);
@@ -66,6 +111,7 @@ export function checkPlan(planText, { ids, verifyCmd, maxFiles } = {}) {
       title: (section.split('\n')[0].match(/[:—–-]\s*(.+)$/) || [])[1]?.trim() || '',
       role: field(section, 'role').split(/[\s|,]/)[0] || 'build',
       problems: checkTask(section, { verifyCmd, maxFiles }),
+      hint: selfHint(section, record),
     };
   });
 }
@@ -75,6 +121,7 @@ export function formatPlanCheck(file, rows, warnings = []) {
   for (const r of rows) {
     L.push(`${r.problems.length ? '✗' : '✓'} ${r.id}${r.title ? `: ${r.title}` : ''}${r.role && r.role !== 'build' ? ` (${r.role})` : ''}`);
     for (const p of r.problems) L.push(`    - ${p}`);
+    if (!r.problems.length && r.hint) L.push(`    → ${r.hint}`);
   }
   const bad = rows.filter((r) => r.problems.length).length;
   L.push('', bad ? `${bad} of ${rows.length} task(s) need work before a worker gets them.` : `All ${rows.length} task(s) are ready to hand out.`);
@@ -90,7 +137,8 @@ export function acceptancePrompt(criteria) {
   if (!criteria.length) return '';
   return `\n## Before you finish: check every acceptance criterion\n${criteria.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n\n` +
     'Add this section to your report, right after "## Checks run", with one line per criterion, in order:\n' +
-    '## Acceptance\n- [x] 1. <criterion> — evidence: <command → result, or file:line that does it>\n- [ ] 2. <criterion> — why it is not met\n' +
+    '## Acceptance\n- [x] 1 — evidence: <command → result, or file:line that does it>\n- [ ] 2 — why it is not met\n' +
+    'Give the number only; don\'t copy the criterion.\n' +
     'Mark [x] only with evidence. A criterion you did not meet is [ ] and the RESULT is PARTIAL, not DONE.\n';
 }
 
@@ -100,7 +148,9 @@ export function readAcceptance(text, criteria) {
   if (!m) return { total: criteria.length, met: 0, answered: false, unmet: criteria.map((c, i) => `${i + 1}. ${c}`) };
   const items = m[1].split('\n').map((l) => l.match(/^\s*[-*]\s*\[([ xX✓✔])\]\s*(.*)$/)).filter(Boolean);
   const met = items.filter((x) => x[1] !== ' ').length;
-  const unmet = items.filter((x) => x[1] === ' ').map((x) => x[2].trim());
+  // an answer by number only ("2 — why") gets its criterion back, so the controller reads what is missing
+  const named = (t) => { const n = t.match(/^(\d+)\.?\s*(?:—|–|-|:)\s*(.*)$/); return n && criteria[n[1] - 1] ? `${n[1]}. ${criteria[n[1] - 1]} — ${n[2]}` : t; };
+  const unmet = items.filter((x) => x[1] === ' ').map((x) => named(x[2].trim()));
   // criteria the worker didn't mention at all count as not met
   for (let i = items.length; i < criteria.length; i++) unmet.push(`${i + 1}. ${criteria[i]} (not answered)`);
   return { total: criteria.length, met: Math.min(met, criteria.length), answered: true, unmet };
