@@ -119,3 +119,24 @@ test('subagent logs under <session>/subagents count as Claude usage', () => {
   fs.writeFileSync(path.join(dir, 's1', 'subagents', 'agent-a.jsonl'), line('sub'));
   assert.equal(controllerUsage(root, { claudeDir }).turns, 2);
 });
+
+test('a log is parsed once and read again only when it grows; a log older than the window is skipped', () => {
+  const claudeDir = tmpdir('claude-logs-cache-');
+  const root = '/var/www/html/cache-check';
+  const dir = claudeProjectDir(root, claudeDir);
+  fs.mkdirSync(dir, { recursive: true });
+  const turn = (id, at) => JSON.stringify({ type: 'assistant', timestamp: at, message: { id, model: 'claude-sonnet-5-5', usage: { input_tokens: 1, output_tokens: 1 } } }) + '\n';
+  const now = Date.now(), iso = (ms) => new Date(ms).toISOString();
+  const file = path.join(dir, 'live.jsonl');
+  fs.writeFileSync(file, turn('a', iso(now - 60_000)));
+  const since = new Date(now - 86_400_000);
+  assert.equal(controllerUsage(root, { since, claudeDir }).turns, 1);
+  fs.appendFileSync(file, turn('b', iso(now - 30_000)));
+  assert.equal(controllerUsage(root, { since, claudeDir }).turns, 2, 'the appended turn is counted');
+  // a log whose last write is before the window is not opened at all
+  const old = path.join(dir, 'old.jsonl');
+  fs.writeFileSync(old, turn('c', iso(now - 10 * 86_400_000)));
+  fs.utimesSync(old, new Date(now - 10 * 86_400_000), new Date(now - 10 * 86_400_000));
+  assert.equal(controllerUsage(root, { since, claudeDir }).turns, 2);
+  assert.equal(controllerUsage(root, { claudeDir }).turns, 3, 'without a window every log counts');
+});

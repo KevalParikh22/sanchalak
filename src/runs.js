@@ -15,7 +15,7 @@ import { isAncestor, branch as currentBranch } from './git.js';
 import { withCommitCheckout, commitExists } from './worktree.js';
 import { planTaskIds } from './plancheck.js';
 import { extractTask } from './plan.js';
-import { redactSecrets } from './packet.js';
+import { redactSecrets, redactLoaded } from './packet.js';
 
 export const runsDir = (root) => path.join(root, PROJECT_DIRNAME, 'runs');
 
@@ -179,6 +179,7 @@ export function liveOutput(dir, max = 8000) {
       text = buf.toString('utf8');
     } catch { return null; }
     text = text.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07]*\x07/g, '').split('\n').map((l) => l.split('\r').filter(Boolean).pop() || '').join('\n');
+    text = redactLoaded(text);
     return { worker: f.replace(/\.live\.log$/, ''), at: st.mtime.toISOString(), text: (st.size > max * 2 || text.length > max ? '…\n' : '') + text.slice(-max) };
   }).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at));
 }

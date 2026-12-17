@@ -23,6 +23,31 @@ export function claudeProjectDir(root, claudeDir = defaultClaudeDir()) {
   return path.join(claudeDir, 'projects', project);
 }
 
+// parsed turns per log file, kept while its size and mtime are unchanged: the Runs page asks on every load, and a long
+// session's log is tens of MB
+const parsed = new Map();
+function turnsIn(abs, st) {
+  const hit = parsed.get(abs);
+  if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.turns;
+  let lines;
+  try { lines = fs.readFileSync(abs, 'utf8').split('\n'); } catch { return []; }
+  const turns = [];
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    let entry;
+    try { entry = JSON.parse(line); } catch { continue; }
+    if (!entry || typeof entry !== 'object' || entry.type !== 'assistant') continue;
+    const msg = entry.message;
+    if (!msg || typeof msg !== 'object' || !msg.usage || typeof msg.usage !== 'object') continue;
+    const at = entry.timestamp == null ? NaN : Date.parse(entry.timestamp);
+    const u = msg.usage;
+    turns.push({ id: msg.id, at, badTime: entry.timestamp != null && !Number.isFinite(at), model: msg.model || 'unknown',
+      input: tokenCount(u.input_tokens), output: tokenCount(u.output_tokens), cacheRead: tokenCount(u.cache_read_input_tokens), cacheWrite: tokenCount(u.cache_creation_input_tokens) });
+  }
+  parsed.set(abs, { size: st.size, mtimeMs: st.mtimeMs, turns });
+  return turns;
+}
+
 export function controllerUsage(root, { since, until, claudeDir = defaultClaudeDir(), priceOf = claudePrice } = {}) {
   const totals = { turns: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, cost: 0, unpriced: 0, byModel: {} };
   const sinceMs = toMs(since, -Infinity);
@@ -40,31 +65,20 @@ export function controllerUsage(root, { since, until, claudeDir = defaultClaudeD
 
   const seen = new Set();
   for (const file of files) {
-    let lines;
-    try { lines = fs.readFileSync(path.join(dir, file), 'utf8').split('\n'); } catch { continue; }
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      let entry;
-      try { entry = JSON.parse(line); } catch { continue; }
-      if (!entry || typeof entry !== 'object' || entry.type !== 'assistant') continue;
-      const msg = entry.message;
-      if (!msg || typeof msg !== 'object' || !msg.usage || typeof msg.usage !== 'object') continue;
-
-      const at = entry.timestamp == null ? NaN : Date.parse(entry.timestamp);
-      if (hasWindow && (!Number.isFinite(at) || at < sinceMs || at > untilMs)) continue;
-      if (!hasWindow && entry.timestamp != null && !Number.isFinite(at)) continue;
-
-      if (msg.id != null) {
-        if (seen.has(msg.id)) continue;
-        seen.add(msg.id);
+    const abs = path.join(dir, file);
+    let st;
+    try { st = fs.statSync(abs); } catch { continue; }
+    // Claude only appends: a log last written before the window holds nothing in it
+    if (hasWindow && st.mtimeMs < sinceMs) continue;
+    for (const t of turnsIn(abs, st)) {
+      if (hasWindow && (!Number.isFinite(t.at) || t.at < sinceMs || t.at > untilMs)) continue;
+      if (!hasWindow && t.badTime) continue;
+      if (t.id != null) {
+        if (seen.has(t.id)) continue;
+        seen.add(t.id);
       }
 
-      const usage = msg.usage;
-      const input = tokenCount(usage.input_tokens);
-      const output = tokenCount(usage.output_tokens);
-      const cacheRead = tokenCount(usage.cache_read_input_tokens);
-      const cacheWrite = tokenCount(usage.cache_creation_input_tokens);
-      const model = msg.model || 'unknown';
+      const { input, output, cacheRead, cacheWrite, model } = t;
 
       totals.turns++;
       totals.tokens.input += input;

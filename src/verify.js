@@ -53,15 +53,31 @@ export function detectVerify(root, settings = {}) {
 
 const BUILTINS = new Set(['cd', 'export', 'set', 'true', 'false', 'test', '[', 'echo', 'exit', 'env']);
 
-/** The programs a verify command starts that aren't installed: a check that can't run can't prove a worker's work. */
-export function missingVerifyTools(cmd, root = process.cwd()) {
+// the package.json script a runner call starts: npm test / npm run x / yarn [run] x / pnpm [run] x → its name
+function scriptName(words) {
+  const [bin, a, b] = words;
+  if (bin === 'npm') return ['test', 't', 'tst'].includes(a) ? 'test' : ['run', 'run-script'].includes(a) ? b : null;
+  if (bin === 'yarn' || bin === 'pnpm') return a === 'run' ? b : a;
+  return null;
+}
+
+/**
+ * The programs a verify command starts that aren't installed: a check that can't run can't prove a worker's work.
+ * `npm test` and friends are followed into package.json (two levels), where node_modules/.bin is on the PATH.
+ */
+export function missingVerifyTools(cmd, root = process.cwd(), depth = 0, scripts) {
   if (!cmd || cmd.includes('<')) return [];
   const missing = new Set();
   for (const part of cmd.split(/&&|\|\||;|\|/)) {
-    const words = part.trim().split(/\s+/).filter((w) => !/^\w+=/.test(w)); // skip FOO=bar before the program
-    const bin = words[0]?.replace(/^["']|["']$/g, '');
+    const words = part.trim().split(/\s+/).filter((w) => !/^\w+=/.test(w)).map((w) => w.replace(/^["']|["']$/g, '')); // skip FOO=bar before the program
+    const bin = words[0];
     if (!bin || BUILTINS.has(bin)) continue;
-    if (!which(bin.includes('/') ? path.resolve(root, bin) : bin)) missing.add(bin);
+    const local = depth > 0 && !bin.includes('/') && ['', '.cmd'].some((ext) => fs.existsSync(path.join(root, 'node_modules', '.bin', bin + ext)));
+    if (!local && !which(bin.includes('/') ? path.resolve(root, bin) : bin)) { missing.add(bin); continue; }
+    const name = depth < 2 && scriptName(words);
+    if (!name) continue;
+    if (scripts === undefined) { try { scripts = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts || {}; } catch { scripts = {}; } }
+    if (typeof scripts[name] === 'string') for (const m of missingVerifyTools(scripts[name], root, depth + 1, scripts)) missing.add(m);
   }
   return [...missing];
 }

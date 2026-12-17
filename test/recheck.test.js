@@ -109,6 +109,27 @@ test('live worker output: a CLI worker\'s output reaches <provider>.live.log whi
   const res = await p;
   assert.match(res.log, /RESULT: DONE/);
   assert.match(fs.readFileSync(liveLog, 'utf8'), /RESULT: DONE/);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(liveLog).mode & 0o777, 0o600, 'only the owner can read it');
+});
+
+test('live worker output is redacted on disk and on the page: loaded keys and key-shaped strings', async () => {
+  const { fakeBins } = await import('./helpers.js');
+  const { runProvider } = await import('../src/providers.js');
+  const { liveOutput } = await import('../src/runs.js');
+  const key = 'sk-' + 'live0123456789abcdefLEAK';
+  const { SECRET_VARS } = await import('../src/util.js');
+  process.env.SANCHALAK_TEST_KEY = 'loaded-secret-value-1234'; SECRET_VARS.add('SANCHALAK_TEST_KEY'); // as if from secrets.env
+  try {
+    fakeBins({ 'leaky-agent': `console.log('token ${key} and loaded-secret-value-1234'); console.log('## RESULT: DONE');` });
+    const { dir } = makeRepo();
+    const runDir = fs.mkdtempSync(path.join(dir, 'run-')), liveLog = path.join(runDir, 'leaky.live.log');
+    await runProvider('leaky', { type: 'cli', enabled: true, bin: 'leaky-agent', write: ['{promptFile}'] }, { mode: 'write', prompt: 'x', cwd: dir, runDir, quotaRe: /quota/, timeoutMs: 20_000, liveLog });
+    const disk = fs.readFileSync(liveLog, 'utf8');
+    assert.ok(!disk.includes(key) && !disk.includes('loaded-secret-value-1234'), disk);
+    // a key that reached the file in two pieces is still hidden on the page
+    fs.writeFileSync(liveLog, `half ${key.slice(0, 10)}`); fs.appendFileSync(liveLog, `${key.slice(10)} end\n`);
+    assert.ok(!liveOutput(runDir)[0].text.includes(key));
+  } finally { delete process.env.SANCHALAK_TEST_KEY; SECRET_VARS.delete('SANCHALAK_TEST_KEY'); }
 });
 
 test('the run page knows a run was already merged, and a race loser is not shown as failed', async () => {

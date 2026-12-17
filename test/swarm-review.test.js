@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { swarmReview, wantsSwarm } from '../src/review.js';
+import { isolateHome } from './helpers.js';
+
+// reviews write usage.jsonl: keep the real one out of reach, also when this file is run on its own
+isolateHome();
+const { swarmReview, wantsSwarm } = await import('../src/review.js');
 
 function repo() {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-review-'));

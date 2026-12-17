@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { CLI_PRESETS } from './presets.js';
 import { run, which, GLOBAL_DIR, SECRET_VARS, keyValue } from './util.js';
+import { redactLoaded } from './packet.js';
 import { DEFAULT_LINKS } from './worktree.js';
 import { accountEnv } from './accounts.js';
 
@@ -240,7 +241,9 @@ async function runCliOnce(name, p, { mode, prompt, cwd, timeoutMs, idleTimeoutMs
   const onAbort = () => controller.abort();
   if (signal?.aborted) onAbort(); else signal?.addEventListener('abort', onAbort, { once: true });
   const onData = (d) => {
-    try { if (liveLog) fs.appendFileSync(liveLog, d); } catch { /* the page just shows less */ }
+    // what the page shows while it runs: owner-only, key-shaped strings and loaded keys redacted (a key split across
+    // two chunks is caught again when the page reads it)
+    try { if (liveLog) fs.appendFileSync(liveLog, redactLoaded(String(d)), { mode: 0o600 }); } catch { /* the page just shows less */ }
     if (!budgeted || budgetStopped || signal?.aborted) return;
     pending += String(d);
     const lines = pending.split('\n'); pending = lines.pop();
