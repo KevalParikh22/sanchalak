@@ -64,6 +64,27 @@ function score(dir) {
   return out;
 }
 
+/**
+ * --setting key=value (repeatable): project settings for W and C, written to .sanchalak/config.json before the run, e.g.
+ * --setting packet=false. Values are read as JSON when they parse (false, 8000, "x"), else kept as text.
+ */
+function applySettings(dir) {
+  const pairs = argv.flatMap((a, i) => (a === '--setting' && argv[i + 1] ? [argv[i + 1]] : []));
+  if (!pairs.length) return {};
+  const f = path.join(dir, '.sanchalak', 'config.json');
+  const c = JSON.parse(fs.readFileSync(f, 'utf8'));
+  const set = {};
+  for (const p of pairs) {
+    const at = p.indexOf('=');
+    if (at < 1) { console.error(`--setting needs key=value, got "${p}"`); process.exit(2); }
+    const raw = p.slice(at + 1);
+    try { set[p.slice(0, at)] = JSON.parse(raw); } catch { set[p.slice(0, at)] = raw; }
+  }
+  c.settings = { ...c.settings, ...set };
+  fs.writeFileSync(f, JSON.stringify(c, null, 2) + '\n');
+  return set;
+}
+
 /** One headless Claude call; → { ok, cost, tokens: { input, output, cacheRead, cacheWrite }, seconds, turns, result } */
 function claude(dir, prompt, allowed) {
   const t0 = Date.now();
@@ -121,7 +142,7 @@ async function main() {
   const dir = prepare();
   const t0 = Date.now(), startedAt = new Date().toISOString();
   const calls = [];
-  let stopped = null;
+  let stopped = null, settings = {};
   if (condition === 'A') {
     for (const t of tasks) {
       const spent = sum(calls, 'cost');
@@ -136,15 +157,18 @@ async function main() {
     // W: conductor-ai alone, no controller (and no Claude cost): `batch --all` runs the whole plan with the workers and
     // merges what passed. Measures conductor-ai's own part of C's wall-clock (workers, checks, merges, reviews).
     sh(process.execPath, [CONDUCTOR, 'init', '--controller', 'claude-code', '--no-mcp'], dir);
+    settings = applySettings(dir);
     git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'conductor-ai init', '--allow-empty');
     const prio = argv.includes('--priority') ? ['--priority', argv[argv.indexOf('--priority') + 1]] : [];
     if (argv.includes('--provider')) prio.push('--provider', argv[argv.indexOf('--provider') + 1]); // W only: force one worker (to test a weak one)
+    if (argv.includes('--concurrency')) prio.push('--concurrency', argv[argv.indexOf('--concurrency') + 1]); // W only: e.g. 2 for Codex
     const w0 = Date.now();
     const r = sh(process.execPath, [CONDUCTOR, 'batch', '--plan', PLAN, ...(tasks.length === TASKS.length ? ['--all'] : ['--tasks', tasks.join(','), '--merge']), ...prio], dir, { env: cleanEnv(), timeout: 60 * 60_000 });
     calls.push({ task: null, ok: r.status === 0, cost: 0, seconds: Math.round((Date.now() - w0) / 1000), turns: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, result: String(r.stdout || '').slice(-4000) + String(r.stderr || '').slice(-1500) });
   } else {
     // C: conductor-ai in the project, Claude Code as the controller, the plan fixed in advance
     sh(process.execPath, [CONDUCTOR, 'init', '--controller', 'claude-code', '--no-mcp'], dir);
+    settings = applySettings(dir);
     // --priority: the project's setting, as a user would set it (the controller's /conduct-run doesn't pass one)
     if (argv.includes('--priority')) {
       const f = path.join(dir, '.sanchalak', 'config.json'); const c = JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -160,7 +184,7 @@ async function main() {
   const head = sh('git', ['rev-parse', '--short', 'HEAD'], path.join(HERE, '..')).stdout.trim() || null;
   const dirty = !!sh('git', ['status', '--porcelain', '--', 'src', 'bin', 'defaults', 'templates'], path.join(HERE, '..')).stdout.trim();
   const res = {
-    suite: SUITE, condition, model, commit: head ? `${head}${dirty ? '+dirty' : ''}` : null, priority: argv.includes('--priority') ? argv[argv.indexOf('--priority') + 1] : 'balanced', tasks, startedAt, seconds: Math.round((Date.now() - t0) / 1000), stopped, dir,
+    suite: SUITE, condition, model, settings, commit: head ? `${head}${dirty ? '+dirty' : ''}` : null, priority: argv.includes('--priority') ? argv[argv.indexOf('--priority') + 1] : 'balanced', tasks, startedAt, seconds: Math.round((Date.now() - t0) / 1000), stopped, dir,
     claudeCost: sum(calls, 'cost'), claudeTokens: { input: sum(calls, 'input'), output: sum(calls, 'output'), cacheRead: sum(calls, 'cacheRead'), cacheWrite: sum(calls, 'cacheWrite') },
     hidden, calls, workers: condition !== 'A' ? workerUsage(dir) : null, dry: argv.includes('--dry'),
   };
