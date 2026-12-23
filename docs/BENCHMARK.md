@@ -231,3 +231,22 @@ Every run: OpenCode did T1, T2 and T4, Antigravity T3 and T5. AgentRouter failed
 - **The cheapest B2 so far with no quality loss,** because OpenCode's free models carried three of five tasks. Earlier today, in a run where Codex ran out mid-way, OpenCode failed a hidden test on T2, so this is three good runs, not proof.
 - **Slower:** Antigravity takes one task at a time, and the free models are slower than Codex.
 - **T5's review never ran:** every reviewer failed in all three runs (Codex on cooldown; the others failed). Its cost isn't in these totals, and T5 (checkout) merged on its tests alone.
+
+## B2 after the review fix (2026-12-24)
+
+Codex still on cooldown and AgentRouter turned off. Three C runs, `--priority balanced`, after b76b39e (dead reviewers last, 3 tries, an unknown-family free route as a last resort). Another project was using Sanchalak on this machine at the same time, which shared the workers' quotas: Antigravity hit its quota in run 1.
+
+| B2 | Run 1 | Run 2 | Run 3 | A: Claude alone |
+|---|---|---|---|---|
+| Claude cost | $0.217 | $0.121 | $0.316 | $0.712 |
+| Workers | $0 (all free) | $0 | $0 | — |
+| Total | $0.217 | $0.121 | $0.316 | $0.712 |
+| Wall-clock | 552 s | 489 s | 168 s | 126 s |
+| Hidden tests | 5/5 | 5/5 | 4/5 | 15/15 (3 runs) |
+| Who built | OpenCode 5 | OpenCode 5 | OpenCode 2, Claude 3 | — |
+| T5 review | every reviewer failed | **ran (Kilo, unknown family): 2 findings** | none (Claude built T5) | — |
+
+**What it shows:**
+- **The review fix works when a free reviewer answers:** in run 2 Kilo reviewed T5 as the last resort and raised two low-confidence findings (one a real gap in the plan). In run 1 Kilo timed out and OpenRouter's key was refused (401, as on every call since 2026-11-17), so T5 again merged unreviewed.
+- **With only free workers left, the team is cheap but unsteady:** OpenCode built 12 of 15 tasks at no cost. In run 3 every worker was rate-limited or returning 503, so Claude wrote T3–T5 itself, and its T3 failed a hidden test.
+- **Reliability, not routing, is now the limit:** Codex is out until 2027-01-07, Antigravity shares its quota with your other work, and the free reviewers fail often.
