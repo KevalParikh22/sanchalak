@@ -39,7 +39,9 @@ const RULES = [
   [/^network: (.+)/, () => 'couldn\'t reach the provider: check your connection and its base URL, then `sanchalak doctor --live`'],
   [/^server (5\d\d)|^server overloaded/, () => 'the provider failed on its side: nothing to fix here; sanchalak moved on, try it again later'],
   [/^(acceptance check|repro|verify) failed$/, ({ name }) => `${name} replied, but its work failed sanchalak's checks: the next worker took it over; routing ranks ${name} lower while most of its recent work fails`],
-  [/^model not available/, ({ name }) => `this model isn't served, or not to your key: sanchalak tried the next one; pick models that answer with \`sanchalak models ${name}\``],
+  [/^model not available/, ({ name, p }) => p?.type === 'cli'
+    ? `${name} doesn't serve this model to your key any more: sanchalak tried its fallbackModels; check which models your account has on the provider's site, then set providers.${name}.model in ${cfgFile}`
+    : `this model isn't served, or not to your key: sanchalak tried the next one; pick models that answer with \`sanchalak models ${name}\``],
   [/^http (4\d\d)/, ({ name }) => `the provider refused the request (often a model id that no longer exists): pick a current one with \`sanchalak models ${name}\``],
   [/^no model set/, ({ name }) => `set a model for ${name}: \`sanchalak models ${name}\` lists them`],
   [/^(no file blocks in reply|only protected\/outside files returned)/, () => 'the chat model didn\'t return files in the required format: give this task to an agent (Codex, OpenCode, Antigravity) or a bigger model'],

@@ -492,7 +492,7 @@ export function formatBatch(b) {
       'not-merged': `not merged: ${r.merge.why}`, error: `merge failed: ${r.merge.why}` }[r.merge.status]}`);
     const rv = s.review;
     if (rv?.skipped) L.push(`         review: not done (${rv.skipped})`);
-    else if (rv?.reviewer) L.push(`         review: ${rv.reviewer}: ${rv.verdict || 'no verdict'}, ${rv.findings.length} finding(s) (advisory${rv.report ? `; ${rv.report}` : ''})`);
+    else if (rv?.reviewer) L.push(`         review: ${rv.reviewer}: ${rv.verdict || 'no verdict'}, ${rv.findings.length} finding(s) (advisory${rv.warning ? `; ${rv.warning}` : ''}${rv.report ? `; ${rv.report}` : ''})`);
     if (s.hedged) L.push(`         hedged: ${s.hedged.from} ${s.hedged.from.includes(' and ') ? 'were' : 'was'} slow, so ${(s.hedged.tries || [{ provider: s.hedged.to, afterSec: s.hedged.afterSec }]).map((x) => `${x.provider} (after ${x.afterSec} s)`).join(', then ')} also tried it; ${s.hedged.won} won`);
     for (const w of s.warnings) L.push(`         WARNING: ${w}`);
   }

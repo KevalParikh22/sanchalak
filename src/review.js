@@ -8,6 +8,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { compactDiff } from './diffview.js';
 import { providerKind, readOnlyEnforced } from './config.js';
+import { unhealthy } from './selector.js';
 import { agreeFindings, swarmVerdict } from './swarm.js';
 import { estimateCost, recordUsage } from './usage.js';
 import { redactLoaded } from './packet.js';
@@ -71,10 +72,16 @@ export function wantsSwarm({ changed = [], section = '', settings = {} }) {
 function reviewCandidates(cfg, resolveChain, worker, workerModel) {
   const wf = modelFamily(worker, cfg.providers[worker] || {}, workerModel);
   const names = cfg.settings?.reviewers?.length ? cfg.settings.reviewers : [...new Set([...(cfg.roles.review || []), ...Object.keys(cfg.providers)])];
-  const candidates = resolveChain(cfg, 'review', { chain: names }).filter((c) => !c.skip && c.p && c.name !== worker
-    && modelFamily(c.name, c.p) !== wf && !modelFamily(c.name, c.p).startsWith('unknown:')
+  const ready = resolveChain(cfg, 'review', { chain: names }).filter((c) => !c.skip && c.p && c.name !== worker
     && (providerKind(c.p) === 'chat' || readOnlyEnforced(c.p)));
-  return { wf, candidates };
+  // a reviewer whose last 3 attempts today failed (B2: AgentRouter, its models gone) goes after the others
+  const bad = unhealthy(ready.map((c) => c.name));
+  const healthyFirst = (list) => [...list.filter((c) => !bad.has(c.name)), ...list.filter((c) => bad.has(c.name))];
+  const candidates = healthyFirst(ready.filter((c) => modelFamily(c.name, c.p) !== wf && !modelFamily(c.name, c.p).startsWith('unknown:')));
+  // last resort, single review only: a chat route whose model is picked at run time (kilo-free), so its family can't be
+  // checked. Better than merging risky work unreviewed; the review says its family was unknown.
+  const unknownFamily = healthyFirst(ready.filter((c) => providerKind(c.p) === 'chat' && modelFamily(c.name, c.p).startsWith('unknown:')));
+  return { wf, candidates, unknownFamily };
 }
 
 function reviewPrompt({ work, base, worker, wf, section, cfg, loadPrompt, makeDiff = compactDiff }) {
@@ -151,13 +158,15 @@ export function keepInDiff(findings, ranges) {
  */
 export async function independentReview({ work, base, worker, workerModel, section, reasons, deps }) {
   const { cfg, resolveChain, runProvider, loadPrompt, timeoutMs, quotaRe, runDir } = deps;
-  const { wf, candidates } = reviewCandidates(cfg, resolveChain, worker, workerModel);
+  const { wf, candidates: known, unknownFamily } = reviewCandidates(cfg, resolveChain, worker, workerModel);
+  // up to 3 tries: a dead route fails in a second, and two of them shouldn't leave risky work unreviewed
+  const candidates = [...known, ...unknownFamily].slice(0, 3);
   if (!candidates.length) return { skipped: `no ready reviewer from another model family than ${wf}`, reasons };
   const review = reviewPrompt({ work, base, worker, wf, section, cfg, loadPrompt, makeDiff: deps.compactDiff });
   if (!review) return null;
   const { prompt, system } = review;
   const usage = { tokens: {}, cost: 0, costKnown: false };
-  for (const c of candidates.slice(0, 2)) {
+  for (const c of candidates) {
     const res = await runProvider(c.name, c.p, { mode: 'read', prompt, system, cwd: work, runDir, quotaRe, timeoutMs });
     addUsage(usage, res, c.p);
     logReview(c, res, deps.project);
@@ -165,7 +174,8 @@ export async function independentReview({ work, base, worker, workerModel, secti
     if (!res.ok) continue;
     fs.writeFileSync(path.join(runDir, 'review.md'), res.text);
     const parsed = parseReviewAnswer(res.text, (deps.changedRanges || changedRanges)(work, base));
-    return { reviewer: c.name, family: modelFamily(c.name, c.p), workerFamily: wf, reasons, ...parsed, ...usageFields(usage), report: path.join(runDir, 'review.md') };
+    const family = modelFamily(c.name, c.p);
+    return { reviewer: c.name, family, workerFamily: wf, reasons, ...(family.startsWith('unknown:') ? { warning: `${c.name}'s model family is unknown, so it may share ${wf}'s blind spots` } : {}), ...parsed, ...usageFields(usage), report: path.join(runDir, 'review.md') };
   }
   return { skipped: 'every reviewer failed', reasons, ...usageFields(usage) };
 }

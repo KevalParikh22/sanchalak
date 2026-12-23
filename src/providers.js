@@ -127,6 +127,8 @@ const jsonLines = (stdout) => String(stdout || '').split('\n').flatMap((l) => {
  * `codex exec --json` events → { text, tokens, errors }, or null when stdout has no events (an older Codex, or
  * custom args without the flag). Usage is summed over turns; cached input is part of input_tokens.
  */
+const MODEL_GONE = /model[^\n]{0,60}(not (found|available|supported|exist)|does not exist|unavailable)|model_not_found|no available channel|无可用渠道/i;
+
 export function parseCodexJson(stdout) {
   const ev = jsonLines(stdout);
   if (!ev.length) return null;
@@ -304,7 +306,10 @@ async function runCliOnce(name, p, { mode, prompt, cwd, timeoutMs, idleTimeoutMs
   if (r.code !== 0) {
     if (account && /not logged in|authentication required|please (?:log|sign) in|401 unauthorized|invalid.*token|token.*expired/i.test(`${r.stdout}\n${r.stderr}`))
       return { ok: false, text, reason: 'needs sign-in', log, ...extra };
-    return { ok: false, text, reason: quotaRe.test(r.stdout + r.stderr) ? 'quota' : `exit ${r.code}`, log, ...extra };
+    if (quotaRe.test(r.stdout + r.stderr)) return { ok: false, text, reason: 'quota', log, ...extra };
+    // a gateway that no longer serves this model (AgentRouter: "无可用渠道", no channel for it): the next model may work
+    if (events?.errors?.some((m) => MODEL_GONE.test(m))) return { ok: false, text, reason: 'model not available', log, ...extra };
+    return { ok: false, text, reason: `exit ${r.code}`, log, ...extra };
   }
   if (text.trim().length < 20) return { ok: false, text, reason: 'empty output', log, ...extra };
   // Some CLIs exit 0 but only print a rate-limit message.
