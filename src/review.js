@@ -10,7 +10,7 @@ import { compactDiff } from './diffview.js';
 import { providerKind, readOnlyEnforced } from './config.js';
 import { unhealthy } from './selector.js';
 import { agreeFindings, swarmVerdict } from './swarm.js';
-import { estimateCost, recordUsage } from './usage.js';
+import { estimateCost, readUsage, recordUsage } from './usage.js';
 import { redactLoaded } from './packet.js';
 
 function addUsage(total, res, provider) {
@@ -76,12 +76,19 @@ function reviewCandidates(cfg, resolveChain, worker, workerModel) {
     && (providerKind(c.p) === 'chat' || readOnlyEnforced(c.p)));
   // a reviewer whose last 3 attempts today failed (B2: AgentRouter, its models gone) goes after the others
   const bad = unhealthy(ready.map((c) => c.name));
+  // B2: freemodel passed 1 of 15 reviews and each hang cost 300 s before the next reviewer, so a route that fails most
+  // of its recent reviews goes after the others too
+  const reviews = readUsage(Date.now() - 14 * 86_400_000).filter((e) => e.role === 'review' && e.reason !== 'quota' && !/cooldown|rate/i.test(e.reason || ''));
+  for (const c of ready) {
+    const mine = reviews.filter((e) => e.provider === c.name);
+    if (mine.length >= 5 && mine.filter((e) => e.ok).length / mine.length < 1 / 3) bad.set(c.name, 'fails most reviews');
+  }
   const healthyFirst = (list) => [...list.filter((c) => !bad.has(c.name)), ...list.filter((c) => bad.has(c.name))];
   const candidates = healthyFirst(ready.filter((c) => modelFamily(c.name, c.p) !== wf && !modelFamily(c.name, c.p).startsWith('unknown:')));
   // last resort, single review only: a chat route whose model is picked at run time (kilo-free), so its family can't be
   // checked. Better than merging risky work unreviewed; the review says its family was unknown.
   const unknownFamily = healthyFirst(ready.filter((c) => providerKind(c.p) === 'chat' && modelFamily(c.name, c.p).startsWith('unknown:')));
-  return { wf, candidates, unknownFamily };
+  return { wf, candidates, unknownFamily, bad };
 }
 
 function reviewPrompt({ work, base, worker, wf, section, cfg, loadPrompt, makeDiff = compactDiff }) {
@@ -158,9 +165,11 @@ export function keepInDiff(findings, ranges) {
  */
 export async function independentReview({ work, base, worker, workerModel, section, reasons, deps }) {
   const { cfg, resolveChain, runProvider, loadPrompt, timeoutMs, quotaRe, runDir } = deps;
-  const { wf, candidates: known, unknownFamily } = reviewCandidates(cfg, resolveChain, worker, workerModel);
-  // up to 3 tries: a dead route fails in a second, and two of them shouldn't leave risky work unreviewed
-  const candidates = [...known, ...unknownFamily].slice(0, 3);
+  const { wf, candidates: known, unknownFamily, bad } = reviewCandidates(cfg, resolveChain, worker, workerModel);
+  // up to 3 tries: a dead route fails in a second, and two of them shouldn't leave risky work unreviewed. An unhealthy
+  // reviewer of a known family goes after a healthy one of unknown family: a hang costs minutes, the warning says the rest
+  const all = [...known, ...unknownFamily];
+  const candidates = [...all.filter((c) => !bad.has(c.name)), ...all.filter((c) => bad.has(c.name))].slice(0, 3);
   if (!candidates.length) return { skipped: `no ready reviewer from another model family than ${wf}`, reasons };
   const review = reviewPrompt({ work, base, worker, wf, section, cfg, loadPrompt, makeDiff: deps.compactDiff });
   if (!review) return null;
