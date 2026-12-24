@@ -166,8 +166,12 @@ export async function independentReview({ work, base, worker, workerModel, secti
   if (!review) return null;
   const { prompt, system } = review;
   const usage = { tokens: {}, cost: 0, costKnown: false };
-  for (const c of candidates) {
+  // B2: a free reviewer's one-off 503 or timeout left risky work unreviewed, so the first one that failed that way gets one more try
+  const tries = [...candidates];
+  let retried = false;
+  for (const c of tries) {
     const res = await runProvider(c.name, c.p, { mode: 'read', prompt, system, cwd: work, runDir, quotaRe, timeoutMs });
+    if (!res.ok && !retried && /^(server 5|timeout|network)/.test(res.reason || '')) { tries.push(c); retried = true; }
     addUsage(usage, res, c.p);
     logReview(c, res, deps.project);
     fs.writeFileSync(path.join(runDir, `review-${c.name}.log`), redactLoaded(res.log || ''));
