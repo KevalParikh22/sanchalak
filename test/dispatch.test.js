@@ -7,8 +7,8 @@ import { isolateHome, makeRepo, fakeBins, PLAN } from './helpers.js';
 
 isolateHome();
 fakeBins({
-  // Antigravity CLI: records its argv, then fails on quota after leaving partial work behind
-  agy: `if (args[0] === 'models') process.exit(1); fs.writeFileSync(process.env.AGY_ARGS_LOG, JSON.stringify(args)); fs.writeFileSync('src/partial.js','half'); console.error('Error: RESOURCE_EXHAUSTED quota exceeded'); process.exit(1);`,
+  // Antigravity CLI: records its argv, then fails on quota after leaving broken partial work behind
+  agy: `if (args[0] === 'models') process.exit(1); fs.writeFileSync(process.env.AGY_ARGS_LOG, JSON.stringify(args)); fs.writeFileSync('src/partial.js','export const = ;'); console.error('Error: RESOURCE_EXHAUSTED quota exceeded'); process.exit(1);`,
   // succeeds: reads prompt from stdin, writes -o file
   codex: `let p='';process.stdin.on('data',d=>p+=d).on('end',()=>{const o=args[args.indexOf('-o')+1];
     if(p.includes('code review')){fs.writeFileSync(o,'## Findings\\nnone\\n## VERDICT: APPROVE\\n');return;}
@@ -43,7 +43,7 @@ after(() => server.close());
 const { loadConfig } = await import('../src/config.js');
 const { dispatch, getCooldowns, clearCooldowns, UsageError } = await import('../src/core.js');
 const { runOpenAI } = await import('../src/providers.js');
-process.env.AGY_ARGS_LOG = path.join(fs.mkdtempSync(path.join(fs.realpathSync(process.env.CONDUCTOR_HOME), 'agy-')), 'args.json');
+process.env.AGY_ARGS_LOG = path.join(fs.mkdtempSync(path.join(fs.realpathSync(process.env.SANCHALAK_HOME), 'agy-')), 'args.json');
 
 function cfgFor(dir, extraProviders = {}) {
   const cfg = loadConfig(dir);
@@ -81,7 +81,7 @@ test('build falls back from a rate-limited agent to the next, stashing partial w
   assert.deepEqual(s.changed, ['src/add.js']);
   assert.equal(s.verify.status, 'PASS');
   assert.ok(!fs.existsSync(path.join(dir, 'src/partial.js')), 'partial work must be stashed, not left in the tree');
-  assert.match(git('stash', 'list'), /conductor-ai: failed attempt by antigravity-cli T1/);
+  assert.match(git('stash', 'list'), /sanchalak: failed attempt by antigravity-cli T1/);
   assert.ok(getCooldowns()['antigravity-cli'], 'rate-limited provider cools down');
 
   // second run skips the cooling-down provider without calling it
@@ -236,7 +236,10 @@ test('agy JSON: refused actions are caught even though agy exits 0 with status S
   for (const m of ['write', 'read']) assert.deepEqual(CLI_PRESETS.antigravity[m].slice(-4), ['--output-format', 'json', '-p', '{prompt}']);
   // the shape agy 1.5.3 really prints
   const real = '{"conversation_id":"x","status":"SUCCESS","response":"","duration_seconds":7.4,"num_turns":1,"usage":{"input_tokens":9508,"output_tokens":690,"thinking_tokens":638},"denied_actions":[{"action":"command","display_name":"RunCommand"}]}';
-  assert.deepEqual(parseAgyJson(real), { text: '', status: 'SUCCESS', denied: ['command'], tokens: { input: 9508, output: 1328 } });
+  assert.deepEqual(parseAgyJson(real), { text: '', status: 'SUCCESS', denied: ['command'], tokens: { input: 9508, output: 690 } });
+  // agy 1.6: output_tokens already includes thinking_tokens (total = input + output), cache reads are on top of input
+  const cached = '{"status":"SUCCESS","response":"ok","usage":{"input_tokens":38097,"output_tokens":13419,"thinking_tokens":8119,"cache_read_tokens":156630,"total_tokens":51516}}';
+  assert.deepEqual(parseAgyJson(cached).tokens, { input: 194727, output: 13419, cacheRead: 156630 });
   assert.equal(parseAgyJson('plain text answer'), null, 'older agy without JSON: treated as text');
 
   const say = (o) => `console.log(JSON.stringify(${JSON.stringify(o)}));`;

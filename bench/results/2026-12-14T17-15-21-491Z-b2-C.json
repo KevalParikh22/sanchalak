@@ -1,0 +1,60 @@
+{
+  "suite": "b2",
+  "condition": "C",
+  "model": "sonnet",
+  "priority": "speed",
+  "tasks": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5"
+  ],
+  "startedAt": "2026-12-14T17:15:21.491Z",
+  "seconds": 129,
+  "stopped": null,
+  "dir": "/tmp/conductor-b2-F6M1cG",
+  "claudeCost": 0.10994010000000001,
+  "claudeTokens": {
+    "input": 7,
+    "output": 535,
+    "cacheRead": 152681,
+    "cacheWrite": 22327
+  },
+  "hidden": {
+    "T1": true,
+    "T2": true,
+    "T3": true,
+    "T4": true,
+    "T5": true
+  },
+  "calls": [
+    {
+      "task": null,
+      "ok": true,
+      "cost": 0.10994010000000001,
+      "seconds": 129,
+      "turns": 4,
+      "tokens": {
+        "input": 7,
+        "output": 535,
+        "cacheRead": 152681,
+        "cacheWrite": 22327
+      },
+      "result": "All 5 tasks (T1–T5) passed their checks and merged into `feat/orders` on the first attempt. Verify passed on the merged code after each merge, and the plan marks all five `status: done`.\n\n- **Provider:** codex-cli did all five. T3 was slow, so opencode also tried it after 86 s, but codex-cli finished first.\n- **Review:** no extra review, since every task passed its checks. The batch summary showed no `review:` lines.\n- **Leftovers:** none. No worktrees remain and the checkout is clean.\n\nI didn't read the diffs myself. The merges rest on the batch's own verify results, so run `git diff` from the starting commit if you want to look at the code.",
+      "denied": []
+    }
+  ],
+  "workers": {
+    "runs": 10,
+    "tokens": 903475,
+    "cost": 0,
+    "providers": {
+      "codex-cli": 5,
+      "freemodel": 3,
+      "antigravity-cli": 1,
+      "opencode": 1
+    }
+  },
+  "dry": false
+}

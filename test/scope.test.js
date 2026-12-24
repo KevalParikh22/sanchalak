@@ -9,7 +9,7 @@ import { isolateHome, tmpdir } from './helpers.js';
 const home = isolateHome();
 const { loadConfig, scopeSave, writeScope, readScope } = await import('../src/config.js');
 
-const project = () => { const d = tmpdir('conductor-scope-'); fs.mkdirSync(path.join(d, '.git')); return d; };
+const project = () => { const d = tmpdir('sanchalak-scope-'); fs.mkdirSync(path.join(d, '.git')); return d; };
 const save = (scope, root, edit) => { const eff = loadConfig(root); edit(eff); const { data, shadowed } = scopeSave(scope, root, eff); writeScope(scope, root, data); return shadowed; };
 const reset = () => { for (const f of ['config.json']) fs.rmSync(path.join(home, f), { force: true }); };
 
