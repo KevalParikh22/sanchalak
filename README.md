@@ -37,7 +37,7 @@ Your best agent's quota runs out fast when it types every line, and its strength
 npm install -g sanchalak     # Node 20+; or try it first: npx sanchalak demo (add --free to use only free models)
 ```
 
-**Measured, not claimed** ([benchmark](docs/BENCHMARK.md)): on a planned batch of five multi-file tasks, three runs each, Claude Code with Sanchalak spent **85% less** Claude quota than Claude alone ($0.11 vs $0.71) and passed the same **15/15** hidden tests. Counting the workers at list price too (reviews included), the team's total came out about even ($0.70 vs $0.71) and 70% slower: what you save is Claude quota, not total spend, so it pays off when Claude's limits are what stop you and the workers run on plans you already have. On seven single bug fixes in real repos (zod, es-toolkit), delegating cost more and fixed fewer than Claude alone, so Sanchalak's rules keep those with Claude.
+**Measured, not claimed** ([benchmark](docs/BENCHMARK.md)): on a planned batch of five multi-file tasks, six runs, Claude Code with Sanchalak spent **83% less** Claude quota than Claude alone ($0.12 vs $0.71) and passed the same hidden tests (**30/30**). Counting the workers at list price too (reviews included), the team's total came out **39% lower** ($0.44 vs $0.71), but about 4× slower: it pays off most when Claude's limits are what stop you. On seven single bug fixes in real repos (zod, es-toolkit), delegating cost more and fixed fewer than Claude alone, so Sanchalak's rules keep those with Claude.
 
 ### 🎯 Why Sanchalak
 

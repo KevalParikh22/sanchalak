@@ -250,3 +250,24 @@ Codex still on cooldown and AgentRouter turned off. Three C runs, `--priority ba
 - **The review fix works when a free reviewer answers:** in run 2 Kilo reviewed T5 as the last resort and raised two low-confidence findings (one a real gap in the plan). In run 1 Kilo timed out and OpenRouter's key was refused (401, as on every call since 2026-11-17), so T5 again merged unreviewed.
 - **With only free workers left, the team is cheap but unsteady:** OpenCode built 12 of 15 tasks at no cost. In run 3 every worker was rate-limited or returning 503, so Claude wrote T3–T5 itself, and its T3 failed a hidden test.
 - **Reliability, not routing, is now the limit:** Codex is out until 2027-01-07, Antigravity shares its quota with your other work, and the free reviewers fail often.
+
+## B2 with the reviewer retry (2026-12-24, six runs)
+
+Codex still on cooldown, AgentRouter and OpenRouter turned off. Three C runs before d0872b5 (a reviewer that hit a one-off 503 or timeout gets one more try) and three after it, `--priority balanced`. Nothing else was using Sanchalak on this machine. A is the 2026-12-14 Claude-alone runs.
+
+| B2 | Before the retry (3 runs) | After the retry (3 runs) | Median of 6 | A: Claude alone |
+|---|---|---|---|---|
+| Claude cost | $0.201, 0.113, 0.111 | $0.200, 0.113, 0.125 | **$0.119 (−83%)** | $0.712 |
+| Workers at list prices | $0.288, 0.310, 0.279 | $0.287, 0.334, 0.270 | $0.288 | — |
+| Total | $0.489, 0.423, 0.390 | $0.487, 0.447, 0.395 | **$0.435 (−39%)** | $0.712 |
+| Wall-clock | 525, 525, 520 s | 245, 512, 484 s | 516 s (4.1× slower) | 126 s |
+| Hidden tests | 15/15 | 15/15 | **30/30** | 15/15 |
+| T5 reviewed | 2 of 3 | 3 of 3 | 5 of 6 | — |
+
+Every run: OpenCode (free) did T1, T2 and T4, Antigravity T3 and T5.
+
+**What it shows:**
+- **Cheapest steady result so far:** 30 of 30 hidden tests and about 39% less in total, because free OpenCode carried three tasks. Antigravity's two tasks are the whole worker cost.
+- **Reviews now land:** freemodel or Kilo reviewed T5 in 5 of 6 runs. The one miss (freemodel timed out, then Kilo returned 503) is the case the retry covers; the retry itself never fired in the three runs after it, so it is untested live.
+- **Kilo's reviews are weak:** it picks a different free model each time, approved with 0 findings three times, and twice flagged the plan's own free-shipping rule as a bug.
+- **Slow:** about 4× Claude alone. Antigravity takes one task at a time, and freemodel's review often times out (2 of 3 runs after the retry) before Kilo takes over.
