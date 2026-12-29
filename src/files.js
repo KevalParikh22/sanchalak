@@ -25,10 +25,12 @@ export const isProtected = (p, extra = []) => {
  * reads report.md, and a worktree's absolute path costs ~20 tokens every time a worker links a file.
  */
 export function plainLinks(text, roots = []) {
-  const bases = roots.filter(Boolean).map((r) => path.resolve(r).replace(/\\/g, '/'));
-  return String(text).replace(/\[([^\]\n]*)\]\((?:file:\/\/)?(\/[^)\s]+)\)/g, (all, label, target) => {
+  // the root as given and as resolved: on Windows path.resolve('/w') adds a drive letter a POSIX-style link doesn't have
+  const bases = [...new Set(roots.filter(Boolean).flatMap((r) => [r, path.resolve(r)]).map((r) => r.replace(/\\/g, '/').replace(/\/$/, '')))];
+  return String(text).replace(/\[([^\]\n]*)\]\((?:file:\/\/)?(\/[^)\s]+|[A-Za-z]:[\\/][^)\s]+)\)/g, (all, label, target) => {
     const m = target.match(/^(.*?)(?:#L(\d+)(?:-L?(\d+))?|:(\d+)(?:-(\d+))?)?$/);
-    const abs = m[1].replace(/\\/g, '/');
+    // file:///C:/x and /C:/x are the Windows path C:/x
+    const abs = m[1].replace(/\\/g, '/').replace(/^\/([A-Za-z]:\/)/, '$1');
     const base = bases.find((b) => abs.startsWith(b + '/'));
     if (!base) return all;
     const line = m[2] || m[4], end = m[3] || m[5];
