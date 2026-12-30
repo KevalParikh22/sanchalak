@@ -271,3 +271,23 @@ Every run: OpenCode (free) did T1, T2 and T4, Antigravity T3 and T5.
 - **Reviews now land:** freemodel or Kilo reviewed T5 in 5 of 6 runs. The one miss (freemodel timed out, then Kilo returned 503) is the case the retry covers; the retry itself never fired in the three runs after it, so it is untested live.
 - **Kilo's reviews are weak:** it picks a different free model each time, approved with 0 findings three times, and twice flagged the plan's own free-shipping rule as a bug.
 - **Slow:** about 4× Claude alone. Antigravity takes one task at a time, and freemodel's review often times out (2 of 3 runs after the retry) before Kilo takes over.
+
+## B2 after the reviewer reorder (2026-12-29)
+
+Three C runs, `--priority balanced`, after 5249edc: a reviewer that failed most of its recent reviews (freemodel, 1 of 15) goes after the others, so its 300 s hangs no longer hold up T5. Codex still on cooldown. A is the 2026-12-14 Claude-alone runs.
+
+| B2 | Run 1 | Run 2 | Run 3 | Median | A: Claude alone |
+|---|---|---|---|---|---|
+| Claude cost | $0.202 | $0.118 | $0.112 | **$0.118 (−83%)** | $0.712 |
+| Workers at list prices | $0.131 | $0.125 | $0.111 | $0.125 | — |
+| Total | $0.333 | $0.243 | $0.223 | **$0.243 (−66%)** | $0.712 |
+| Wall-clock | 342 s | 214 s | 225 s | **225 s (1.8× slower)** | 126 s |
+| Hidden tests | 5/5 | 5/5 | 5/5 | **15/15** | 15/15 |
+| T5 review | Kilo, first try | Kilo, first try | Kilo, first try | | — |
+
+Every run: OpenCode (free) built four tasks, Antigravity one.
+
+**What it shows:**
+- **The slowdown was the review:** with freemodel last, Kilo answered in about 20 s each time and the median fell from 516 s to 225 s.
+- **Cheapest B2 so far,** but partly luck: OpenCode took four tasks this time (three before), so Antigravity's share fell. Expect the total to move between these runs and the six before them (−39%).
+- **Kilo's reviews are still shallow:** three approvals with 0 findings. Run 1's extra time was one OpenCode task that took 256 s.
