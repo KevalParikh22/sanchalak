@@ -3,16 +3,30 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { DEFAULT_CONFIG, CLI_PRESETS, ROLES } from './presets.js';
 import { routeErrors } from './routing.js';
+import { LEGACY_DIRS } from './brand.js';
+import { keychainKind, keychainSet, keychainDelete, MARKER as KEYCHAIN_MARKER } from './keychain.js';
 import { GLOBAL_DIR, readJSON, writeJSON, deepMerge, deepDiff, loadEnvFile, which, isPlainObject, SECRET_VARS, keyValue } from './util.js';
 
 export const GLOBAL_CONFIG = path.join(GLOBAL_DIR, 'config.json');
 export const GLOBAL_SECRETS = path.join(GLOBAL_DIR, 'secrets.env');
-export const PROJECT_DIRNAME = '.conductor-ai';
+const SECRETS_META = path.join(GLOBAL_DIR, 'secrets-meta.json');
+export const PROJECT_DIRNAME = '.sanchalak';
+
+/** Key names and set dates only; secret values are never stored here. */
+export function secretsMeta() {
+  const meta = readJSON(SECRETS_META, {});
+  return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta : {};
+}
 
 // shortcut: one-time move of the pre-rename project folder .conductor; drop this once nobody has the old name
 function migrateProjectDir(root) {
-  const old = path.join(root, '.conductor');
-  try { if (fs.existsSync(path.join(old, 'config.json')) && !fs.existsSync(path.join(root, PROJECT_DIRNAME))) fs.renameSync(old, path.join(root, PROJECT_DIRNAME)); } catch { /* keep the old folder */ }
+  const target = path.join(root, PROJECT_DIRNAME);
+  try {
+    if (!fs.existsSync(target)) {
+      const old = LEGACY_DIRS.map((name) => path.join(root, name)).find((dir) => fs.existsSync(path.join(dir, 'config.json')));
+      if (old) fs.renameSync(old, target);
+    }
+  } catch { /* keep the old folder */ }
   return root;
 }
 
@@ -20,10 +34,10 @@ export function findProjectRoot(cwd = process.cwd()) {
   try {
     return migrateProjectDir(path.resolve(execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim())); // C:/x → C:\\x on Windows
   } catch {
-    // not a git repo: walk up looking for .conductor-ai/
+    // not a git repo: walk up looking for .sanchalak/
     let dir = path.resolve(cwd);
     while (true) {
-      if (fs.existsSync(path.join(dir, PROJECT_DIRNAME, 'config.json')) || fs.existsSync(path.join(dir, '.conductor', 'config.json'))) return migrateProjectDir(dir);
+      if (fs.existsSync(path.join(dir, PROJECT_DIRNAME, 'config.json')) || LEGACY_DIRS.some((name) => fs.existsSync(path.join(dir, name, 'config.json')))) return migrateProjectDir(dir);
       const up = path.dirname(dir);
       if (up === dir) return path.resolve(cwd);
       dir = up;
@@ -31,32 +45,69 @@ export function findProjectRoot(cwd = process.cwd()) {
   }
 }
 
+/** Where new keys go: 'keychain' (the OS keychain, when this machine has one) or 'file' (secrets.env, mode 600). */
+export function keyStore() {
+  return readJSON(GLOBAL_CONFIG, {}).settings?.keyStore === 'keychain' && keychainKind() ? 'keychain' : 'file';
+}
+
+/**
+ * Move every global key to the keychain or back to the file, and remember the choice. → { moved, inFile }: a key the
+ * keychain refuses stays in the file, with the reason.
+ */
+export function moveKeys(to) {
+  if (!['keychain', 'file'].includes(to)) throw new Error('keys go to "keychain" or "file"');
+  if (to === 'keychain' && !keychainKind()) throw new Error('no keychain on this machine (macOS: security; Linux: install libsecret-tools for secret-tool). Keys stay in the file');
+  const values = loadEnvFile(GLOBAL_SECRETS);
+  const cfg = readJSON(GLOBAL_CONFIG, {});
+  cfg.settings = { ...(cfg.settings || {}), keyStore: to };
+  writeJSON(GLOBAL_CONFIG, cfg);
+  const names = Object.keys(values).filter((k) => values[k]);
+  const { inFile } = writeSecrets(Object.fromEntries(names.map((k) => [k, values[k]])));
+  return { moved: names.filter((k) => !inFile.some((x) => x.startsWith(`${k}:`))), inFile };
+}
+
 /** Set (string) or remove (null or "") keys in the global secrets file, mode 600. Also updates process.env. */
 export function writeSecrets(updates) {
   let lines = [];
   try { lines = fs.readFileSync(GLOBAL_SECRETS, 'utf8').split('\n'); } catch { /* new file */ }
+  const meta = secretsMeta();
+  const inFile = []; // keys the keychain refused, kept in the file instead
   for (const [k, v] of Object.entries(updates)) {
     if (!/^[A-Z_][A-Z0-9_]*$/.test(k)) throw new Error(`bad key name ${k}`);
     if (typeof v === 'string' && /[\r\n]/.test(v)) throw new Error('key values cannot contain newlines');
     const idx = lines.findIndex((l) => new RegExp(`^\\s*(export\\s+)?${k}\\s*=`).test(l));
     if (v === null || v === '') {
       if (idx >= 0) lines.splice(idx, 1);
+      keychainDelete(k);
+      delete meta[k];
       delete process.env[k];
     } else {
-      const line = `${k}=${v}`;
+      if (v === KEYCHAIN_MARKER) throw new Error(`${KEYCHAIN_MARKER} is sanchalak's placeholder, not a key`);
+      // keys in the OS keychain (sanchalak keys store keychain): the file keeps only a placeholder line
+      let stored = v;
+      if (keyStore() === 'keychain') {
+        try { keychainSet(k, v); stored = KEYCHAIN_MARKER; } catch (e) { inFile.push(`${k}: ${e.message}`); }
+      } else keychainDelete(k);
+      const line = `${k}=${stored}`;
       if (idx >= 0) lines[idx] = line; else lines.push(line);
       process.env[k] = v;
       SECRET_VARS.add(k);
+      meta[k] = { setAt: new Date().toISOString() };
     }
   }
-  fs.mkdirSync(path.dirname(GLOBAL_SECRETS), { recursive: true });
+  const dir = path.dirname(GLOBAL_SECRETS);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try { fs.chmodSync(dir, 0o700); } catch { /* Windows */ }
   fs.writeFileSync(GLOBAL_SECRETS, lines.join('\n').replace(/\n*$/, '\n'), { mode: 0o600 });
   try { fs.chmodSync(GLOBAL_SECRETS, 0o600); } catch { /* windows */ }
+  fs.writeFileSync(SECRETS_META, `${JSON.stringify(meta, null, 2)}\n`, { mode: 0o600 });
+  try { fs.chmodSync(SECRETS_META, 0o600); } catch { /* windows */ }
+  return { inFile };
 }
 
 export function projectConfigPath(root) { return path.join(root, PROJECT_DIRNAME, 'config.json'); }
 
-/** Load secrets: global secrets.env, then project .conductor-ai/.env. Real env vars always win. */
+/** Load secrets: global secrets.env, then project .sanchalak/.env. Real env vars always win. */
 export function loadSecrets(root) {
   loadEnvFile(GLOBAL_SECRETS);
   if (root) loadEnvFile(path.join(root, PROJECT_DIRNAME, '.env'));
@@ -101,7 +152,7 @@ function dropRetired(cfg) {
     notices.push(`${name}: ${RETIRED[p.preset]}. It was left out of your chains; remove it from your config to hide this message`);
   }
   if (RETIRED_CONTROLLERS[cfg.controller]) {
-    notices.push(`controller "${cfg.controller}" was removed; using "${RETIRED_CONTROLLERS[cfg.controller]}". Run: conductor-ai init --controller ${RETIRED_CONTROLLERS[cfg.controller]}`);
+    notices.push(`controller "${cfg.controller}" was removed; using "${RETIRED_CONTROLLERS[cfg.controller]}". Run: sanchalak init --controller ${RETIRED_CONTROLLERS[cfg.controller]}`);
     cfg.controller = RETIRED_CONTROLLERS[cfg.controller];
   }
   return notices;
@@ -161,7 +212,7 @@ export function validateConfig(cfg) {
     if (p.type === 'cli' && !CLI_PRESETS[p.preset] && !(p.bin && p.write)) errors.push(`provider ${name}: unknown preset "${p.preset}" (or give bin + write/read args)`);
     if (p.type !== 'cli' && p.type !== 'manual' && !p.baseUrl) errors.push(`provider ${name}: baseUrl is required`);
     // never echo the value: it is often the key itself, pasted into the wrong field
-    if (p.apiKeyEnv && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(p.apiKeyEnv))) errors.push(`provider ${name}: "API key env var" takes the name of a variable (like KILO_API_KEY), not the key itself. Paste the key on the API keys page, or run: conductor-ai keys set <NAME>`);
+    if (p.apiKeyEnv && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(p.apiKeyEnv))) errors.push(`provider ${name}: "API key env var" takes the name of a variable (like KILO_API_KEY), not the key itself. Paste the key on the API keys page, or run: sanchalak keys set <NAME>`);
     if (p.fallbackModels !== undefined && !(Array.isArray(p.fallbackModels) && p.fallbackModels.every((m) => typeof m === 'string'))) errors.push(`provider ${name}: fallbackModels must be a list of model names`);
     for (const k of ['timeoutMin', 'idleTimeoutMin']) if (p[k] !== undefined && !(Number(p[k]) > 0 || (k === 'idleTimeoutMin' && Number(p[k]) === 0))) errors.push(`provider ${name}: ${k} must be a number of minutes`);
   }

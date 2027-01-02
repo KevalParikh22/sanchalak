@@ -8,7 +8,7 @@ import { tmpdir } from './helpers.js';
 
 const { detectVerify } = await import('../src/verify.js');
 const project = (files) => {
-  const dir = tmpdir('conductor-verify-');
+  const dir = tmpdir('sanchalak-verify-');
   for (const [f, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); }
   return dir;
 };

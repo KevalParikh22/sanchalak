@@ -10,13 +10,14 @@
 // Every Claude call is `claude -p --output-format json`, which reports its tokens and an equivalent cost: those numbers
 // are the measurement. A runs one task at a time and stops before the next task once --max-cost is reached. C lets
 // Claude act as the controller with conductor-ai (/conduct-run); worker usage comes from conductor-ai's run summaries.
-// Results go to lab/bench/<date>-[<suite>-]<condition>.json (local, not in git), with a table on stdout; add
+// Results go to bench/local/<date>-[<suite>-]<condition>.json (local, not in git), with a table on stdout; add
 // --publish to also write a run to bench/results/ (committed) when docs/BENCHMARK.md reports it.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { workerUsage } from './oss/lib.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -25,7 +26,7 @@ const SUITE = opt('suite', 'pilot');
 const SUITES = { pilot: { branch: 'feat/utils' }, b2: { branch: 'feat/orders' } };
 if (!SUITES[SUITE]) { console.error(`unknown suite "${SUITE}": ${Object.keys(SUITES).join(' | ')}`); process.exit(2); }
 const PILOT = path.join(HERE, SUITE);
-const CONDUCTOR = path.join(HERE, '..', 'bin', 'conductor-ai.js');
+const CONDUCTOR = path.join(HERE, '..', 'bin', 'sanchalak.js');
 // the tasks are the plan's "### T<n>:" headings
 const TASKS = [...fs.readFileSync(path.join(PILOT, 'plan.md'), 'utf8').matchAll(/^### (T\d+):/gm)].map((m) => m[1]);
 const PLAN = `docs/plan/${SUITE}.md`;
@@ -63,11 +64,39 @@ function score(dir) {
   return out;
 }
 
+/**
+ * --setting key=value (repeatable): project settings for W and C, written to .sanchalak/config.json before the run, e.g.
+ * --setting packet=false. Values are read as JSON when they parse (false, 8000, "x"), else kept as text.
+ */
+function applySettings(dir) {
+  const pairs = argv.flatMap((a, i) => (a === '--setting' && argv[i + 1] ? [argv[i + 1]] : []));
+  if (!pairs.length) return {};
+  const f = path.join(dir, '.sanchalak', 'config.json');
+  const c = JSON.parse(fs.readFileSync(f, 'utf8'));
+  const set = {};
+  for (const p of pairs) {
+    const at = p.indexOf('=');
+    if (at < 1) { console.error(`--setting needs key=value, got "${p}"`); process.exit(2); }
+    const raw = p.slice(at + 1);
+    try { set[p.slice(0, at)] = JSON.parse(raw); } catch { set[p.slice(0, at)] = raw; }
+  }
+  c.settings = { ...c.settings, ...set };
+  fs.writeFileSync(f, JSON.stringify(c, null, 2) + '\n');
+  return set;
+}
+
 /** One headless Claude call; → { ok, cost, tokens: { input, output, cacheRead, cacheWrite }, seconds, turns, result } */
 function claude(dir, prompt, allowed) {
   const t0 = Date.now();
-  const r = sh('claude', ['-p', prompt, '--output-format', 'json', '--model', model, '--permission-mode', 'acceptEdits', '--allowedTools', ...allowed], dir, { timeout: 60 * 60_000 });
-  let j = null; try { j = JSON.parse(r.stdout); } catch { /* not JSON */ }
+  // --trace: keep Claude's turn-by-turn stream (tool calls, tool results, usage per turn) in bench/local
+  const trace = argv.includes('--trace');
+  const r = sh('claude', ['-p', prompt, '--output-format', trace ? 'stream-json' : 'json', ...(trace ? ['--verbose'] : []), '--model', model, '--permission-mode', 'acceptEdits', '--allowedTools', ...allowed], dir, { timeout: 60 * 60_000 });
+  let j = null;
+  if (trace) {
+    fs.mkdirSync(path.join(HERE, 'local'), { recursive: true });
+    fs.writeFileSync(path.join(HERE, 'local', `${new Date(t0).toISOString().replace(/[:.]/g, '-')}-${SUITE}-trace.jsonl`), String(r.stdout || ''));
+    for (const line of String(r.stdout || '').trim().split('\n').reverse()) { try { const e = JSON.parse(line); if (e.type === 'result') { j = e; break; } } catch { /* not JSON */ } }
+  } else try { j = JSON.parse(r.stdout); } catch { /* not JSON */ }
   const u = j?.usage || {};
   return {
     ok: !!j && !j.is_error, cost: j?.total_cost_usd ?? null, seconds: Math.round((Date.now() - t0) / 1000), turns: j?.num_turns ?? null,
@@ -79,21 +108,6 @@ function claude(dir, prompt, allowed) {
 }
 
 const sum = (calls, k) => calls.reduce((t, c) => t + (k === 'cost' ? (c.cost || 0) : c.tokens[k]), 0);
-
-function workerUsage(dir) {
-  const runs = path.join(dir, '.conductor-ai', 'runs');
-  const out = { runs: 0, tokens: 0, cost: 0, providers: {} };
-  let names = []; try { names = fs.readdirSync(runs); } catch { return out; }
-  for (const n of names) {
-    let s; try { s = JSON.parse(fs.readFileSync(path.join(runs, n, 'summary.json'), 'utf8')); } catch { continue; }
-    out.runs++;
-    for (const a of s.attempts || []) {
-      out.tokens += (a.tokens?.input || 0) + (a.tokens?.output || 0); out.cost += a.cost || 0;
-      if (!a.skipped) out.providers[a.provider] = (out.providers[a.provider] || 0) + 1;
-    }
-  }
-  return out;
-}
 
 function check() {
   const start = prepare();
@@ -107,9 +121,9 @@ function check() {
 }
 
 function report(res) {
-  // every run goes to lab/bench (local, not in git); --publish also writes it to bench/results (committed), for a run
+  // every run goes to bench/local (local, not in git); --publish also writes it to bench/results (committed), for a run
   // docs/BENCHMARK.md reports
-  const lab = path.join(HERE, '..', 'lab', 'bench');
+  const lab = path.join(HERE, 'local');
   const dir = lab;
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${res.startedAt.replace(/[:.]/g, '-')}-${SUITE === 'pilot' ? '' : `${SUITE}-`}${res.condition}${res.dry ? '-dry' : ''}.json`);
@@ -128,7 +142,7 @@ async function main() {
   const dir = prepare();
   const t0 = Date.now(), startedAt = new Date().toISOString();
   const calls = [];
-  let stopped = null;
+  let stopped = null, settings = {};
   if (condition === 'A') {
     for (const t of tasks) {
       const spent = sum(calls, 'cost');
@@ -143,28 +157,34 @@ async function main() {
     // W: conductor-ai alone, no controller (and no Claude cost): `batch --all` runs the whole plan with the workers and
     // merges what passed. Measures conductor-ai's own part of C's wall-clock (workers, checks, merges, reviews).
     sh(process.execPath, [CONDUCTOR, 'init', '--controller', 'claude-code', '--no-mcp'], dir);
+    settings = applySettings(dir);
     git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'conductor-ai init', '--allow-empty');
     const prio = argv.includes('--priority') ? ['--priority', argv[argv.indexOf('--priority') + 1]] : [];
     if (argv.includes('--provider')) prio.push('--provider', argv[argv.indexOf('--provider') + 1]); // W only: force one worker (to test a weak one)
+    if (argv.includes('--concurrency')) prio.push('--concurrency', argv[argv.indexOf('--concurrency') + 1]); // W only: e.g. 2 for Codex
     const w0 = Date.now();
     const r = sh(process.execPath, [CONDUCTOR, 'batch', '--plan', PLAN, ...(tasks.length === TASKS.length ? ['--all'] : ['--tasks', tasks.join(','), '--merge']), ...prio], dir, { env: cleanEnv(), timeout: 60 * 60_000 });
     calls.push({ task: null, ok: r.status === 0, cost: 0, seconds: Math.round((Date.now() - w0) / 1000), turns: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, result: String(r.stdout || '').slice(-4000) + String(r.stderr || '').slice(-1500) });
   } else {
     // C: conductor-ai in the project, Claude Code as the controller, the plan fixed in advance
     sh(process.execPath, [CONDUCTOR, 'init', '--controller', 'claude-code', '--no-mcp'], dir);
+    settings = applySettings(dir);
     // --priority: the project's setting, as a user would set it (the controller's /conduct-run doesn't pass one)
     if (argv.includes('--priority')) {
-      const f = path.join(dir, '.conductor-ai', 'config.json'); const c = JSON.parse(fs.readFileSync(f, 'utf8'));
+      const f = path.join(dir, '.sanchalak', 'config.json'); const c = JSON.parse(fs.readFileSync(f, 'utf8'));
       c.settings = { ...c.settings, priority: argv[argv.indexOf('--priority') + 1] }; fs.writeFileSync(f, JSON.stringify(c, null, 2) + '\n');
     }
     git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'conductor-ai init', '--allow-empty');
-    const prompt = tasks.length === TASKS.length ? `/conduct-run ${PLAN}` : `/conduct-build ${PLAN} ${tasks[0]}`;
-    const c = claude(dir, prompt, ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash(conductor-ai:*)', 'Bash(git:*)', 'Bash(npm test:*)']);
+    const prompt = tasks.length === TASKS.length ? `/sanchalak-run ${PLAN}` : `/sanchalak-build ${PLAN} ${tasks[0]}`;
+    const c = claude(dir, prompt, ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash(sanchalak:*)', 'Bash(git:*)', 'Bash(npm test:*)']);
     calls.push({ task: null, ...c });
   }
   const hidden = Object.fromEntries(Object.entries(score(dir)).filter(([t]) => tasks.includes(t)));
+  // which Sanchalak was measured: the commit, and whether the checkout had uncommitted changes
+  const head = sh('git', ['rev-parse', '--short', 'HEAD'], path.join(HERE, '..')).stdout.trim() || null;
+  const dirty = !!sh('git', ['status', '--porcelain', '--', 'src', 'bin', 'defaults', 'templates'], path.join(HERE, '..')).stdout.trim();
   const res = {
-    suite: SUITE, condition, model, priority: argv.includes('--priority') ? argv[argv.indexOf('--priority') + 1] : 'balanced', tasks, startedAt, seconds: Math.round((Date.now() - t0) / 1000), stopped, dir,
+    suite: SUITE, condition, model, settings, commit: head ? `${head}${dirty ? '+dirty' : ''}` : null, priority: argv.includes('--priority') ? argv[argv.indexOf('--priority') + 1] : 'balanced', tasks, startedAt, seconds: Math.round((Date.now() - t0) / 1000), stopped, dir,
     claudeCost: sum(calls, 'cost'), claudeTokens: { input: sum(calls, 'input'), output: sum(calls, 'output'), cacheRead: sum(calls, 'cacheRead'), cacheWrite: sum(calls, 'cacheWrite') },
     hidden, calls, workers: condition !== 'A' ? workerUsage(dir) : null, dry: argv.includes('--dry'),
   };

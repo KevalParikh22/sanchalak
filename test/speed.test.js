@@ -16,7 +16,7 @@ const agent = (name) => ({ name, p: { type: 'cli', enabled: true, bin: name } })
 test('speed stats: median of successful runs, success rate, rate limits ignored', () => {
   usage([['slow', true, 200], ['slow', true, 180], ['slow', true, 300], ['fast', true, 30], ['fast', true, 40], ['fast', false, 5], ['fast', false, 2, 'build', 'quota'], ['few', true, 1]]);
   const s = speedStats(['slow', 'fast', 'few'], 'build');
-  assert.deepEqual(s.slow, { n: 3, okRate: 1, median: 200 });
+  assert.deepEqual(s.slow, { n: 3, okRate: 1, median: 200, cost: 0 }, 'no list price and no recorded cost: a free route');
   assert.equal(s.fast.n, 3, 'the quota failure is not counted');
   assert.equal(s.fast.median, 40);
   assert.equal(s.few, undefined, 'too few runs to judge');
@@ -45,6 +45,20 @@ test('batch: each task goes where it should finish soonest, at most 2 per provid
   cfg.roles = { ...cfg.roles, build: ['a', 'b'] };
   cfg.settings = { ...cfg.settings, maxParallelPerProvider: 2 };
   assert.deepEqual(spreadChains(cfg, items).map((t) => t.chain[0]), ['a', 'b', 'a', 'b'], 'no history: an even spread');
+});
+
+test('batch overflow goes to a cheap reliable route, not a pricey faster one, unless priority is speed', () => {
+  const row = (provider, seconds, cost) => JSON.stringify({ ts: new Date().toISOString(), provider, ok: true, seconds, role: 'build', reason: 'ok', kind: 'agent', cost });
+  fs.writeFileSync(path.join(home, 'usage.jsonl'), [1, 2, 3].flatMap(() => [row('fast', 30, 0.07), row('pricey', 90, 0.25), row('free', 150, 0)]).join('\n') + '\n');
+  assert.equal(speedStats(['pricey'], 'build').pricey.cost, 0.25);
+  const { dir } = makeRepo();
+  const cfg = loadConfig(dir);
+  cfg.providers = Object.fromEntries(['fast', 'pricey', 'free'].map((n) => [n, { type: 'cli', enabled: true, bin: 'node' }]));
+  cfg.roles = { ...cfg.roles, build: ['fast', 'pricey', 'free'] };
+  const items = ['T1', 'T2', 'T3'].map((id) => ({ id, role: 'build', files: ['src/x.js'], section: `### ${id}: x\n- **files:** \`src/x.js\`` }));
+  assert.deepEqual(spreadChains(cfg, items).map((t) => t.chain[0]), ['fast', 'fast', 'free'], 'balanced: the third goes to the free route');
+  cfg.settings = { ...cfg.settings, maxParallelPerProvider: 2 };
+  assert.deepEqual(spreadChains(cfg, items, { priority: 'speed' }).map((t) => t.chain[0]), ['fast', 'fast', 'pricey'], 'speed: the faster one');
 });
 
 test('cold start: a provider with no history counts as average, so it gets tried and measured; an unreliable one stays last', async () => {

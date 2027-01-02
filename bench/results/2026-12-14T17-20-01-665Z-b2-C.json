@@ -1,0 +1,58 @@
+{
+  "suite": "b2",
+  "condition": "C",
+  "model": "sonnet",
+  "priority": "speed",
+  "tasks": [
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5"
+  ],
+  "startedAt": "2026-12-14T17:20:01.665Z",
+  "seconds": 134,
+  "stopped": null,
+  "dir": "/tmp/conductor-b2-PV4HUR",
+  "claudeCost": 0.1099395,
+  "claudeTokens": {
+    "input": 7,
+    "output": 448,
+    "cacheRead": 152575,
+    "cacheWrite": 22547
+  },
+  "hidden": {
+    "T1": true,
+    "T2": true,
+    "T3": true,
+    "T4": true,
+    "T5": true
+  },
+  "calls": [
+    {
+      "task": null,
+      "ok": true,
+      "cost": 0.1099395,
+      "seconds": 134,
+      "turns": 4,
+      "tokens": {
+        "input": 7,
+        "output": 448,
+        "cacheRead": 152575,
+        "cacheWrite": 22547
+      },
+      "result": "All 5 tasks (T1–T5) are merged into `feat/orders`, and verify passed on the merged code after each merge.\n\n- **Providers:** codex-cli did all five. antigravity-cli lost every race and was cancelled, so no task ran on it.\n- **Review:** I skipped the extra review because every task passed its checks on the first attempt. I did not read the diffs myself; I relied on the batch's verify and scope checks.\n- **Leftovers:** There are no worktrees left, the checkout is clean, and the plan is marked done. I made no `HANDOFF.md` changes.",
+      "denied": []
+    }
+  ],
+  "workers": {
+    "runs": 9,
+    "tokens": 737179,
+    "cost": 0,
+    "providers": {
+      "codex-cli": 5,
+      "antigravity-cli": 4
+    }
+  },
+  "dry": false
+}

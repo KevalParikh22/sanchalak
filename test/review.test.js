@@ -10,6 +10,7 @@ isolateHome();
 const { modelFamily, riskReasons, parseFindings, keepInDiff, changedRanges } = await import('../src/review.js');
 const { dispatch, formatSummary, clearCooldowns } = await import('../src/core.js');
 const { loadConfig } = await import('../src/config.js');
+const { readUsage } = await import('../src/usage.js');
 
 const REVIEW = `## Findings
 1. [severity: high] [confidence: high] \`src/auth/login.js:2\`: compares passwords with == instead of a constant-time check
@@ -86,6 +87,9 @@ test('security-related work is reviewed by another family; findings off the diff
   assert.deepEqual([s.review.reviewer, s.review.family, s.review.workerFamily, s.review.verdict], ['judge', 'google', 'openai', 'CHANGES_REQUESTED']);
   assert.deepEqual(s.review.findings.map((f) => `${f.file}:${f.line}`), ['src/auth/login.js:2']);
   assert.equal(s.review.dropped, 1);
+  const logged = readUsage().filter((e) => e.role === 'review' && e.provider === 'judge');
+  assert.equal(logged.length, 1, 'the reviewer call is in usage.jsonl, so stats and benchmarks count it');
+  assert.equal(logged[0].ok, true);
   assert.match(seen[0].messages[1].content, /Another model \(worker, openai\) did the task[\s\S]*```diff[\s\S]*a == b/);
   assert.match(formatSummary(s), /review: +judge \(google, the worker is openai\) because security-related files: src\/auth\/login\.js: CHANGES_REQUESTED, 1 finding\(s\) on changed lines \(1 dropped[\s\S]*! \[high\] src\/auth\/login\.js:2 compares passwords/);
 });
