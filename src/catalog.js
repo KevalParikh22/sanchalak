@@ -705,6 +705,19 @@ export function providerFromCatalog(id, extra = {}) {
   return { ...p, ...extra };
 }
 
+/**
+ * The provider's data-use warning, or null: its own `privacy` (false clears it, e.g. a paid key on a free-tier
+ * catalog entry), else its catalog entry's. The OpenCode agent's opencode/* models are OpenCode Zen's free models.
+ */
+export function privacyNote(name, p = {}) {
+  if (p.privacy === false) return null;
+  if (typeof p.privacy === 'string' && p.privacy) return p.privacy;
+  const id = p.catalog || BUILTIN_ALIASES[name]?.[0];
+  if (CATALOG[id]?.privacy) return CATALOG[id].privacy;
+  if (p.type === 'cli' && p.preset === 'opencode' && /^opencode\//.test(p.model || '')) return CATALOG['opencode-zen'].privacy;
+  return null;
+}
+
 /** The built-in provider defaults that come from the catalog. */
 export function catalogDefaults() {
   return Object.fromEntries(Object.entries(BUILTIN_ALIASES).map(([name, [id, extra]]) => [name, providerFromCatalog(id, extra)]));

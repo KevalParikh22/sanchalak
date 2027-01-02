@@ -98,6 +98,7 @@ An empty chain means the controller does that role itself. For one run, `--provi
 | `requireCleanTree` | true | Write roles need a clean tree (enables stash-on-failure) |
 | `verify` | `""` | Verify command. Empty = `AGENTS.md` Verify line, then auto-detect |
 | `autoVerify` | true | Run verify after each write task |
+| `blockPromptLogging` | false | Never send this project's code to a provider that may log or train on prompts: those the catalog marks (Kilo, OpenRouter, Gemini free tier, Mistral free mode, NVIDIA NIM, FreeModel, AgentRouter, OpenCode Zen, and the OpenCode agent's `opencode/*` free models) are skipped for every role, with the reason in `sanchalak route`. Set it in the project's `.sanchalak/config.json`. A provider's own `"privacy": false` clears its mark (a paid key with no training), and `"privacy": "<text>"` marks one |
 | `planGate` | true | Refuse plan tasks a worker can't do well: no `files:`, vague or missing acceptance, no verify command, too many files (`sanchalak plan check`; `--allow-weak-plan` overrides) |
 | `maxTaskFiles` | 4 | Most files (besides tests) one task may list |
 | `requireAcceptance` | true | A DONE task must answer every acceptance criterion with evidence; otherwise the outcome is `partial` |

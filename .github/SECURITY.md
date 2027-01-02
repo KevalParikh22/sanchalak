@@ -66,6 +66,7 @@ Be clear on these before you use it on sensitive code.
 
 ## Recommended setup for sensitive projects
 
+- [ ] Set `"blockPromptLogging": true` in the project's `.sanchalak/config.json`: providers that may log or train on prompts (most free routes, and OpenCode's free models) are never sent this project's code, reviews included.
 - [ ] Use only sandboxed workers (Antigravity, Codex). Disable the free API providers and OpenCode on the Providers page.
 - [ ] Set `"autoVerify": false` and run tests yourself after reviewing the diff.
 - [ ] Add your own secrets files to `protectedPaths`, e.g. `"^config/secrets\\.yml$"`.

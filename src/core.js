@@ -29,6 +29,7 @@ import { writeJSON, timestamp, rel, untilText, run as runCmd, GLOBAL_DIR, readJS
 import { stepText } from './progress.js';
 import { budgetBlock, estimateCost, recordUsage, recordSaving, CHARS_PER_TOKEN } from './usage.js';
 import { headroom, nearLimit } from './quota.js';
+import { privacyNote } from './catalog.js';
 import { nextStep } from './nextsteps.js';
 import { extractTask, extractSection, openQuestions, taskFiles, expandBraces, notesForFiles, parseDuration } from './plan.js';
 import { getCooldowns, setCooldown, modelKey, withSlot } from './cooldowns.js';
@@ -144,6 +145,9 @@ export function resolveChain(cfg, role, { provider, chain } = {}) {
       if (c) return { name, p, account: account.label ? account : undefined, key, skip: `${account.label ? 'account ' : ''}cooling down until ${untilText(c.until)} (${c.reason})` };
       if (account.label && saved[key]?.signedIn === false)
         return { name, p, account, key, skip: `needs sign-in: sanchalak accounts login ${name} ${account.label}` };
+      // settings.blockPromptLogging: this project's code never goes to a provider that may log or train on it
+      const logs = cfg.settings?.blockPromptLogging && privacyNote(name, p);
+      if (logs) return { name, p, account: account.label ? account : undefined, key, skip: `may log or train on prompts (blockPromptLogging): ${logs}` };
       const over = budgetBlock(name, p, cfg.settings);
       if (over) return { name, p, account: account.label ? account : undefined, key, skip: over };
       return { name, p, account: account.label ? account : undefined, key };
