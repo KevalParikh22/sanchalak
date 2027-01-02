@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { which } from '../src/util.js';
 import { sandboxKind, sandboxArgv, linkedTargets, runSandboxed } from '../src/sandbox.js';
 
@@ -132,6 +133,33 @@ test('real podman: writes in the task folder (owned by you), cannot read your ho
   assert.equal(fs.statSync(path.join(cwd, 'out.txt')).uid, process.getuid(), 'the file is yours on the host');
   assert.notEqual((await run(`cat ${path.join(home, 'planted')}`)).code, 0, 'home is hidden');
   assert.notEqual((await run('node -e "require(\'net\').connect(80,\'1.1.1.1\').on(\'connect\',()=>process.exit(0)).on(\'error\',()=>process.exit(1)).setTimeout(3000,()=>process.exit(1))"')).code, 0, 'no network');
+});
+
+// Docker Engine itself (not podman's docker-compatible CLI): GitHub's Ubuntu runners have it, so CI runs this
+const dockerUp = () => { try { return !!which('docker') && spawnSync('docker', ['info'], { stdio: 'ignore', timeout: 20_000 }).status === 0; } catch { return false; } };
+test('real docker: files stay yours, home hidden, no network, env values reach it, linked deps and git in a worktree work', { skip: process.platform !== 'linux' || process.env.SANCHALAK_SANDBOXED === '1' || !dockerUp(), timeout: 600_000 }, async () => {
+  const home = tmp('sb-dhome-'), deps = tmp('sb-ddeps-');
+  fs.writeFileSync(path.join(home, 'planted'), 'secret');
+  fs.writeFileSync(path.join(deps, 'dep.js'), 'module.exports = 42;\n');
+  const main = tmp('sb-dmain-'), cwd = path.join(tmp('sb-dwts-'), 'w');
+  const git = (dir, ...a) => execFileSync('git', a, { cwd: dir, stdio: 'pipe' }).toString();
+  git(main, 'init', '-q'); git(main, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'first');
+  git(main, 'worktree', 'add', '-q', cwd);
+  fs.symlinkSync(deps, path.join(cwd, 'node_modules'), 'dir');
+  const env = { ...process.env, SB_PROBE: 'from-host' };
+  const run = (line) => runSandboxed(line, { cwd, env, settings: { sandbox: 'docker' }, timeoutMs: 540_000 });
+  const w = await run('node -e "require(\'fs\').writeFileSync(\'out.txt\', \'ok\')"'); // the first call may pull the image
+  assert.equal(w.code, 0, w.stderr);
+  assert.equal(w.sandbox, 'docker');
+  assert.equal(fs.statSync(path.join(cwd, 'out.txt')).uid, process.getuid(), 'the file is yours on the host');
+  assert.notEqual((await run(`cat ${path.join(home, 'planted')}`)).code, 0, 'home is hidden');
+  assert.notEqual((await run('node -e "require(\'net\').connect(80,\'1.1.1.1\').on(\'connect\',()=>process.exit(0)).on(\'error\',()=>process.exit(1)).setTimeout(3000,()=>process.exit(1))"')).code, 0, 'no network');
+  assert.equal((await run('echo $SB_PROBE')).stdout.trim(), 'from-host', 'env values pass by name');
+  assert.equal((await run(`node -e "process.exit(require('${path.join(cwd, 'node_modules/dep.js')}') === 42 ? 0 : 3)"`)).code, 0, 'linked deps');
+  const log = await run('git log --oneline');
+  assert.equal(log.code, 0, log.stderr);
+  assert.match(log.stdout, /first/, 'git history through the read-only main checkout');
+  assert.notEqual((await run('touch /outside-task')).code, 0, 'nothing writable outside the task folder');
 });
 
 test('the verify line names the sandbox, and a sandboxed failure says how to turn it off', async () => {
