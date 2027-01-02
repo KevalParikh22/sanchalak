@@ -61,7 +61,7 @@ npm install -g sanchalak     # Node 20+; or try it first: npx sanchalak demo (ad
 - **Usage and budgets.** Every run is logged with time, tokens and known cost; paid APIs stop at a daily budget ($2 by default; change it in `sanchalak ui` → Settings). `sanchalak runs` and the Runs page show who did what.
 - **Replay, playground and workflows.** Compare workers on a new task with `sanchalak playground`, replay a finished run with `sanchalak replay`, or save reusable task sequences with `sanchalak workflow`.
 - **Learned routing and review swarm.** Each task goes first to the provider with the best record on similar tasks (role, size, language), and among equals to the one with more quota left. Security-related changes get 2–5 reviewers from different model families, and a finding counts only when two of them agree.
-- **Sandboxed verify.** When enabled, verify, repro and acceptance commands run in a sandbox; the sandbox is off by default and unavailable on Windows.
+- **Sandboxed verify.** Verify, repro and acceptance commands run in a sandbox with no network and your home folder hidden: on by default on Linux with `bwrap`, opt-in with Docker or Podman elsewhere, unavailable on Windows.
 - **GitHub Actions.** Optional workflows review pull requests and propose fixes for failed CI runs after verification.
 - **Hand-over and live catalog.** A worker that runs out of quota or time part-way hands its edits to the next one, with a note, instead of the next starting over (broken or very large edits still start fresh). The live catalog brings reviewed provider and free-tier updates once a day without an update; it never changes a provider's address or key name.
 - **One skill library.** Write a skill once in Sanchalak; every controller (Claude Code, Antigravity, Codex, OpenCode) loads it, and each worker gets the skills that match its task. Switch skills off per project. `sanchalak skills` or the Skills page.
@@ -276,7 +276,7 @@ Exit codes: `0` ok · `2` usage or unsafe repo state · `3` every provider faile
 - Workers are weaker than your controller's model at judgement. That's why plans are detailed, tasks stay small, and every diff passes verify and the controller's review.
 - Chat-only API models can't run your tests; prefer CLI agents for `build`, APIs for `docs`, `test` and `ask`.
 - OpenCode's shell and agents without a sandbox (Kimi, custom CLIs) are only as contained as their own permission systems allow.
-- The verify sandbox is off by default; Windows has no sandbox support.
+- The verify sandbox is on by default only on Linux with `bwrap`; macOS needs Docker or Podman turned on, and Windows has no sandbox support.
 - Copilot CLI, Goose and Kiro support is community-built from their documentation and has not yet been tested with the tools themselves.
 - Cost is only known for API providers with a `price` set; CLI agents on subscriptions are counted in runs and minutes.
 

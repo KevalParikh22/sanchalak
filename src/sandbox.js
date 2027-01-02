@@ -1,8 +1,10 @@
 // S1: code a worker may have written (verify, repro, acceptance checks) runs in a sandbox: no network, your home
-// folder hidden, only the task's folder writable. Off unless settings.sandbox (or SANCHALAK_SANDBOX) says otherwise.
+// folder hidden, only the task's folder writable. On by default where bwrap works (Linux); settings.sandbox or
+// SANCHALAK_SANDBOX picks another or turns it off.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { run, which, envOf } from './util.js';
 import { DEFAULT_LINKS } from './worktree.js';
 
@@ -10,16 +12,25 @@ export const SANDBOX_KINDS = ['bwrap', 'docker', 'podman'];
 // has bash, unlike the alpine images; fully qualified, because podman refuses a short name without a TTY where no alias covers it
 export const DEFAULT_IMAGE = 'docker.io/library/node:22-bookworm';
 
+let bwrapWorks;
+/** Can bwrap make its namespaces here? Installed isn't enough: some kernels or AppArmor setups refuse them. Checked once. */
+function probeBwrap() {
+  bwrapWorks ??= spawnSync('bwrap', ['--die-with-parent', '--unshare-all', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', 'true'], { stdio: 'ignore', timeout: 10_000 }).status === 0;
+  return bwrapWorks;
+}
+
 /**
- * Which sandbox to use → { kind: 'bwrap'|'docker'|'podman'|null, error? }.
- * off → null; auto → the best installed one, or null (runs unsandboxed, and says so); a named one that isn't
- * installed → an error, and the caller must not run the command.
+ * Which sandbox to use → { kind: 'bwrap'|'docker'|'podman'|null, error?, note? }.
+ * Unset → bwrap where it's installed and works (Linux), else none, quietly: no image pulls or containers
+ * nobody asked for. off → null; auto → the best installed one, or null (runs unsandboxed, and says so); a named
+ * one that isn't installed → an error, and the caller must not run the command.
  */
-export function sandboxKind(settings = {}, { env = process.env, which: find = which, platform = process.platform } = {}) {
-  const requested = String(envOf('SANDBOX', env) || settings.sandbox || 'off').toLowerCase();
+export function sandboxKind(settings = {}, { env = process.env, which: find = which, platform = process.platform, probe = probeBwrap } = {}) {
+  const requested = String(envOf('SANDBOX', env) || settings.sandbox || 'default').toLowerCase();
   if (requested === 'off' || requested === 'none' || requested === 'false') return { kind: null };
   // already inside one of our sandboxes: a nested one can't be created (bwrap refuses), and the outer one still holds
   if (env.SANCHALAK_SANDBOXED === '1') return { kind: null, note: 'already inside a sandbox' };
+  if (requested === 'default') return platform === 'linux' && find('bwrap') && probe() ? { kind: 'bwrap' } : { kind: null };
   if (requested === 'auto') {
     for (const kind of platform === 'linux' ? ['bwrap', 'podman', 'docker'] : ['podman', 'docker']) if (find(kind)) return { kind };
     return { kind: null, note: 'none available' };
@@ -44,13 +55,23 @@ export function linkedTargets(cwd) {
   return targets;
 }
 
+/** The repo's git folder when it lies outside cwd (a worktree's points into the main checkout's .git): verify's git commands need it. */
+export function gitCommonDir(cwd) {
+  try {
+    const dir = path.resolve(cwd, execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim());
+    const root = fs.realpathSync(cwd), real = fs.realpathSync(dir);
+    return real === root || real.startsWith(root + path.sep) ? [] : [real];
+  } catch { return []; } // not a repo
+}
+
 const exists = (p) => { try { fs.statSync(p); return true; } catch { return false; } };
 const under = (p, dir) => p === dir || p.startsWith(dir + path.sep);
 
 /** The sandbox's command line → { file, args }. Env values never go into args. */
 export function sandboxArgv(kind, { line, cwd, ro = [], env = process.env, home = os.homedir(), path: searchPath = process.env.PATH || '', image = DEFAULT_IMAGE,
   uid = process.getuid?.() ?? 1000, gid = process.getgid?.() ?? 1000 }) {
-  const extra = [...new Set([...ro, ...linkedTargets(cwd)])].filter(exists);
+  // read-only: git commands can read history, and a task can't rewrite the main checkout's refs from inside
+  const extra = [...new Set([...ro, ...linkedTargets(cwd), ...gitCommonDir(cwd)])].filter(exists);
   if (kind === 'bwrap') {
     const args = ['--die-with-parent', '--unshare-all', '--new-session', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp'];
     // hide your home (keys, ~/.ssh, other projects), then put back read-only only what the command needs to run

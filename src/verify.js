@@ -88,6 +88,13 @@ export function verifyToolWarning(cmd, root) {
   return missing.length ? `the verify command \`${cmd}\` needs ${missing.join(', ')}, which isn't installed here: workers' work can't be proven. Install it, or set another command: sanchalak init --verify "<cmd>"` : null;
 }
 
+/** What the verify line adds about the sandbox; on a sandboxed failure, how to turn it off if the check needs network or home. */
+export function sandboxNote(v) {
+  if (v.sandboxError) return ` (sandbox: ${v.sandboxError})`;
+  if (!v.sandbox || v.sandbox === 'none') return '';
+  return ` (sandbox: ${v.sandbox}, no network)${v.status === 'FAIL' ? '\nIf this check needs the network or your home folder, run it without the sandbox: set "sandbox": "off" in the settings of .sanchalak/config.json, or SANCHALAK_SANDBOX=off' : ''}`;
+}
+
 export async function runVerify(root, settings, logFile) {
   const cmd = detectVerify(root, settings);
   if (!cmd) return { status: 'SKIPPED', cmd: '', note: 'no verify command: set it in AGENTS.md or sanchalak settings', sandbox: 'none' };

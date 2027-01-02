@@ -9,7 +9,7 @@ import { runBatch, formatBatch, planBatch } from '../src/batch.js';
 import { listWorktrees, removeWorktree, readWorktreeMeta } from '../src/worktree.js';
 import { listSkills, setSkillOn, newSkill, addSkill, githubSkills, installGithubSkills, removeSkill, syncSkills, globalSkillsDir, projectSkillsDir } from '../src/skills.js';
 import { statusReport, statusData } from '../src/status.js';
-import { runVerify, detectVerify, verifyToolWarning } from '../src/verify.js';
+import { runVerify, detectVerify, verifyToolWarning, sandboxNote } from '../src/verify.js';
 import { checkPlan, formatPlanCheck, planWarnings, selfHint, smallTaskRecord } from '../src/plancheck.js';
 import { listEvals, checkEvals, runEvals, formatEvals, loadResult } from '../src/evals.js';
 import { failureStats, formatFailureStats, qualityStats, formatQualityStats } from '../src/stats.js';
@@ -869,7 +869,7 @@ async function main() {
       const v = await runVerify(cfg.root, cfg.settings);
       recordVerify(cfg.root, v); // the push guard (sanchalak guard) reads this
       if (o.json) { console.log(JSON.stringify(v)); return v.status === 'FAIL' ? 1 : 0; }
-      console.log(`verify: ${v.status}${v.cmd ? ` (${v.cmd})` : ''}${v.note ? `, ${v.note}` : ''}`);
+      console.log(`verify: ${v.status}${v.cmd ? ` (${v.cmd})` : ''}${v.note ? `, ${v.note}` : ''}${sandboxNote(v)}`);
       if (v.tail) console.log(v.tail);
       return v.status === 'FAIL' ? 1 : 0;
     }

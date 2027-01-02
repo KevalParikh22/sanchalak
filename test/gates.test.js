@@ -48,7 +48,7 @@ test('base check runs verify once per commit and command, then reads the cache',
   const { dir, git } = makeRepo();
   const count = path.join(tmpdir('cnt-'), 'n');
   process.env.CNT_FILE = count;
-  const settings = { verify: `node -e "require('fs').appendFileSync(process.env.CNT_FILE,'x'); console.log('FAIL thing'); process.exit(1)"`, timeoutSec: 60 };
+  const settings = { verify: `node -e "require('fs').appendFileSync(process.env.CNT_FILE,'x'); console.log('FAIL thing'); process.exit(1)"`, timeoutSec: 60, sandbox: 'off' }; // counts runs in a file outside the repo, which a sandbox hides
   const log = (n) => path.join(tmpdir('log-'), `${n}.log`);
   const a = await baseVerify(dir, dir, settings, log(1));
   assert.deepEqual([a.status, a.cached, a.failures], ['FAIL', false, ['FAIL thing']]);

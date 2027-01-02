@@ -9,8 +9,13 @@ import { sandboxKind, sandboxArgv, linkedTargets, runSandboxed } from '../src/sa
 const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
 const has = (list) => (n) => (list.includes(n) ? `/usr/bin/${n}` : null);
 
-test('sandbox choice: off by default, env wins, auto picks bwrap on Linux, a missing named one is an error', () => {
-  assert.deepEqual(sandboxKind({}, { env: {}, which: has(['bwrap']) }), { kind: null });
+test('sandbox choice: bwrap by default where it works, env wins, auto picks bwrap on Linux, a missing named one is an error', () => {
+  const works = () => true, broken = () => false;
+  assert.deepEqual(sandboxKind({}, { env: {}, which: has(['bwrap']), platform: 'linux', probe: works }), { kind: 'bwrap' });
+  assert.deepEqual(sandboxKind({}, { env: {}, which: has(['bwrap']), platform: 'linux', probe: broken }), { kind: null }, 'installed but refused by the kernel: unsandboxed');
+  assert.deepEqual(sandboxKind({}, { env: {}, which: has(['docker', 'podman']), platform: 'linux', probe: works }), { kind: null }, 'no container unless asked');
+  assert.deepEqual(sandboxKind({}, { env: {}, which: has(['docker']), platform: 'darwin', probe: works }), { kind: null });
+  assert.deepEqual(sandboxKind({ sandbox: 'off' }, { env: {}, which: has(['bwrap']), platform: 'linux', probe: works }), { kind: null });
   assert.deepEqual(sandboxKind({ sandbox: 'auto' }, { env: {}, which: has(['docker', 'bwrap']), platform: 'linux' }), { kind: 'bwrap' });
   assert.deepEqual(sandboxKind({ sandbox: 'auto' }, { env: {}, which: has(['docker', 'bwrap']), platform: 'darwin' }), { kind: 'docker' });
   assert.equal(sandboxKind({ sandbox: 'auto' }, { env: {}, which: has([]) }).kind, null);
@@ -89,6 +94,20 @@ test('real bwrap: your home is unreadable, only the task folder is writable, no 
   assert.equal((await sh('echo $HOME')).stdout.trim(), '/tmp');
 });
 
+test('real bwrap: git works in a worktree whose main checkout is hidden, and its refs stay read-only', { skip: process.platform !== 'linux' || !which('bwrap') || process.env.SANCHALAK_SANDBOXED === '1' }, async () => {
+  const { execFileSync } = await import('node:child_process');
+  const main = tmp('sb-main-'), wt = path.join(tmp('sb-wts-'), 'w');
+  const git = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString();
+  git(main, 'init', '-q'); git(main, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'first');
+  git(main, 'worktree', 'add', '-q', wt);
+  // /tmp is a fresh tmpfs inside bwrap, so the main checkout there is hidden like one under your home would be
+  const sh = (line) => runSandboxed(line, { cwd: wt, env: process.env, settings: { sandbox: 'bwrap' } });
+  const log = await sh('git log --oneline');
+  assert.equal(log.code, 0, log.stderr);
+  assert.match(log.stdout, /first/);
+  assert.notEqual((await sh('git -c user.email=t@t -c user.name=t commit -q --allow-empty -m x')).code, 0, 'no commits from inside');
+});
+
 test('inside one of our sandboxes, no nested sandbox is attempted', () => {
   const has = () => true;
   assert.deepEqual(sandboxKind({ sandbox: 'auto' }, { env: { SANCHALAK_SANDBOXED: '1' }, which: has, platform: 'linux' }), { kind: null, note: 'already inside a sandbox' });
@@ -113,4 +132,12 @@ test('real podman: writes in the task folder (owned by you), cannot read your ho
   assert.equal(fs.statSync(path.join(cwd, 'out.txt')).uid, process.getuid(), 'the file is yours on the host');
   assert.notEqual((await run(`cat ${path.join(home, 'planted')}`)).code, 0, 'home is hidden');
   assert.notEqual((await run('node -e "require(\'net\').connect(80,\'1.1.1.1\').on(\'connect\',()=>process.exit(0)).on(\'error\',()=>process.exit(1)).setTimeout(3000,()=>process.exit(1))"')).code, 0, 'no network');
+});
+
+test('the verify line names the sandbox, and a sandboxed failure says how to turn it off', async () => {
+  const { sandboxNote } = await import('../src/verify.js');
+  assert.equal(sandboxNote({ status: 'PASS', sandbox: 'none' }), '');
+  assert.equal(sandboxNote({ status: 'PASS', sandbox: 'bwrap' }), ' (sandbox: bwrap, no network)');
+  assert.match(sandboxNote({ status: 'FAIL', sandbox: 'bwrap' }), /SANCHALAK_SANDBOX=off/);
+  assert.equal(sandboxNote({ status: 'FAIL', sandbox: 'none', sandboxError: 'sandbox "docker" is not installed' }), ' (sandbox: sandbox "docker" is not installed)');
 });

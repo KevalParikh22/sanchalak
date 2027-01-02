@@ -12,7 +12,7 @@ import { readWorktreeMeta } from './worktree.js';
 import { listSkills } from './skills.js';
 import { runBatch, formatBatch } from './batch.js';
 import { statusReport } from './status.js';
-import { runVerify, detectVerify, verifyToolWarning } from './verify.js';
+import { runVerify, detectVerify, verifyToolWarning, sandboxNote } from './verify.js';
 import { checkPlan, formatPlanCheck, planWarnings, smallTaskRecord } from './plancheck.js';
 import { readLessons, addLesson, removeLesson, promoteLesson, GUIDANCE, PROMOTE_AT } from './lessons.js';
 import { qualityStats, formatQualityStats, failureStats, formatFailureStats } from './stats.js';
@@ -252,7 +252,7 @@ async function callTool(name, args, startRoot) {
   if (name === 'sanchalak_verify') {
     const v = await runVerify(cfg.root, cfg.settings);
     recordVerify(cfg.root, v);
-    return text(`verify: ${v.status}${v.cmd ? ` (${v.cmd})` : ''}\n${v.tail || v.note || ''}`, v.status === 'FAIL');
+    return text(`verify: ${v.status}${v.cmd ? ` (${v.cmd})` : ''}${sandboxNote(v)}\n${v.tail || v.note || ''}`, v.status === 'FAIL');
   }
   if (name === 'sanchalak_batch') {
     try {
